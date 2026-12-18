@@ -1,0 +1,312 @@
+# review-workspace — Especificação
+
+> Nome provisório. Documento vivo: registra o escopo e as decisões do brainstorm iniciado em 2026-12-18. Nada foi implementado ainda.
+
+## 1. Problema
+
+Com o desenvolvimento guiado por agentes de IA, o gargalo deixou de ser escrever código e passou a ser **revisá-lo**: muito código, em pouco tempo, que precisa ser entendido antes de ser aceito. Revisar um diff de cima para baixo, arquivo por arquivo (como na interface de pull requests do GitHub), obriga o revisor a reconstruir sozinho a ordem lógica da mudança, o motivo de cada parte e o que ela afeta.
+
+## 2. Proposta
+
+Um painel web local que transforma uma mudança feita por um agente em um **roteiro de revisão guiado**:
+
+- cada alteração vira um passo, em **ordem de dependência** (se `B` usa `A`, revisa-se `A` antes);
+- cada inserção e cada deleção vem com uma **explicação** do que foi feito e por quê;
+- o revisor decide passo a passo e pode **conversar com a IA** sobre um trecho específico ou sobre a revisão inteira;
+- ao final, os pedidos de correção voltam **em lote para o mesmo agente** que escreveu o código, e a rodada seguinte mostra só o que mudou.
+
+A IA usada é a **IA local do usuário** (Claude Code, depois Codex e Gemini CLI), executada como processo na máquina. Não há integração com APIs de IA de terceiros.
+
+## 3. Princípios
+
+1. **A ordem é determinística; a narrativa é da IA.** O roteiro é ordenado por análise estática (tree-sitter), não pelo "palpite" da IA. A IA explica, não decide a sequência.
+2. **A IA nunca edita durante a revisão.** Durante a revisão ela lê arquivos e executa comandos (como testes), mas não altera nada. Toda mudança passa pelo lote final. O código não muda debaixo dos pés do revisor.
+3. **A intenção original faz parte da revisão.** O prompt e o plano que originaram a mudança são importados da sessão do agente, para verificar se o que foi feito corresponde ao que foi pedido.
+4. **As convenções do projeto revisado são lei.** A IA sempre lê o `AGENTS.md`/`CLAUDE.md` e as skills do repositório revisado e aponta violações.
+5. **Local e de usuário único.** Tudo roda na máquina do usuário; nada é publicado em serviços externos (o GitHub é só leitura).
+
+## 4. Fora de escopo (por enquanto)
+
+- Pontuação de risco por mudança.
+- Múltiplos usuários, times, permissões.
+- App mobile e API pública versionada.
+- Escrever no GitHub (comentários, aprovação de PR).
+- Revisão em tempo real enquanto o agente trabalha (a revisão começa quando ele termina).
+
+## 5. Stack
+
+- **Backend:** Laravel for Rust (beta 0.x; Axum + Tokio), no mesmo molde do projeto Notei.
+- **Frontend:** Inertia + Vue 3 + TypeScript + Tailwind (Vite Plus).
+- **Banco:** SQLite (usuário único, local).
+- **Tempo real:** Reverb (WebSockets) para o texto da IA chegar aos poucos na tela e para o status das explicações. A limitação de processo único do Reverb local não importa aqui.
+- **Processos:** módulo `process` do framework (`start()`, `chunks()`, `stop()`) para executar o Claude Code e os testes.
+- **Trabalho em segundo plano:** filas e workflows do framework.
+- **Análise de código:** `gix` (git) e `tree-sitter` com as gramáticas de Rust, PHP, TypeScript e Vue.
+
+### Skills reaproveitadas do Notei
+
+`writing-laravel-rust-apps`, `database-and-models`, `queues-and-workflows`, `validation-and-input`, `testing-laravel-rust-apps`, `inertia-frontend`, `commit-conventions`, `upgrading-laravel-rust`.
+
+Não se aplicam: `notei-architecture` (app Flutter e API versionada) e `notei-overview`, que será substituída por uma `review-workspace-overview`. `auth-and-authorization` fica opcional (usuário único).
+
+## 6. Glossário
+
+- **Repositório:** um repositório git local cadastrado no painel.
+- **Origem:** de onde vem a mudança: branch contra branch, arquivo `.patch` ou (v2) pull request do GitHub.
+- **Revisão:** o processo completo de revisar uma mudança; tem uma ou mais rodadas.
+- **Rodada:** uma passada de revisão sobre um diff. A rodada 1 cobre a mudança inteira; as seguintes, só o que mudou desde a anterior.
+- **Parte:** subdivisão opcional de uma rodada grande, formada por grupos independentes do grafo de dependências.
+- **Passo:** uma unidade do roteiro; em geral um **símbolo** alterado (função, método, struct, classe, componente).
+- **Decisão:** o que o revisor fez em um passo: aprovar, pedir alteração, marcar dúvida/adiar, pedir reversão.
+- **Lote:** o conjunto de pedidos de alteração e reversão enviado ao agente ao fim de uma rodada.
+- **Sessão do agente:** a sessão do Claude Code que gerou a mudança (arquivo `.jsonl` em `~/.claude/projects/`).
+
+## 7. Fluxo principal
+
+1. **Início.** O revisor escolhe um repositório e uma origem no painel. O painel **sugere** a sessão do agente que gerou a mudança (ver 10.5); o revisor confirma, troca ou segue sem sessão.
+2. **Snapshot.** O painel grava os commits (ou o conteúdo do `.patch`) da origem, para que a revisão continue consistente mesmo se o repositório mudar depois. **Só o que está commitado entra na revisão.** Se houver alterações não commitadas no repositório, o painel avisa: "N arquivos com alterações não commitadas não fazem parte desta revisão".
+3. **Análise estática** (rápida, síncrona ou em job curto):
+   1. calcular o diff;
+   2. analisar a versão antiga e a nova de cada arquivo alterado com tree-sitter;
+   3. associar cada bloco alterado (hunk) ao símbolo que o contém;
+   4. detectar símbolos movidos ou renomeados sem alteração;
+   5. montar o grafo de dependências entre os símbolos alterados;
+   6. ordenar topologicamente, agrupar ciclos e encaixar testes;
+   7. criar os passos.
+4. **Roteiro disponível.** O revisor já pode começar. Se a mudança for grande, o painel propõe dividi-la em partes (ver seção 12). As explicações e a checagem de convenções são geradas em segundo plano, com prioridade para o passo atual e os seguintes.
+5. **Revisão.** Passo a passo, com atalhos de teclado, chat por passo e chat global.
+6. **Fechamento da rodada.** O painel gera um resumo (aprovados, pedidos, dúvidas, reversões) e monta o lote.
+7. **Envio do lote.** O revisor confirma e o painel retoma a sessão original do agente com o lote. Quando o agente termina, o painel abre uma nova rodada.
+8. **Nova rodada.** Mostra só o que mudou desde a anterior e o status de cada pedido (atendido ou não atendido, com a alteração correspondente).
+9. **Conclusão.** Quando nenhuma decisão fica pendente, a revisão é concluída e fica no histórico.
+
+## 8. Roteiro de revisão
+
+### 8.1 Tipos de passo
+
+| Tipo | Quando | Apresentação |
+| --- | --- | --- |
+| Símbolo | Função, método, struct, enum, trait, classe, componente Vue alterado, criado ou removido | Diff do símbolo, explicação, quem chama e quem é chamado |
+| Bloco (hunk) | Alteração fora de qualquer símbolo: migrations, configuração, CSS, documentação, imports | Diff do bloco e explicação |
+| Grupo cíclico | Símbolos que dependem uns dos outros (A usa B e B usa A) | Um único passo, com nota sobre o ciclo |
+| Movido/renomeado | Símbolo que mudou de lugar ou de nome sem mudar o corpo | Recolhido, em uma linha ("movido de X para Y, sem alteração") |
+| Gerado | Lockfiles, builds, arquivos gerados | Recolhido, com resumo de uma linha, sem explicação da IA |
+
+### 8.2 Ordenação
+
+- Ordem topológica do grafo de dependências: o que é usado vem antes de quem usa.
+- Componentes fortemente conexos (ciclos) viram um grupo cíclico.
+- **Testes aparecem logo depois do símbolo que testam.** Um teste que cobre vários símbolos aparece depois do último deles.
+- Empate na ordem: arquivo e posição no arquivo.
+
+### 8.3 Componentes Vue
+
+A análise de arquivos `.vue` cobre o `<script>` e o `<template>`:
+
+- **Símbolos do `<script>`:** funções, `computed`, `watch`, composables, `defineProps`/`defineEmits`. Cada um é um passo, como em TypeScript.
+- **`<template>`:** o template de um componente alterado vira um passo próprio ("template de `X`"). Ele depende:
+  - dos símbolos do `<script>` que usa (variáveis, funções, `computed`);
+  - dos componentes filhos que renderiza, resolvidos pelos imports do `<script>`.
+- **Props e emits como contrato:** se um componente filho muda suas props ou emits, os templates que o usam aparecem depois dele no roteiro, e a explicação aponta se o uso continua compatível.
+- `<style>` alterado vira um passo do tipo bloco.
+
+### 8.4 Origem `.patch` (modo só patch)
+
+Com origem `.patch`, a análise usa **apenas o conteúdo do patch**, sem consultar o código do repositório. Consequências:
+
+- Os símbolos são identificados a partir das linhas de contexto, do cabeçalho do hunk (`@@ ... @@ fn nome`) e de um parse parcial com tolerância a erro. Arquivos novos vêm completos no patch e são analisados normalmente.
+- O grafo de dependências considera só os símbolos presentes no patch. "Quem chama" e "quem é chamado" mostram apenas o que aparece no patch.
+- A busca por referências restantes a símbolos removidos (8.6) não está disponível.
+- A IA recebe só o patch como código e é instruída a não presumir o que está fora dele.
+- O painel mostra um selo "modo só patch" na revisão, para deixar claro o que a análise não cobre.
+
+As skills e o `AGENTS.md` continuam vindo do repositório ao qual a revisão pertence. Eles são o contexto de convenções, não o código analisado.
+
+### 8.5 Limitações conhecidas da análise
+
+O tree-sitter faz análise sintática, não semântica: a resolução de "quem chama quem" é heurística (nome, imports, `use`, namespaces). Pode haver falsos positivos (nomes iguais) e falsos negativos (chamadas dinâmicas, macros, `$this->$method()`, injeção de dependência). Se isso se mostrar insuficiente, a evolução natural é consultar language servers (rust-analyzer, intelephense, tsserver, vue-language-server).
+
+### 8.6 Deleções
+
+Além da explicação de por que o código foi removido, o painel procura no repositório referências que ainda apontem para o símbolo removido e avisa caso encontre.
+
+## 9. A tela de revisão
+
+Três colunas:
+
+- **Esquerda: roteiro.** A lista de passos em ordem, com o estado de cada um (pendente, aprovado, alteração pedida, dúvida, reversão pedida) e da sua explicação (na fila, gerando, pronta). Mostra o progresso da rodada.
+- **Centro: código.** O diff do símbolo, com realce de sintaxe e acesso rápido a quem chama e a quem é chamado, inclusive símbolos que não foram alterados.
+- **Direita: IA.** A explicação do passo, os alertas de convenção (com a skill violada) e o chat do passo. Uma aba alterna para o chat global da revisão.
+
+Outras áreas do painel:
+
+- **Repositórios:** cadastro e lista dos repositórios locais.
+- **Nova revisão:** escolha da origem e vínculo com a sessão do agente.
+- **Skills:** visualização (somente leitura) das skills e do `AGENTS.md` do repositório revisado. Destaca as skills que se aplicam ao passo atual e indica se o agente chegou a carregá-las na sessão.
+- **Intenção:** o prompt e o plano importados da sessão do agente, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido).
+- **Resumo da rodada / lote:** o que vai para o agente, editável antes do envio.
+- **Histórico:** revisões anteriores por repositório, com rodadas, decisões e conversas.
+
+### 9.1 Atalhos de teclado (v1)
+
+| Tecla | Ação |
+| --- | --- |
+| `j` / `k` | Próximo / passo anterior |
+| `a` | Aprovar |
+| `c` | Pedir alteração (abre campo de texto) |
+| `d` | Marcar dúvida/adiar |
+| `r` | Pedir reversão |
+| `/` | Focar o chat do passo |
+| `g` | Alternar para o chat global |
+| `u` | Ir para o próximo passo pendente |
+| `?` | Mostrar todos os atalhos |
+
+## 10. Integração com a IA
+
+### 10.1 Adapter de agente
+
+Uma interface de adapter isola tudo que é específico de cada agente. A v1 implementa só o **Claude Code**; Codex e Gemini CLI entram na v2 como novos adapters.
+
+Responsabilidades do adapter:
+
+- **Executar uma tarefa sem interação** (modo headless `claude -p`, com saída estruturada em streaming) e devolver o texto e os eventos de ferramenta em pedaços.
+- **Restringir permissões por tarefa:** durante a revisão, só leitura e execução de comandos (sem ferramentas de edição). No envio do lote, edição liberada.
+- **Retomar uma sessão** (`--resume <id>`) para o envio do lote.
+- **Localizar e ler sessões** do agente para um repositório, para importar intenção, plano e skills carregadas.
+
+> A confirmar na documentação do Claude Code durante a implementação: flags exatas de saída estruturada e de restrição de ferramentas, e o formato dos registros do `.jsonl` (campos como `cwd` e branch, usados para associar uma sessão a uma revisão, ver 10.5).
+
+### 10.2 Tarefas de IA
+
+| Tarefa | Sessão | Permissões | Quando |
+| --- | --- | --- | --- |
+| Explicar passo | Nova, própria do painel | Só leitura e comandos | Segundo plano, fila com prioridade |
+| Checar convenções | Nova, própria do painel | Só leitura | Segundo plano, junto ou logo após a explicação |
+| Analisar aderência à intenção | Nova, própria do painel | Só leitura | Segundo plano, uma vez por rodada |
+| Chat do passo | Uma sessão por conversa, retomada a cada mensagem | Só leitura e comandos (ex.: rodar testes) | Sob demanda |
+| Chat global | Idem | Idem | Sob demanda |
+| Avaliar pedidos atendidos | Nova, própria do painel | Só leitura | Ao abrir uma nova rodada |
+| Aplicar lote | **Sessão original do agente** (`--resume`) | Edição liberada | Ao confirmar o envio |
+
+As tarefas do painel nunca usam a sessão original do agente, para não poluir o contexto dela. Só o lote vai para essa sessão.
+
+### 10.3 Contexto enviado para explicar um passo
+
+- Diff do símbolo e o código completo antes e depois.
+- Explicações já geradas dos passos de que ele depende.
+- Intenção (prompt e plano) da sessão do agente, se houver.
+- Skills e `AGENTS.md` aplicáveis.
+- Saída pedida em formato estruturado: resumo, explicação por inserção e por deleção, impactos, alertas de convenção.
+
+### 10.4 Fila com prioridade
+
+- Prioridade máxima: o passo atual e os dois ou três seguintes.
+- Ao pular para outro passo, a fila se reorganiza em torno dele.
+- Concorrência configurável (número de processos `claude` simultâneos).
+- Os passos "movido" e "gerado" não passam pela IA.
+
+> A verificar: se as filas do Laravel Rust suportam prioridade dinâmica, ou se é melhor usar um agendador em processo com `laravel::task` alimentado pelo banco.
+
+### 10.5 Sugestão da sessão do agente
+
+Ao criar uma revisão, o painel lista as sessões do Claude Code do repositório e sugere a mais provável. Critérios, em ordem de peso:
+
+1. **Diretório:** a sessão rodou no caminho do repositório (ou em um worktree dele).
+2. **Branch:** a sessão trabalhou na branch de origem da revisão.
+3. **Arquivos:** os arquivos editados na sessão coincidem com os arquivos do diff.
+4. **Tempo:** a sessão terminou perto do horário dos commits revisados.
+
+O painel mostra a sugestão com o motivo ("mesma branch, editou 14 de 16 arquivos do diff") e o revisor confirma, escolhe outra sessão da lista ou segue sem sessão. Sem sessão, não há importação de intenção nem envio do lote por `--resume`. Nesse caso, o lote pode ser copiado como texto.
+
+## 11. Rodadas e o lote
+
+- Ao fechar uma rodada, os pedidos de alteração e de reversão formam o lote, que o revisor pode editar antes de confirmar.
+- O lote é enviado retomando a sessão original do agente. O processo é acompanhado em tempo real no painel.
+- **O agente commita as correções.** A instrução do lote pede que ele siga as convenções de commit do repositório (por exemplo, a skill `commit-conventions`, quando existir).
+- Quando o agente termina, o painel verifica se ficaram alterações sem commit. Se ficaram, avisa que elas não entram na próxima rodada e oferece pedir ao agente que as commite.
+- Com tudo commitado, o painel cria uma nova rodada:
+  - o diff é calculado entre o commit revisado na rodada anterior e o novo commit da branch;
+  - o roteiro é montado só com o que mudou (mesmas regras de passo e ordenação);
+  - cada pedido da rodada anterior recebe o status **atendido** ou **não atendido**, com link para a alteração correspondente.
+- Passos já aprovados não são reabertos automaticamente nesta versão.
+- **Revisões com origem `.patch`:** a nova rodada parte de um novo arquivo `.patch` fornecido pelo revisor. O que mudou é calculado comparando os dois patches símbolo a símbolo. Os símbolos cujo conteúdo mudou entre um patch e outro formam o roteiro da nova rodada.
+
+## 12. Mudanças grandes
+
+Não há um limite rígido: uma mudança grande continua revisável. O painel ajuda a torná-la administrável.
+
+### 12.1 Tamanho da revisão
+
+O tamanho é medido em **passos revisáveis**: todos os passos, exceto os do tipo "movido" e "gerado", que ficam recolhidos e quase não custam tempo. O painel mostra no topo do roteiro uma **estimativa de tempo** de revisão. A estimativa começa com um valor fixo por passo, ponderado pelo número de linhas alteradas, e passa a usar o **histórico real do revisor**: o tempo médio que ele gasta por passo, por linguagem e por tipo de passo.
+
+### 12.2 Divisão em partes
+
+Acima de um limite (padrão: **40 passos revisáveis** ou **60 minutos estimados**, configurável por repositório), o painel propõe dividir a rodada em **partes**:
+
+- As partes vêm dos **componentes independentes do grafo de dependências**: grupos de passos que não dependem uns dos outros viram partes separadas.
+- Um componente que sozinho passe do limite é cortado em camadas da ordem topológica. Cada parte termina num ponto em que tudo de que ela depende já foi revisado.
+- Cada parte recebe um título gerado pela IA (por exemplo, "Validação de e-mail no cadastro"), que facilita retomar a revisão depois.
+- As partes são só organização: o lote continua sendo um só por rodada, enviado quando todas as partes estiverem revisadas.
+
+O revisor pode aceitar a divisão ou seguir com o roteiro único. Em qualquer caso, o progresso fica salvo e a revisão pode ser pausada e retomada a qualquer momento.
+
+### 12.3 Aviso para a próxima vez
+
+Quando uma rodada passa do limite, o resumo final inclui uma observação: a mudança foi grande demais para uma revisão confortável. Na v2, isso alimenta o aprendizado: depois de algumas revisões grandes, o painel sugere uma regra para o `AGENTS.md`, por exemplo pedir que o agente entregue o trabalho em branches menores.
+
+## 13. Modelo de dados (esboço)
+
+- **repositories:** `id`, `name`, `path`, `default_branch`, `settings` (JSON: limites de tamanho da seção 12.2), timestamps.
+- **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, conteúdo do patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (texto importado), `status` (`open` | `completed`), timestamps.
+- **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed`), `summary`, timestamps.
+- **round_parts:** `id`, `round_id`, `position`, `title` (gerado pela IA). Existe só quando a divisão em partes é aceita.
+- **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `explanation` (JSON), `explanation_status` (`queued` | `generating` | `ready` | `failed`), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
+- **step_dependencies:** `step_id`, `depends_on_step_id`.
+- **convention_findings:** `id`, `step_id`, `skill_path`, `rule`, `message`, `skill_loaded_by_agent` (bool).
+- **change_requests:** `id`, `step_id`, `kind` (`change` | `revert`), `body`, `status` (`pending` | `sent` | `addressed` | `not_addressed`), `addressed_in_round_id`, timestamps.
+- **conversations:** `id`, `review_id`, `step_id` (nulo = chat global), `agent_session_id`.
+- **messages:** `id`, `conversation_id`, `role`, `content`, `events` (JSON: chamadas de ferramenta, comandos executados), timestamps.
+- **agent_runs:** `id`, `review_id`, `purpose` (`explain` | `conventions` | `intent` | `chat` | `evaluate_requests` | `apply_batch` | `title_parts`), `status`, `command`, `log`, `started_at`, `finished_at`.
+
+## 14. Versões
+
+### v1
+
+- Origens: branch contra branch (só commits, com aviso de alterações não commitadas) e arquivo `.patch` (modo só patch).
+- Linguagens: Rust, PHP, TypeScript e Vue (`<script>` e `<template>`).
+- Roteiro por símbolo, ordenado por dependência, com testes encaixados, ciclos agrupados, movidos e gerados recolhidos.
+- Estimativa de tempo e divisão em partes para mudanças grandes.
+- Explicações em segundo plano, com fila com prioridade.
+- As quatro decisões; chat por passo e chat global; a IA pode executar comandos, mas nunca edita.
+- Sugestão da sessão do Claude Code, importação da intenção e das skills carregadas, e análise de aderência.
+- Checagem de convenções contra `AGENTS.md` e skills; aba de skills somente leitura.
+- Lote enviado ao Claude Code com `--resume`; o agente commita; rodadas mostrando só o que mudou, com status dos pedidos.
+- Atalhos de teclado.
+- Histórico por repositório.
+
+### v2
+
+- Pull request do GitHub como origem (somente leitura).
+- Comando no terminal para abrir uma revisão (ex.: `review-workspace start` dentro do repositório).
+- **Aprendizado:** detectar correções repetidas entre revisões, e revisões grandes demais, e sugerir uma nova regra para uma skill ou para o `AGENTS.md`. Se aprovada, a regra vai no lote para o agente aplicar.
+- Adapters de Codex e Gemini CLI.
+
+### Ideias para depois
+
+- Language servers para um grafo de dependências mais preciso.
+- Reabrir passos aprovados que dependem de algo que mudou em uma nova rodada.
+- Pontuação de risco.
+
+## 15. Registro de decisões
+
+| # | Questão | Decisão |
+| --- | --- | --- |
+| 1 | Alterações não commitadas entram na revisão? | Não. Só o que está commitado, com aviso quando houver alterações não commitadas. O agente commita as correções do lote (seções 7 e 11). |
+| 2 | Como vincular a sessão do agente? | O painel sugere a sessão mais provável, com o motivo; o revisor confirma ou troca (seção 10.5). |
+| 3 | A análise de `.vue` cobre o `<template>`? | Sim: o template é um passo próprio, que depende do script e dos componentes filhos (seção 8.3). |
+| 4 | Como analisar um `.patch`? | Só com o conteúdo do patch, com selo "modo só patch" na revisão (seção 8.4). |
+| 5 | O que fazer com mudanças grandes? | Estimativa de tempo, divisão em partes pelo grafo de dependências a partir de 40 passos ou 60 minutos, e aviso no resumo (seção 12). |
+
+## 16. Questões em aberto
+
+Nenhuma no momento.
