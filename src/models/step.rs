@@ -70,6 +70,18 @@ pub enum SymbolKind {
     Test,
     /// A `describe(...)` block of tests.
     TestGroup,
+    /// A Vue `computed(...)` value.
+    Computed,
+    /// A Vue `watch(...)` or `watchEffect(...)`.
+    Watcher,
+    /// The props a Vue component declares with `defineProps`.
+    Props,
+    /// The events a Vue component declares with `defineEmits`.
+    Emits,
+    /// A call to a Vue composable at the top of a component's script: `const { items } = useCart()`.
+    Composable,
+    /// The `<template>` of a Vue component.
+    VueTemplate,
 }
 
 impl SymbolKind {

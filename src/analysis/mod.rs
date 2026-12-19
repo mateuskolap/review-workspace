@@ -8,6 +8,7 @@ mod resolve;
 mod rust;
 mod syntax;
 mod typescript;
+mod vue;
 
 use std::collections::HashMap;
 

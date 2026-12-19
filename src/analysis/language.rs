@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use crate::analysis::php::Php;
 use crate::analysis::rust::Rust;
 use crate::analysis::typescript::{JAVASCRIPT, TSX, TYPESCRIPT};
+use crate::analysis::vue::Vue;
 use crate::models::SymbolKind;
 
 /// What the analysis needs from a programming language, so each one plugs in without touching the core.
@@ -92,7 +93,7 @@ pub struct Container {
     pub stands_alone: bool,
 }
 
-static LANGUAGES: [&dyn Language; 5] = [&Rust, &Php, &TYPESCRIPT, &TSX, &JAVASCRIPT];
+static LANGUAGES: [&dyn Language; 6] = [&Rust, &Php, &TYPESCRIPT, &TSX, &JAVASCRIPT, &Vue];
 
 /// The language a file is analyzed as, when one is supported.
 pub fn for_path(path: &str) -> Option<&'static dyn Language> {

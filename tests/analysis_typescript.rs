@@ -323,3 +323,14 @@ async fn typescript_never_depends_on_symbols_of_another_language(_app: Applicati
 
     assert!(depends_on(&steps, "caller").is_empty());
 }
+
+#[laravel::test]
+async fn the_type_arguments_of_a_call_are_uses_of_their_types(_app: Application) {
+    let steps = added(&[(
+        "src/steps.ts",
+        "export interface Step {\n    id: number;\n}\n\nexport function load() {\n    return parse<Step>('[]');\n}\n",
+    )])
+    .await;
+
+    assert_eq!(depends_on(&steps, "load"), ["Step"]);
+}

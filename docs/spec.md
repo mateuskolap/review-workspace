@@ -86,7 +86,7 @@ Não se aplicam: `notei-architecture` (app Flutter e API versionada) e `notei-ov
 
 | Tipo | Quando | Apresentação |
 | --- | --- | --- |
-| Símbolo | Função, método, struct, enum, trait, classe, interface, tipo, teste, componente Vue alterado, criado ou removido | Diff do símbolo, explicação, quem chama e quem é chamado |
+| Símbolo | Função, método, struct, enum, trait, classe, interface, tipo, teste, e as partes de um componente Vue (template, props, emits, `computed`, `watch`, composables) alterado, criado ou removido | Diff do símbolo, explicação, quem chama e quem é chamado |
 | Bloco (hunk) | Alteração fora de qualquer símbolo: migrations, configuração, CSS, documentação, imports | Diff do bloco e explicação |
 | Grupo cíclico | Símbolos que dependem uns dos outros (A usa B e B usa A) | Um único passo, com nota sobre o ciclo |
 | Movido/renomeado | Símbolo que mudou de lugar ou de nome sem mudar o corpo | Recolhido, em uma linha ("movido de X para Y, sem alteração") |
@@ -114,21 +114,25 @@ Como a ordenação monta o roteiro (decisões 34 a 37):
 
 - **Dependências.** Um símbolo depende de outro símbolo alterado quando o seu código chama, nomeia ou usa o outro: chamadas (`helper()`, `Cart::new()`, `self.total()`), tipos (em assinaturas, `impl` e literais) e caminhos (`Shape::Circle` depende de `Shape`), inclusive dentro de macros como `assert_eq!`. Os métodos de um `impl` dependem também do tipo e da trait que o `impl` nomeia. Variáveis locais não contam, e um método chamado num valor de tipo desconhecido (`compra.delete()`) só conta quando o tipo do método é nomeado no mesmo código (`compra: &Compra`) e não há outro tipo nomeado com método de mesmo nome. Um caminho cujo módulo não bate (`models::Policy::delete`, com o tipo reexportado pelo módulo pai) ainda é ligado pelo tipo e pelo membro. A resolução usa os `use` do arquivo, o caminho do módulo e o arquivo do símbolo; nome ambíguo não gera dependência. Um nome importado explicitamente é o item importado: se o caminho do import não leva a um símbolo alterado, só vale um item reexportado por um módulo acima dele (o `index.ts` de uma pasta, o `mod.rs`); senão o nome é de outro código (um pacote, ou um item sem alteração) e não gera dependência. Um import pode renomear o item (`use Cart as Basket`). Símbolos só dependem de símbolos da mesma família de linguagens (TypeScript e JavaScript são uma só).
 - **PHP.** O módulo de um arquivo é o seu `namespace`, e um nome sem `use` vale primeiro para o mesmo namespace. `$this->metodo()` liga aos métodos da classe e dos traits que ela usa, `self::` e `static::` à própria classe e `parent::` à classe que ela estende. `new Cart`, tipos de parâmetro e retorno, `extends`, `implements`, `instanceof`, atributos e `Cart::CONSTANTE` contam como uso da classe.
-- **TypeScript e JavaScript.** O módulo de um arquivo é o seu caminho sem a extensão (`index` vale pela pasta). Imports relativos são resolvidos a partir do arquivo; aliases como `@/` e pacotes valem pelo fim do caminho. Contam as chamadas, `new`, os tipos, os componentes renderizados em JSX (`<Pill />`), `extends` e os acessos a classes e imports (`Color.Red`, `api.load()`); `this.metodo()` liga aos métodos da própria classe e `super.metodo()` aos da classe estendida.
+- **TypeScript e JavaScript.** O módulo de um arquivo é o seu caminho sem a extensão (`index` vale pela pasta). Imports relativos são resolvidos a partir do arquivo; aliases como `@/` e pacotes valem pelo fim do caminho. Contam as chamadas, `new`, os tipos (inclusive os argumentos de tipo de uma chamada, como `defineProps<Props>()`), os componentes renderizados em JSX (`<Pill />`), `extends` e os acessos a classes e imports (`Color.Red`, `api.load()`); `this.metodo()` liga aos métodos da própria classe e `super.metodo()` aos da classe estendida.
+- **Vue.** Um componente é da família do TypeScript: o script importa arquivos `.ts` e `.js`, e eles importam componentes. O módulo de um `.vue` é o seu caminho sem a extensão, e o import padrão de um `.vue` é sempre o componente, com qualquer nome local. O template e os valores reativos seguem a seção 8.3.
 - **Passos sem símbolo** (blocos e gerados) ficam no lugar que a ordem de arquivo lhes dá; só os símbolos se movem.
 - **Grupo cíclico.** Os símbolos que se usam em ciclo viram um único passo, com o nome dos membros (`is_even, is_odd`), o arquivo do primeiro e o diff dos membros agrupado por arquivo, cada um sob uma linha `diff --git a/x b/x`. Recursão de um símbolo em si mesmo não é ciclo. Quem usa um membro depende do grupo inteiro.
 - **Testes.** São testes as funções com atributo `test` (`#[test]`, `#[tokio::test]`, `#[laravel::test]`...), tudo o que está num módulo `#[cfg(test)]` ou `tests`, e todo símbolo de arquivos em `tests/`. Um teste entra logo depois do último passo que ele usa, direta ou por funções auxiliares de teste, e `tests_step_id` guarda esse passo. Uma auxiliar sem alvo próprio acompanha o primeiro teste que a usa, e vem antes dele. Teste sem alvo vai para o fim, na ordem de arquivo. O código de produção nunca depende de testes. Em PHP, são testes os arquivos em `tests/` ou terminados em `Test.php` (métodos do PHPUnit e chamadas do Pest); em TypeScript e JavaScript, os arquivos `*.test.*`, `*.spec.*` e os de pastas `__tests__/`.
 
 ### 8.3 Componentes Vue
 
-A análise de arquivos `.vue` cobre o `<script>` e o `<template>`:
+A análise de arquivos `.vue` cobre o `<script>` e o `<template>` (decisões 42 a 45):
 
-- **Símbolos do `<script>`:** funções, `computed`, `watch`, composables, `defineProps`/`defineEmits`. Cada um é um passo, como em TypeScript.
-- **`<template>`:** o template de um componente alterado vira um passo próprio ("template de `X`"). Ele depende:
-  - dos símbolos do `<script>` que usa (variáveis, funções, `computed`);
-  - dos componentes filhos que renderiza, resolvidos pelos imports do `<script>`.
+- **Símbolos do `<script>`** (inclusive o `<script setup>`, lido como TypeScript ou JavaScript conforme o `lang`): funções, `computed`, `watch`/`watchEffect`, `defineProps` (também dentro de `withDefaults`), `defineEmits` e chamadas de composable no topo do script (`const cart = useCart()`, `const { items, add } = useCart()`, `useHead(...)`). Cada um é um passo, como em TypeScript. `ref`, `reactive` e as outras `const` são estado, não símbolo: suas linhas viram bloco.
+- **Nomes no roteiro:** o template é `CartItem <template>`, as props são `CartItem.props` e os emits `CartItem.emits` (o componente é o nome do arquivo, ou da pasta num `index.vue`); um `watch` leva o que observa (`watch(items)`), e `computed` e composables levam o nome da variável (`total`, `{ items, add }`). As etiquetas são Template, Props, Emits, Computed, Watch e Composable.
+- **`<template>`:** o template de um componente alterado vira um passo próprio. Ele depende:
+  - dos símbolos do `<script>` que usa nas expressões (`{{ }}`, `v-if`, `:prop`, `@evento`, `v-for`): funções, `computed`, o que os composables devolvem, as props (pelo nome ou por `props.x`) e os emits (`$emit`);
+  - dos componentes filhos que renderiza (`<CartItem>` ou `<cart-item>`), resolvidos pelos imports do `<script>`: do que mudou entre as props, os emits e o template de cada filho.
+- **Valores reativos:** dentro do script, quem lê um `computed`, as props, o `emit` ou o que um composable devolveu depende do passo que os declara (`total.value`, `props.item`, `emit('remove')`).
 - **Props e emits como contrato:** se um componente filho muda suas props ou emits, os templates que o usam aparecem depois dele no roteiro, e a explicação aponta se o uso continua compatível.
-- `<style>` alterado vira um passo do tipo bloco.
+- `<style>` alterado vira um passo do tipo bloco, assim como as linhas das tags `<script>` e os imports.
+- **Options API** (`export default { props, computed, methods }` ou `defineComponent`): fora da v1. O objeto vira bloco; o `<template>` continua sendo um passo e depende dos filhos importados.
 
 ### 8.4 Origem `.patch` (modo só patch)
 
@@ -365,6 +369,10 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 39 | Como os testes escritos como chamada (`describe`/`it`/`test` do Jest e do Vitest, `test()`/`it()` do Pest) viram passos? | Cada `it()`/`test()` é um passo, nomeado pela descrição e pelas dos `describe` em volta (`cart › adiciona um item`), e entra logo depois do que testa. O `describe` é só o invólucro, como o `mod tests` do Rust: tem passo próprio quando muda o seu código (como um `beforeEach`), não quando só envolve testes novos (seção 8.1). |
 | 40 | Uma classe nova ou removida inteira (PHP ou TypeScript) ganha passo além dos métodos? | Sim. Classe, interface, trait e enum criados ou removidos sempre têm passo próprio, antes dos métodos, porque o cabeçalho (`extends`, `implements`) sumiria do roteiro. Alterados, só ganham passo quando muda algo fora dos métodos, como o `impl` da decisão 18 (seção 8.1). |
 | 41 | `const` com arrow function não exportada é símbolo? | Sim. Toda `const x = () => ...` ou `const x = function ...` no topo do arquivo é uma função, exportada ou não, como já é `function x()`. Campos de classe com arrow function são métodos (seção 8.1). |
+| 42 | O que do `<script>` de um componente Vue vira passo? | Funções, `computed`, `watch`/`watchEffect`, `defineProps` (também com `withDefaults`), `defineEmits` e as chamadas de composable no topo do script (`const cart = useCart()`, `const { items, add } = useCart()`). `ref`, `reactive` e as outras `const` ficam como bloco. O template depende das chamadas de composable quando usa o que elas declaram (seção 8.3). |
+| 43 | De que passos do filho depende o template do pai que o renderiza? | Do que mudou entre as props, os emits e o template do filho. Assim o roteiro segue script do filho → template do filho → template do pai (seção 8.3). |
+| 44 | Como se chamam os passos de um componente Vue no roteiro? | Com nomes de código: `CartItem <template>`, `CartItem.props`, `CartItem.emits`, `watch(items)` (pelo que observa) e o nome da variável para `computed` e composables (`total`, `{ items, add }`). As etiquetas são Template, Props, Emits, Computed, Watch e Composable (seção 8.3). |
+| 45 | Componentes da Options API entram na análise? | Não na v1: o `export default { ... }` (ou `defineComponent`) vira bloco, e o `<template>` continua sendo um passo que depende dos filhos importados (seção 8.3). |
 
 ## 16. Questões em aberto
 

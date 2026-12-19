@@ -67,7 +67,13 @@ export type SymbolKind =
     | 'interface'
     | 'type_alias'
     | 'test'
-    | 'test_group';
+    | 'test_group'
+    | 'computed'
+    | 'watcher'
+    | 'props'
+    | 'emits'
+    | 'composable'
+    | 'vue_template';
 
 export type ChangeType = 'added' | 'modified' | 'deleted' | 'renamed';
 

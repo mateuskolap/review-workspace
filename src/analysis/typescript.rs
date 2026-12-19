@@ -1,12 +1,12 @@
 //! TypeScript and JavaScript, with or without JSX: functions, classes and their methods, interfaces, types, enums,
 //! and the tests of Jest and Vitest.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tree_sitter::{Node, Parser};
 
 use crate::analysis::language::{Container, Import, Language, Parsed, Reference, Symbol};
-use crate::analysis::syntax::{self, collapse_whitespace, last_line, on_own_line, start_line, text};
+use crate::analysis::syntax::{self, child_of_kind, collapse_whitespace, last_line, on_own_line, start_line, text};
 use crate::models::SymbolKind;
 
 pub struct TypeScript {
@@ -41,7 +41,15 @@ pub static JAVASCRIPT: TypeScript = TypeScript {
 };
 
 /// The extensions an import may spell out, which the module path leaves out.
-const SOURCE_EXTENSIONS: [&str; 8] = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+const SOURCE_EXTENSIONS: [&str; 9] = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue"];
+
+/// The script of a Vue component, read by [`TypeScript::parse_component`].
+pub struct Script {
+    pub parsed: Parsed,
+    /// What each name the component's template can use stands for: a symbol of the script, an import, the props
+    /// or the emits.
+    pub bindings: HashMap<String, Reference>,
+}
 
 impl Language for TypeScript {
     fn name(&self) -> &'static str {
@@ -58,36 +66,9 @@ impl Language for TypeScript {
     }
 
     fn parse(&self, path: &str, source: &str) -> Parsed {
-        let grammar = match self.grammar {
-            Grammar::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
-            Grammar::Tsx => tree_sitter_typescript::LANGUAGE_TSX,
-        };
-        let mut parser = Parser::new();
-
-        if parser.set_language(&grammar.into()).is_err() {
-            return Parsed::default();
-        }
-
-        let Some(tree) = parser.parse(source, None) else {
-            return Parsed::default();
-        };
-
-        let root = tree.root_node();
-        let imports = imports(root, path, source);
-        let reader = Reader {
-            source,
-            in_test_file: self.is_test_file(path),
-            imported: imports.iter().map(|import| import.name.clone()).collect(),
-        };
-        let mut symbols = Vec::new();
-
-        reader.collect(root, &Scope::default(), None, &mut symbols);
-
-        Parsed {
-            symbols,
-            imports,
-            namespace: None,
-        }
+        self.read(path, source, None)
+            .map(|script| script.parsed)
+            .unwrap_or_default()
     }
 
     /// The file's path without its extension, as imports write it: `index` stands for its folder.
@@ -99,6 +80,64 @@ impl Language for TypeScript {
         let file = path.rsplit('/').next().unwrap_or(path);
 
         file.contains(".test.") || file.contains(".spec.") || path.contains("__tests__/")
+    }
+}
+
+impl TypeScript {
+    /// Reads the `<script>` of the Vue component `component`, given as the component file with everything but the
+    /// script blanked out. Its compiler macros (`defineProps`, `defineEmits`), `computed`, `watch` and composable
+    /// calls are symbols too, and the reactive values they declare count as uses wherever the script mentions them.
+    pub fn parse_component(&self, path: &str, source: &str, component: &str) -> Script {
+        self.read(path, source, Some(component)).unwrap_or_else(|| Script {
+            parsed: Parsed::default(),
+            bindings: HashMap::new(),
+        })
+    }
+
+    fn read(&self, path: &str, source: &str, component: Option<&str>) -> Option<Script> {
+        let grammar = match self.grammar {
+            Grammar::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
+            Grammar::Tsx => tree_sitter_typescript::LANGUAGE_TSX,
+        };
+        let mut parser = Parser::new();
+        parser.set_language(&grammar.into()).ok()?;
+        let tree = parser.parse(source, None)?;
+
+        let root = tree.root_node();
+        let imports = imports(root, path, source);
+        let mut reader = Reader {
+            source,
+            in_test_file: self.is_test_file(path),
+            imported: imports.iter().map(|import| import.name.clone()).collect(),
+            component,
+            reactive: HashMap::new(),
+        };
+        let mut bindings: HashMap<String, Reference> = imports
+            .iter()
+            .map(|import| (import.name.clone(), Reference::Name(import.name.clone())))
+            .collect();
+
+        if component.is_some() {
+            for binding in reader.component_bindings(root) {
+                if binding.reactive {
+                    reader.reactive.insert(binding.name.clone(), binding.reference.clone());
+                }
+
+                bindings.insert(binding.name, binding.reference);
+            }
+        }
+
+        let mut symbols = Vec::new();
+        reader.collect(root, &Scope::default(), None, &mut symbols);
+
+        Some(Script {
+            parsed: Parsed {
+                symbols,
+                imports,
+                namespace: None,
+            },
+            bindings,
+        })
     }
 }
 
@@ -135,6 +174,20 @@ struct Reader<'a> {
     in_test_file: bool,
     /// The names the file imports, which make `api.load()` a path rather than a method called on a value.
     imported: HashSet<String>,
+    /// The Vue component whose `<script>` this is, if it is one.
+    component: Option<&'a str>,
+    /// In a Vue component, the values its symbols declare (`const total = computed(...)`, the props), which the
+    /// rest of the script uses as variables.
+    reactive: HashMap<String, Reference>,
+}
+
+/// A name the template of a Vue component can use, and what it stands for.
+struct Binding {
+    name: String,
+    reference: Reference,
+    /// Whether the script itself uses it as a variable that a symbol declares, as with a `computed`, rather than
+    /// only calling it, as with a function.
+    reactive: bool,
 }
 
 impl Reader<'_> {
@@ -212,6 +265,7 @@ impl Reader<'_> {
                 leaf().map(|leaf| plain(SymbolKind::Method, leaf, node))
             }
             "lexical_declaration" | "variable_declaration" => return self.functions_in(inner, node, scope),
+            "expression_statement" if self.component.is_some() && scope.path.is_empty() => self.component_call(node),
             "expression_statement" if self.in_test_file || scope.in_test => self.test_call(node, scope),
             _ => None,
         };
@@ -269,7 +323,8 @@ impl Reader<'_> {
     }
 
     /// The functions a `const` or `let` declares: `const total = (cart) => ...`. A declaration with one name is a
-    /// symbol as a whole, `export` and all; one with several makes a symbol of each name.
+    /// symbol as a whole, `export` and all; one with several makes a symbol of each name. At the top of a Vue
+    /// component's script, the values of `computed`, the macros and composables are symbols as well.
     fn functions_in<'tree>(&self, declaration: Node<'tree>, span: Node<'tree>, scope: &Scope) -> Vec<Declared<'tree>> {
         let mut cursor = declaration.walk();
         let declarators: Vec<Node> = declaration
@@ -280,15 +335,197 @@ impl Reader<'_> {
 
         declarators
             .into_iter()
-            .filter(|declarator| declarator.child_by_field_name("value").is_some_and(is_function))
             .filter_map(|declarator| {
                 let name = declarator.child_by_field_name("name")?;
+                let value = declarator.child_by_field_name("value")?;
                 let span = if alone { span } else { declarator };
 
-                (name.kind() == "identifier")
-                    .then(|| self.plain(SymbolKind::Function, text(name, self.source).to_owned(), span, scope))
+                if is_function(value) {
+                    return (name.kind() == "identifier")
+                        .then(|| self.plain(SymbolKind::Function, text(name, self.source).to_owned(), span, scope));
+                }
+
+                let component = self.component.filter(|_| scope.path.is_empty())?;
+                let (kind, call) = component_call(value, self.source)?;
+                let path = match kind {
+                    SymbolKind::Computed if name.kind() == "identifier" => vec![text(name, self.source).to_owned()],
+                    SymbolKind::Computed => return None,
+                    SymbolKind::Composable => vec![collapse_whitespace(text(name, self.source))],
+                    _ => macro_path(kind, call, component, self.source),
+                };
+
+                Some(self.component_symbol(kind, path, span))
             })
             .collect()
+    }
+
+    /// A statement at the top of a Vue component's script that is a symbol on its own: `watch(items, ...)`,
+    /// `defineEmits([...])` or `useHead(...)`.
+    fn component_call<'tree>(&self, statement: Node<'tree>) -> Option<Declared<'tree>> {
+        let (kind, call) = component_call(statement.named_child(0)?, self.source)?;
+        let component = self.component?;
+
+        let path = match kind {
+            SymbolKind::Computed => return None,
+            SymbolKind::Composable => vec![format!("{}()", callee_name(call, self.source)?)],
+            _ => macro_path(kind, call, component, self.source),
+        };
+
+        Some(self.component_symbol(kind, path, statement))
+    }
+
+    fn component_symbol<'tree>(&self, kind: SymbolKind, path: Vec<String>, span: Node<'tree>) -> Declared<'tree> {
+        Declared {
+            span,
+            name: path.join("."),
+            kind,
+            path,
+            is_test: false,
+            body: None,
+            stands_alone: false,
+            members: Scope::default(),
+        }
+    }
+
+    /// The names a Vue component's template can use from its script, and the values the script itself reads
+    /// as variables: the props, the emits, `computed` values and what composables return.
+    fn component_bindings(&self, root: Node) -> Vec<Binding> {
+        let Some(component) = self.component else {
+            return Vec::new();
+        };
+        let props = Reference::Path(vec![component.to_owned(), "props".to_owned()]);
+        let emits = Reference::Path(vec![component.to_owned(), "emits".to_owned()]);
+        let mut found = vec![
+            binding("$props", props.clone(), false),
+            binding("$emit", emits.clone(), false),
+        ];
+        let mut cursor = root.walk();
+
+        for statement in root.named_children(&mut cursor) {
+            let statement = match statement.kind() {
+                "export_statement" => match statement.child_by_field_name("declaration") {
+                    Some(declaration) => declaration,
+                    None => continue,
+                },
+                _ => statement,
+            };
+
+            match statement.kind() {
+                "function_declaration" | "generator_function_declaration" | "class_declaration" => {
+                    if let Some(name) = statement.child_by_field_name("name") {
+                        let name = text(name, self.source);
+                        found.push(binding(name, Reference::Name(name.to_owned()), false));
+                    }
+                }
+                "lexical_declaration" | "variable_declaration" => {
+                    let mut declarators = statement.walk();
+
+                    for declarator in statement.named_children(&mut declarators) {
+                        let (Some(name), Some(value)) = (
+                            declarator.child_by_field_name("name"),
+                            declarator.child_by_field_name("value"),
+                        ) else {
+                            continue;
+                        };
+                        let leaf = text(name, self.source);
+
+                        if is_function(value) {
+                            found.push(binding(leaf, Reference::Name(leaf.to_owned()), false));
+                            continue;
+                        }
+
+                        let Some((kind, call)) = component_call(value, self.source) else {
+                            continue;
+                        };
+                        let reference = match kind {
+                            SymbolKind::Props => props.clone(),
+                            SymbolKind::Emits => emits.clone(),
+                            SymbolKind::Computed | SymbolKind::Composable => Reference::Name(collapse_whitespace(leaf)),
+                            _ => continue,
+                        };
+
+                        for bound in bound_names(name, self.source) {
+                            found.push(binding(bound, reference.clone(), true));
+                        }
+
+                        if kind == SymbolKind::Props {
+                            found.extend(
+                                self.prop_names(call, root)
+                                    .into_iter()
+                                    .map(|prop| binding(&prop, props.clone(), false)),
+                            );
+                        }
+                    }
+                }
+                "expression_statement" => {
+                    let Some((SymbolKind::Props, call)) = statement
+                        .named_child(0)
+                        .and_then(|value| component_call(value, self.source))
+                    else {
+                        continue;
+                    };
+
+                    found.extend(
+                        self.prop_names(call, root)
+                            .into_iter()
+                            .map(|prop| binding(&prop, props.clone(), false)),
+                    );
+                }
+                _ => {}
+            }
+        }
+
+        found
+    }
+
+    /// The props a `defineProps` call declares, which the template uses by name: from its type (written there or
+    /// as an interface or type of the script), its object or its array of names.
+    fn prop_names(&self, call: Node, root: Node) -> Vec<String> {
+        let call = defining_call(call, self.source).unwrap_or(call);
+        let mut names = Vec::new();
+
+        if let Some(declared) = call
+            .child_by_field_name("type_arguments")
+            .and_then(|arguments| arguments.named_child(0))
+        {
+            let shape = match declared.kind() {
+                "type_identifier" => named_type(root, text(declared, self.source), self.source),
+                _ => Some(declared),
+            };
+
+            if let Some(shape) = shape {
+                let mut cursor = shape.walk();
+
+                for member in shape.named_children(&mut cursor) {
+                    if member.kind() == "property_signature"
+                        && let Some(name) = member.child_by_field_name("name")
+                    {
+                        names.push(unquote(text(name, self.source)));
+                    }
+                }
+            }
+        }
+
+        if let Some(value) = call
+            .child_by_field_name("arguments")
+            .and_then(|arguments| arguments.named_child(0))
+        {
+            let mut cursor = value.walk();
+
+            for member in value.named_children(&mut cursor) {
+                match member.kind() {
+                    "pair" => names.extend(
+                        member
+                            .child_by_field_name("key")
+                            .map(|key| unquote(text(key, self.source))),
+                    ),
+                    "shorthand_property_identifier" | "string" => names.push(unquote(text(member, self.source))),
+                    _ => {}
+                }
+            }
+        }
+
+        names
     }
 
     /// A test, `it('adds an item', () => ...)` or `test(...)`, or a `describe(...)` block of them, with the
@@ -416,6 +653,8 @@ impl<'a> Visitor<'a> {
                     self.callee(function);
                 }
 
+                // `defineProps<Props>()` uses `Props`...
+                self.visit_field(node, "type_arguments");
                 self.visit_field(node, "arguments");
                 return;
             }
@@ -433,6 +672,14 @@ impl<'a> Visitor<'a> {
             }
             "type_identifier" => {
                 self.found.push(Reference::Name(text(node, source).to_owned()));
+                return;
+            }
+            // In a Vue component, the values its symbols declare are used as variables...
+            "identifier" | "shorthand_property_identifier" => {
+                if let Some(reference) = self.reader.reactive.get(text(node, source)) {
+                    self.found.push(reference.clone());
+                }
+
                 return;
             }
             "nested_type_identifier" => {
@@ -500,7 +747,13 @@ impl<'a> Visitor<'a> {
         let source = self.reader.source;
 
         match function.kind() {
-            "identifier" => self.found.push(Reference::Name(text(function, source).to_owned())),
+            "identifier" => {
+                let name = text(function, source);
+                let reference = self.reader.reactive.get(name).cloned();
+
+                self.found
+                    .push(reference.unwrap_or_else(|| Reference::Name(name.to_owned())));
+            }
             "member_expression" => {
                 if let Some(path) = self.reader.value_path(function, self.base) {
                     self.found.push(Reference::Path(path));
@@ -541,6 +794,135 @@ impl<'a> Visitor<'a> {
     }
 }
 
+fn binding(name: &str, reference: Reference, reactive: bool) -> Binding {
+    Binding {
+        name: name.to_owned(),
+        reference,
+        reactive,
+    }
+}
+
+/// What a value at the top of a Vue component's script declares, when it is a call to `computed`, a `watch`, a
+/// macro or a composable (`useCart()`), with the call itself.
+fn component_call<'tree>(value: Node<'tree>, source: &str) -> Option<(SymbolKind, Node<'tree>)> {
+    let call = match value.kind() {
+        "await_expression" => value.named_child(0)?,
+        _ => value,
+    };
+    let kind = match callee_name(call, source)? {
+        "computed" => SymbolKind::Computed,
+        "watch" | "watchEffect" | "watchPostEffect" | "watchSyncEffect" => SymbolKind::Watcher,
+        "defineProps" => SymbolKind::Props,
+        "withDefaults" if defining_call(call, source).is_some() => SymbolKind::Props,
+        "defineEmits" => SymbolKind::Emits,
+        name if is_composable(name) => SymbolKind::Composable,
+        _ => return None,
+    };
+
+    Some((kind, call))
+}
+
+/// The name of the function a call calls directly: `computed` in `computed(() => ...)`.
+fn callee_name<'a>(call: Node, source: &'a str) -> Option<&'a str> {
+    let function = call
+        .child_by_field_name("function")
+        .filter(|_| call.kind() == "call_expression")?;
+
+    (function.kind() == "identifier").then(|| text(function, source))
+}
+
+/// `useCart`, by the convention Vue's composables follow.
+fn is_composable(name: &str) -> bool {
+    name.strip_prefix("use")
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(char::is_uppercase)
+}
+
+/// The `defineProps(...)` call a `withDefaults(defineProps(...), {...})` wraps.
+fn defining_call<'tree>(call: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+    let inner = call
+        .child_by_field_name("arguments")
+        .and_then(|arguments| arguments.named_child(0))?;
+
+    (callee_name(inner, source) == Some("defineProps")).then_some(inner)
+}
+
+/// The path of a symbol a Vue component's script declares by calling a macro or `watch`: its props and emits
+/// belong to the component (`CartItem.props`), and a watch is named by what it watches (`watch(items)`).
+fn macro_path(kind: SymbolKind, call: Node, component: &str, source: &str) -> Vec<String> {
+    let component = component.to_owned();
+
+    match kind {
+        SymbolKind::Props => vec![component, "props".to_owned()],
+        SymbolKind::Emits => vec![component, "emits".to_owned()],
+        _ => {
+            let function = callee_name(call, source).unwrap_or("watch");
+            let watched = call
+                .child_by_field_name("arguments")
+                .and_then(|arguments| arguments.named_child(0))
+                .filter(|_| function == "watch")
+                .map(|source_node| collapse_whitespace(text(source_node, source)));
+
+            vec![match watched {
+                Some(watched) => format!("{function}({watched})"),
+                None => function.to_owned(),
+            }]
+        }
+    }
+}
+
+/// The names a declaration binds: `cart` in `const cart = ...`, `items` and `add` in `const { items, add } = ...`.
+fn bound_names<'a>(pattern: Node, source: &'a str) -> Vec<&'a str> {
+    if matches!(pattern.kind(), "identifier" | "shorthand_property_identifier_pattern") {
+        return vec![text(pattern, source)];
+    }
+
+    let mut names = Vec::new();
+    let mut cursor = pattern.walk();
+
+    for child in pattern.named_children(&mut cursor) {
+        // In `{ items: list }`, the key is the composable's and the value is the name bound...
+        let child = match child.kind() {
+            "pair_pattern" => match child.child_by_field_name("value") {
+                Some(value) => value,
+                None => continue,
+            },
+            _ => child,
+        };
+
+        names.extend(bound_names(child, source));
+    }
+
+    names
+}
+
+/// The members of the interface or object type named `name` at the top of the file.
+fn named_type<'tree>(root: Node<'tree>, name: &str, source: &str) -> Option<Node<'tree>> {
+    let mut cursor = root.walk();
+
+    root.named_children(&mut cursor)
+        .map(|statement| match statement.kind() {
+            "export_statement" => statement.child_by_field_name("declaration").unwrap_or(statement),
+            _ => statement,
+        })
+        .filter(|declaration| {
+            matches!(declaration.kind(), "interface_declaration" | "type_alias_declaration")
+                && declaration
+                    .child_by_field_name("name")
+                    .is_some_and(|declared| text(declared, source) == name)
+        })
+        .find_map(|declaration| match declaration.kind() {
+            "interface_declaration" => declaration.child_by_field_name("body"),
+            _ => declaration
+                .child_by_field_name("value")
+                .filter(|value| value.kind() == "object_type"),
+        })
+}
+
+fn unquote(text: &str) -> String {
+    text.trim_matches(['\'', '"', '`']).to_owned()
+}
+
 fn is_function(node: Node) -> bool {
     matches!(
         node.kind(),
@@ -566,12 +948,6 @@ fn description(value: Node, source: &str) -> String {
         "string" | "template_string" => raw.trim_matches(['\'', '"', '`']).to_owned(),
         _ => collapse_whitespace(raw),
     }
-}
-
-fn child_of_kind<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
-    let mut cursor = node.walk();
-
-    node.named_children(&mut cursor).find(|child| child.kind() == kind)
 }
 
 /// The decorators written right above a class member, which the grammar keeps beside it rather than in it.
@@ -618,15 +994,21 @@ fn imports(root: Node, path: &str, source: &str) -> Vec<Import> {
             continue;
         };
 
-        let module = resolve_specifier(path, text(specifier, source).trim_matches(['\'', '"']));
+        let specifier_text = text(specifier, source).trim_matches(['\'', '"']);
+        let module = resolve_specifier(path, specifier_text);
         let mut inner = clause.walk();
 
         for part in clause.named_children(&mut inner) {
             match part.kind() {
-                // A default import is taken to be the symbol of the same name, as is the convention...
+                // A default import is taken to be the symbol of the same name, as is the convention, except
+                // that a Vue file's is always its component...
                 "identifier" => {
                     let name = text(part, source).to_owned();
-                    let path = [module.clone(), vec![name.clone()]].concat();
+                    let real = match module.last() {
+                        Some(component) if specifier_text.ends_with(".vue") => component.clone(),
+                        _ => name.clone(),
+                    };
+                    let path = [module.clone(), vec![real]].concat();
 
                     found.push(Import { name, path });
                 }
