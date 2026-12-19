@@ -42,7 +42,7 @@ pub struct Step {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum StepKind {
-    /// A changed function, method, struct, enum, trait, impl or inline module.
+    /// A changed function, method, type, class, test or other named piece of code.
     Symbol,
     /// Changed lines outside any symbol, or in a language the analysis doesn't cover yet.
     Hunk,
@@ -62,10 +62,18 @@ pub enum SymbolKind {
     Trait,
     Impl,
     Module,
+    Class,
+    Interface,
+    /// A TypeScript `type` alias.
+    TypeAlias,
+    /// A test written as a call, such as `it('adds an item', ...)` in Jest, Vitest or Pest.
+    Test,
+    /// A `describe(...)` block of tests.
+    TestGroup,
 }
 
 impl SymbolKind {
-    /// Whether the symbol has a body of other symbols (an `impl`, a `trait` or a `mod`).
+    /// Whether a Rust item of this kind has a body of other symbols (an `impl`, a `trait` or a `mod`).
     pub fn holds_symbols(self) -> bool {
         matches!(self, Self::Impl | Self::Trait | Self::Module)
     }

@@ -10,7 +10,9 @@ use crate::models::SymbolKind;
 #[derive(Clone, Debug)]
 pub struct Node {
     pub file: String,
-    /// The module the file stands for (`cart` for `src/cart.rs`).
+    /// The family of the language the symbol is written in: symbols only use symbols of their own family.
+    pub family: &'static str,
+    /// The module the file stands for (`cart` for `src/cart.rs`), or the namespace it declares.
     pub module: Vec<String>,
     /// The symbol's path inside the file, ending in its own name (`Cart::total`).
     pub path: Vec<String>,
@@ -86,26 +88,35 @@ impl Resolver<'_> {
         }
     }
 
-    /// The symbols with this name that `node` is allowed to use: tests are invisible to the code they test.
+    /// The symbols with this name that `node` is allowed to use: the ones of its language's family, and no tests,
+    /// which are invisible to the code they test.
     fn named(&self, from: usize, node: &Node, name: &str) -> Vec<usize> {
         self.by_name
             .get(name)
             .into_iter()
             .flatten()
             .copied()
-            .filter(|&candidate| candidate != from && (node.is_test || !self.node(candidate).is_test))
+            .filter(|&candidate| {
+                let other = self.node(candidate);
+
+                candidate != from && other.family == node.family && (node.is_test || !other.is_test)
+            })
             .collect()
     }
 
-    /// `helper()` or `Cart`: free items, found through the file's imports, then its own symbols, then, if the
-    /// name is unique among the changed symbols, anywhere (a glob import or a re-export brought it in).
+    /// `helper()` or `Cart`: free items, found through the file's imports, then its own symbols, then the ones of
+    /// its module (a PHP namespace spans many files), then, if the name is unique among the changed symbols,
+    /// anywhere (a glob import or a re-export brought it in).
     fn by_plain_name(&self, from: usize, node: &Node, name: &str) -> Vec<usize> {
-        let candidates: Vec<usize> = self
-            .named(from, node, name)
-            .into_iter()
-            .filter(|&candidate| self.node(candidate).kind != SymbolKind::Method)
-            .collect();
+        let free_items = |name: &str| -> Vec<usize> {
+            self.named(from, node, name)
+                .into_iter()
+                .filter(|&candidate| self.node(candidate).kind != SymbolKind::Method)
+                .collect()
+        };
+        let candidates = free_items(name);
 
+        // An import may give the item another name (`use Cart as Basket`), so it is found by the one it has...
         let imported: Vec<usize> = node
             .imports
             .iter()
@@ -117,7 +128,11 @@ impl Resolver<'_> {
                     path.push(name.to_owned());
                 }
 
-                self.matching(&candidates, &path, node.is_test)
+                let Some(real) = path.last() else {
+                    return Vec::new();
+                };
+
+                self.matching(&free_items(real), &path, node.is_test)
             })
             .collect();
 
@@ -125,10 +140,41 @@ impl Resolver<'_> {
             return imported;
         }
 
+        // A name the file imports by name is that item, even when its path leads to no changed symbol: a module
+        // may re-export it from one of its files (`@/components` for `components/pill.tsx`), and otherwise it is
+        // not one of the changed symbols at all, as a package's `SegmentedControl` is not the app's...
+        if let Some(import) = node.imports.iter().find(|import| import.name == name) {
+            let Some((real, module)) = absolute(&import.path).split_last() else {
+                return Vec::new();
+            };
+
+            let re_exported: Vec<usize> = free_items(real)
+                .into_iter()
+                .filter(|&candidate| {
+                    let full = self.node(candidate).full_path();
+                    let (_, home) = full.split_last().expect("a symbol has a name");
+
+                    contains(home, module) || module.split_first().is_some_and(|(_, rest)| contains(home, rest))
+                })
+                .collect();
+
+            return if re_exported.len() == 1 {
+                re_exported
+            } else {
+                Vec::new()
+            };
+        }
+
         let in_file = self.in_same_file(&candidates, node);
 
         if !in_file.is_empty() {
             return in_file;
+        }
+
+        let in_module = self.in_same_module(&candidates, node);
+
+        if in_module.len() == 1 {
+            return in_module;
         }
 
         if candidates.len() == 1 { candidates } else { Vec::new() }
@@ -263,13 +309,33 @@ impl Resolver<'_> {
         if in_scope.is_empty() { in_file } else { in_scope }
     }
 
-    /// The only symbol among several that match: the one in the same file, or none if the match is ambiguous.
+    /// The only symbol among several that match: the one in the same file, then the one in the same module, or
+    /// none if the match is ambiguous.
     fn single(&self, found: Vec<usize>, node: &Node) -> Option<Vec<usize>> {
         match found.len() {
             0 => None,
             1 => Some(found),
-            _ => Some(self.in_same_file(&found, node)).filter(|same| same.len() == 1),
+            _ => {
+                let in_file = self.in_same_file(&found, node);
+
+                if in_file.len() == 1 {
+                    return Some(in_file);
+                }
+
+                let in_module = self.in_same_module(&found, node);
+
+                Some(in_module).filter(|same| same.len() == 1)
+            }
         }
+    }
+
+    /// The candidates of the node's own module, when it has one: a PHP namespace spans many files.
+    fn in_same_module(&self, candidates: &[usize], node: &Node) -> Vec<usize> {
+        candidates
+            .iter()
+            .copied()
+            .filter(|&candidate| !node.module.is_empty() && self.node(candidate).module == node.module)
+            .collect()
     }
 }
 
@@ -280,6 +346,11 @@ fn mentions(reference: &Reference, name: &str) -> bool {
         Reference::Path(segments) => segments.iter().any(|segment| segment == name),
         Reference::Method { .. } => false,
     }
+}
+
+/// Whether `inner` appears in `outer` as a run of consecutive segments.
+fn contains(outer: &[String], inner: &[String]) -> bool {
+    inner.is_empty() || outer.windows(inner.len()).any(|window| window == inner)
 }
 
 /// The path with its first segment replaced by what the file imports under that name.

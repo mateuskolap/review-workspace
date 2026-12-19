@@ -76,8 +76,8 @@ Status possíveis: `pendente`, `em andamento`, `em revisão` (PR aberto), `concl
 | T03 | Nova revisão: origem branch contra branch e snapshot | T02 | concluída | #4 |
 | T04 | Análise estática: símbolos de Rust e criação dos passos | T03 | concluída | #5 |
 | T05 | Tela de revisão: três colunas, diff e decisões | T04 | concluída | #6 |
-| T06 | Grafo de dependências e ordenação do roteiro | T05 | em revisão | #10 |
-| T07 | Linguagens PHP e TypeScript | T06 | pendente | — |
+| T06 | Grafo de dependências e ordenação do roteiro | T05 | concluída | #10 |
+| T07 | Linguagens PHP e TypeScript | T06 | em revisão | #13 |
 | T08 | Componentes Vue (`<script>`, `<template>`, `<style>`) | T07 | pendente | — |
 | T09 | Movidos, gerados, deleções e navegação por referências | T06 | pendente | — |
 | T10 | Adapter de agente e Claude Code | T05 | pendente | — |

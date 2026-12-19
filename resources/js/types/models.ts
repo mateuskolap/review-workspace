@@ -55,7 +55,19 @@ export interface FileChange {
 
 export type StepKind = 'symbol' | 'hunk' | 'cycle_group' | 'generated';
 
-export type SymbolKind = 'function' | 'method' | 'struct' | 'enum' | 'trait' | 'impl' | 'module';
+export type SymbolKind =
+    | 'function'
+    | 'method'
+    | 'struct'
+    | 'enum'
+    | 'trait'
+    | 'impl'
+    | 'module'
+    | 'class'
+    | 'interface'
+    | 'type_alias'
+    | 'test'
+    | 'test_group';
 
 export type ChangeType = 'added' | 'modified' | 'deleted' | 'renamed';
 

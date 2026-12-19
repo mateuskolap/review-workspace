@@ -11,6 +11,11 @@ const symbols: Record<SymbolKind, string> = {
     trait: 'Trait',
     impl: 'Impl',
     module: 'Módulo',
+    class: 'Classe',
+    interface: 'Interface',
+    type_alias: 'Tipo',
+    test: 'Teste',
+    test_group: 'Grupo de testes',
 };
 
 // Each change type pairs an icon with the tone of its pill.
