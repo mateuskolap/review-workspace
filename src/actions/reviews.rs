@@ -8,10 +8,26 @@ use crate::jobs::AnalyzeRound;
 use crate::models::{Repository, Review, ReviewRound, RoundStatus, Source, SourceType};
 
 /// Opens a review of what `head` changed since it diverged from `base`, with round 1 holding the snapshot of
-/// that change, which a job then analyzes into steps. Branches that can't be compared are rejected as validation errors on `base` or `head`.
+/// that change, which a job then analyzes into steps. Branches that can't be compared, or that already have a review
+/// in this repository, are rejected as validation errors on `base` or `head`.
 pub async fn open(repository: &Repository, base: &str, head: &str) -> laravel::Result<Review> {
     if base == head {
         invalid!(head => "Escolha uma branch de origem diferente da base.");
+    }
+
+    let source = Source::Branches {
+        base: base.to_owned(),
+        head: head.to_owned(),
+    };
+
+    // The source is a JSON column, so the duplicate check compares in Rust; a repository has few reviews.
+    let reviews = Review::query()
+        .filter(Review::repository_id.eq(repository.id))
+        .get()
+        .await?;
+
+    if reviews.iter().any(|review| review.source == source) {
+        invalid!(head => format!("Já existe uma revisão de {head} em relação a {base} neste repositório."));
     }
 
     let snapshot = match Snapshot::take(Path::new(&repository.path), base, head).await {
@@ -36,11 +52,6 @@ pub async fn open(repository: &Repository, base: &str, head: &str) -> laravel::R
                 repository.path
             ))
         }
-    };
-
-    let source = Source::Branches {
-        base: base.to_owned(),
-        head: head.to_owned(),
     };
 
     let review = create!(Review {

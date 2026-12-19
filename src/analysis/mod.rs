@@ -2,6 +2,8 @@
 
 mod generated;
 mod language;
+mod order;
+mod resolve;
 mod rust;
 
 use std::collections::HashMap;
@@ -11,7 +13,8 @@ use crate::git::diff::{self, FileDiff, FileStatus, Hunk, LineKind};
 use crate::models::{ChangeType, StepKind, SymbolKind};
 use generated::Generated;
 use language::for_path;
-pub use language::{Container, Language, Symbol};
+pub use language::{Container, Import, Language, Parsed, Reference, Symbol};
+use resolve::Node;
 
 /// A step the analysis found, before it is saved. The script's order is the order of the steps returned.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +28,22 @@ pub struct StepDraft {
     /// Only the hunks of this step, in unified diff format.
     pub diff: String,
     pub lines_changed: u32,
+    /// The steps before this one that it uses, as positions in the script.
+    pub depends_on: Vec<usize>,
+    /// For a test, the step of the symbol it tests, as a position in the script.
+    pub tests: Option<usize>,
+}
+
+/// A step before the script is ordered, with what the ordering needs to know when it stands for a symbol.
+struct Candidate {
+    draft: StepDraft,
+    node: Option<Node>,
+}
+
+impl From<StepDraft> for Candidate {
+    fn from(draft: StepDraft) -> Self {
+        Self { draft, node: None }
+    }
 }
 
 /// Where the analysis reads the two versions of a file, as they are in the snapshot's commits.
@@ -46,21 +65,24 @@ impl Sources for CommitFiles {
     }
 }
 
-/// Turns a unified diff into steps: one per changed symbol, one per block of changes outside symbols, and one
-/// per generated file. For now they are ordered by file and by position in the file.
+/// Turns a unified diff into the review script: one step per changed symbol, one per block of changes outside
+/// symbols, and one per generated file. What is used comes before what uses it, symbols that use each other share
+/// a step, and tests come right after the symbol they test. Where nothing decides, the order is the file's.
 pub fn analyze(diff: &str, sources: &dyn Sources) -> Vec<StepDraft> {
     let generated = Generated::new(sources);
 
-    diff::parse(diff)
+    let candidates = diff::parse(diff)
         .iter()
         .flat_map(|file| {
             if generated.contains(&file.path) {
-                vec![generated_step(file)]
+                vec![generated_step(file).into()]
             } else {
                 file_steps(file, sources)
             }
         })
-        .collect()
+        .collect();
+
+    order::arrange(candidates)
 }
 
 fn generated_step(file: &FileDiff) -> StepDraft {
@@ -79,6 +101,8 @@ fn generated_step(file: &FileDiff) -> StepDraft {
         change_type: file_change(file),
         diff,
         lines_changed: file.additions() + file.deletions(),
+        depends_on: Vec::new(),
+        tests: None,
     }
 }
 
@@ -92,7 +116,7 @@ fn file_change(file: &FileDiff) -> ChangeType {
     }
 }
 
-fn file_steps(file: &FileDiff, sources: &dyn Sources) -> Vec<StepDraft> {
+fn file_steps(file: &FileDiff, sources: &dyn Sources) -> Vec<Candidate> {
     let Some(language) = for_path(&file.path).filter(|_| !file.binary) else {
         return hunk_steps(file, None);
     };
@@ -120,17 +144,17 @@ fn file_steps(file: &FileDiff, sources: &dyn Sources) -> Vec<StepDraft> {
         .filter_map(|group| group.owner.clone())
         .collect();
 
-    let mut steps: Vec<((usize, usize), StepDraft)> = Vec::new();
+    let mut steps: Vec<((usize, usize), Candidate)> = Vec::new();
 
     for group in groups.drain(..).filter(|group| is_changed(&group.entries)) {
         match &group.owner {
             None => {
                 for run in group.runs().filter(|run| has_content(file, run)) {
-                    steps.push((run[0].position(), block_step(file, run, language.name())));
+                    steps.push((run[0].position(), block_step(file, run, language.name()).into()));
                 }
             }
             Some(key) => {
-                let step = symbol_step(file, &group, key, &before, &after, &changed_owners, language.name());
+                let step = symbol_step(file, &group, key, [&before, &after], &changed_owners, language);
 
                 steps.extend(step.map(|step| (group.entries[0].position(), step)));
             }
@@ -148,9 +172,9 @@ fn file_steps(file: &FileDiff, sources: &dyn Sources) -> Vec<StepDraft> {
 }
 
 /// A block step per hunk, for files whose language the analysis doesn't cover, and the fallback when a file can't be read.
-fn hunk_steps(file: &FileDiff, language: Option<&'static str>) -> Vec<StepDraft> {
+fn hunk_steps(file: &FileDiff, language: Option<&'static str>) -> Vec<Candidate> {
     if file.hunks.is_empty() {
-        return vec![StepDraft {
+        return vec![Candidate::from(StepDraft {
             kind: StepKind::Hunk,
             language,
             file_path: file.path.clone(),
@@ -159,20 +183,26 @@ fn hunk_steps(file: &FileDiff, language: Option<&'static str>) -> Vec<StepDraft>
             change_type: file_change(file),
             diff: file.header.clone(),
             lines_changed: 0,
-        }];
+            depends_on: Vec::new(),
+            tests: None,
+        })];
     }
 
     file.hunks
         .iter()
-        .map(|hunk| StepDraft {
-            kind: StepKind::Hunk,
-            language,
-            file_path: file.path.clone(),
-            symbol_name: None,
-            symbol_kind: None,
-            change_type: file_change(file),
-            diff: render_whole(hunk),
-            lines_changed: hunk.lines.iter().filter(|line| line.kind.is_change()).count() as u32,
+        .map(|hunk| {
+            Candidate::from(StepDraft {
+                kind: StepKind::Hunk,
+                language,
+                file_path: file.path.clone(),
+                symbol_name: None,
+                symbol_kind: None,
+                change_type: file_change(file),
+                diff: render_whole(hunk),
+                lines_changed: hunk.lines.iter().filter(|line| line.kind.is_change()).count() as u32,
+                depends_on: Vec::new(),
+                tests: None,
+            })
         })
         .collect()
 }
@@ -187,6 +217,8 @@ fn block_step(file: &FileDiff, run: &[Entry], language: &'static str) -> StepDra
         change_type: file_change(file),
         diff: render(file, run),
         lines_changed: changed(run),
+        depends_on: Vec::new(),
+        tests: None,
     }
 }
 
@@ -194,11 +226,10 @@ fn symbol_step(
     file: &FileDiff,
     group: &Group,
     key: &str,
-    before: &Outline,
-    after: &Outline,
+    [before, after]: [&Outline; 2],
     changed_owners: &[String],
-    language: &'static str,
-) -> Option<StepDraft> {
+    language: &dyn Language,
+) -> Option<Candidate> {
     let (old, new) = (before.find(key), after.find(key));
     let symbol = new.or(old)?;
     let change_type = match (old, new) {
@@ -228,15 +259,34 @@ fn symbol_step(
     let diff = group.hunks().map(|entries| render(file, entries)).collect();
     let lines_changed = changed(&group.entries);
 
-    Some(StepDraft {
+    // What a symbol uses is read from the version that is shown: the old one for a symbol that was removed...
+    let imports = if new.is_some() { &after.imports } else { &before.imports };
+
+    let draft = StepDraft {
         kind: StepKind::Symbol,
-        language: Some(language),
+        language: Some(language.name()),
         file_path: file.path.clone(),
         symbol_name: Some(symbol.name.clone()),
         symbol_kind: Some(symbol.kind),
         change_type,
         diff,
         lines_changed,
+        depends_on: Vec::new(),
+        tests: None,
+    };
+    let node = Node {
+        file: file.path.clone(),
+        module: language.module_path(&file.path),
+        path: symbol.path.clone(),
+        kind: symbol.kind,
+        is_test: symbol.is_test || language.is_test_file(&file.path),
+        references: symbol.references.clone(),
+        imports: imports.clone(),
+    };
+
+    Some(Candidate {
+        draft,
+        node: Some(node),
     })
 }
 
@@ -262,6 +312,7 @@ fn is_framing(file: &FileDiff, entry: &Entry, old: Option<&Symbol>, new: Option<
 /// The symbols of one version of a file, and which symbol each line belongs to.
 struct Outline {
     symbols: Vec<Symbol>,
+    imports: Vec<Import>,
     /// A name for each symbol that is the same in the old and the new version, even among symbols with the same name.
     keys: Vec<String>,
     /// For each line, counting from 0, the innermost symbol that contains it.
@@ -270,7 +321,7 @@ struct Outline {
 
 impl Outline {
     fn new(language: &dyn Language, source: &str) -> Self {
-        let symbols = language.symbols(source);
+        let Parsed { symbols, imports } = language.parse(source);
         let mut seen: HashMap<String, usize> = HashMap::new();
 
         let keys = symbols
@@ -295,7 +346,12 @@ impl Outline {
             }
         }
 
-        Self { symbols, keys, owners }
+        Self {
+            symbols,
+            imports,
+            keys,
+            owners,
+        }
     }
 
     fn owner(&self, line: Option<u32>) -> Option<String> {

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 
-import { type DiffLine, highlight, languageOf, parseDiff } from '@/highlight';
+import { type DiffLine, highlight, languageOf, parseDiff, splitFiles } from '@/highlight';
 
 interface Props {
     diff: string;
@@ -19,6 +19,30 @@ const rows: Record<DiffLine['kind'], string> = {
 const signs: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−', note: '' };
 
 export default function DiffView({ diff, filePath, language }: Props) {
+    const files = splitFiles(diff);
+
+    // A diff made of several files, as in a cycle group, shows each one under its own name...
+    if (files.length === 1 && files[0].path === null) {
+        return <DiffBlock diff={diff} filePath={filePath} language={language} />;
+    }
+
+    return (
+        <div className="flex flex-col gap-5">
+            {files.map((file) => (
+                <section key={file.path ?? filePath} className="flex flex-col gap-2">
+                    <h3 className="font-mono text-code break-all text-fg-muted">{file.path ?? filePath}</h3>
+                    <DiffBlock
+                        diff={file.diff}
+                        filePath={file.path ?? filePath}
+                        language={file.path ? null : language}
+                    />
+                </section>
+            ))}
+        </div>
+    );
+}
+
+function DiffBlock({ diff, filePath, language }: Props) {
     const plain = parseDiff(diff);
     const [highlighted, setHighlighted] = useState<{ diff: string; hunks: typeof plain } | null>(null);
 

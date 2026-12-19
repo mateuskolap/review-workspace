@@ -1,7 +1,7 @@
 import { ArrowRightLeft, FileMinusCorner, FilePen, FilePlusCorner, type LucideIcon } from 'lucide-react';
 
 import type { PillTone } from '@/components/Pill';
-import type { ChangeType, Step, SymbolKind } from '@/types/models';
+import type { ChangeType, Dependencies, Step, SymbolKind } from '@/types/models';
 
 const symbols: Record<SymbolKind, string> = {
     function: 'Função',
@@ -27,7 +27,23 @@ export function kindLabel(step: Step): string {
         return 'Gerado';
     }
 
+    if (step.kind === 'cycle_group') {
+        return 'Grupo cíclico';
+    }
+
     return step.symbol_kind ? symbols[step.symbol_kind] : 'Bloco';
+}
+
+/** The steps a step uses, in script order. */
+export function dependenciesOf(step: Step, steps: Step[], dependencies: Dependencies): Step[] {
+    const used = new Set(dependencies[step.id] ?? []);
+
+    return steps.filter((candidate) => used.has(candidate.id));
+}
+
+/** "depende de 2, 5", for the lines of the script. */
+export function dependsOnLabel(used: Step[]): string {
+    return `depende de ${used.map((step) => step.position).join(', ')}`;
 }
 
 export function plural(count: number, singular: string, pluralForm: string): string {

@@ -5,16 +5,17 @@ import EmptyState from '@/components/EmptyState';
 import { GroupedList, GroupedListItem, GroupedListLink } from '@/components/GroupedList';
 import Pill from '@/components/Pill';
 import { decisions } from '@/decisions';
-import { changeTypes, kindLabel, plural } from '@/steps';
-import type { RoundStatus, Step } from '@/types/models';
+import { changeTypes, dependenciesOf, dependsOnLabel, kindLabel, plural } from '@/steps';
+import type { Dependencies, RoundStatus, Step } from '@/types/models';
 
 interface Props {
     reviewId: number;
     status: RoundStatus;
     steps: Step[];
+    dependencies: Dependencies;
 }
 
-export default function ReviewScript({ reviewId, status, steps }: Props) {
+export default function ReviewScript({ reviewId, status, steps, dependencies }: Props) {
     if (status === 'analyzing') {
         return (
             <div role="status" className="flex items-center gap-3 rounded-[20px] bg-fill px-5 py-6 text-fg-muted">
@@ -47,6 +48,7 @@ export default function ReviewScript({ reviewId, status, steps }: Props) {
             {steps.map((step) => {
                 const change = changeTypes[step.change_type];
                 const decision = decisions[step.decision];
+                const used = dependenciesOf(step, steps, dependencies);
 
                 return (
                     <GroupedListItem key={step.id} className={cx(step.kind === 'generated' && 'text-fg-muted')}>
@@ -65,8 +67,11 @@ export default function ReviewScript({ reviewId, status, steps }: Props) {
                                     </span>
                                 )}
                                 <span className="font-mono text-code break-all text-fg-muted">{step.file_path}</span>
+                                {used.length > 0 && (
+                                    <span className="text-fg-muted tabular-nums">{dependsOnLabel(used)}</span>
+                                )}
                             </span>
-                            <Pill className="w-20 justify-center font-normal">{kindLabel(step)}</Pill>
+                            <Pill className="w-28 justify-center font-normal">{kindLabel(step)}</Pill>
                             <span className="w-24 shrink-0 text-right text-fg-muted tabular-nums">
                                 {plural(step.lines_changed, 'linha', 'linhas')}
                             </span>
