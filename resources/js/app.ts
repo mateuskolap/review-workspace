@@ -2,7 +2,10 @@ import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import { LUCIDE_CONTEXT } from '@lucide/vue';
 
+import { trackPreviousPage } from '@/composables/usePreviousPage';
 import AppLayout from '@/layouts/AppLayout.vue';
+
+trackPreviousPage();
 
 void createInertiaApp({
     serverHead: true,
