@@ -3,6 +3,7 @@ import { Head, usePoll } from '@inertiajs/vue3';
 import { CalendarClock, ChevronRight, FolderGit2, GitCommitHorizontal, Layers, TriangleAlert } from '@lucide/vue';
 import { computed, watch } from 'vue';
 
+import BaseButton from '@/components/BaseButton.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ReviewScript from '@/components/ReviewScript.vue';
 import { formatDateTime } from '@/format';
@@ -30,6 +31,17 @@ const statuses: Record<FileChange['status'], { label: string; class: string }> =
     deleted: { label: 'Removido', class: 'border-danger/40 text-danger' },
     renamed: { label: 'Renomeado', class: 'border-accent/40 text-accent' },
 };
+
+// Where the review goes on: the first step still waiting for a decision, or the start of the script...
+const resume = computed(() => {
+    const pending = props.steps.find((step) => step.decision === 'pending');
+    const started = props.steps.some((step) => step.decision !== 'pending');
+
+    return {
+        step: pending ?? props.steps[0],
+        label: started ? (pending ? 'Continuar a revisão' : 'Rever o roteiro') : 'Começar a revisão',
+    };
+});
 
 const title = computed(() => `${props.review.source.head} → ${props.review.source.base}`);
 
@@ -101,6 +113,13 @@ function split(path: string): { folder: string; name: string } {
             </ul>
         </template>
         <template #actions>
+            <BaseButton
+                v-if="round.status === 'in_review' && resume.step"
+                variant="primary"
+                :href="`/reviews/${review.id}/steps/${resume.step.id}`"
+            >
+                {{ resume.label }}
+            </BaseButton>
             <span
                 class="rounded-full border px-3 py-1 font-medium"
                 :class="review.status === 'open' ? 'border-accent/40 text-accent' : 'border-border text-fg-muted'"
@@ -204,7 +223,7 @@ function split(path: string): { folder: string; name: string } {
                 </p>
             </div>
 
-            <ReviewScript :status="round.status" :steps="steps" />
+            <ReviewScript :review-id="review.id" :status="round.status" :steps="steps" />
         </section>
     </div>
 </template>

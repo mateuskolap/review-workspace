@@ -59,6 +59,16 @@ export type SymbolKind = 'function' | 'method' | 'struct' | 'enum' | 'trait' | '
 
 export type ChangeType = 'added' | 'modified' | 'deleted' | 'renamed';
 
+export type Decision = 'pending' | 'approved' | 'change_requested' | 'doubt' | 'revert_requested';
+
+export interface ChangeRequest {
+    id: number;
+    step_id: number;
+    kind: 'change' | 'revert';
+    body: string | null;
+    status: 'pending';
+}
+
 export interface Step {
     id: number;
     round_id: number;
@@ -70,4 +80,6 @@ export interface Step {
     symbol_kind: SymbolKind | null;
     change_type: ChangeType;
     lines_changed: number;
+    decision: Decision;
+    time_spent_seconds: number;
 }
