@@ -156,10 +156,14 @@ function submit(): void {
                 :class="{ 'font-mono text-code': form.default_branch !== '' }"
                 :disabled="branches.length === 0"
                 :aria-describedby="describedBy"
+                :options="branches"
+                :placeholder="branchPlaceholder"
+                search-placeholder="Buscar branch…"
                 :aria-invalid="invalid"
             >
-                <option value="" disabled>{{ branchPlaceholder }}</option>
-                <option v-for="branch in branches" :key="branch" :value="branch">{{ branch }}</option>
+                <template #option="{ option }">
+                    <span class="font-mono text-code">{{ option }}</span>
+                </template>
             </BaseSelect>
         </BaseField>
 
