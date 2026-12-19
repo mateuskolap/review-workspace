@@ -6,9 +6,71 @@
 @source not '../../storage';
 @source not '../../target';
 
-@theme {
+/* Semantic tokens resolve to the CSS variables below, so a single class follows the system theme. */
+@theme inline {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+        ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji';
+    --font-mono:
+        ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+
+    --color-canvas: var(--canvas);
+    --color-surface: var(--surface);
+    --color-raised: var(--raised);
+    --color-border: var(--border);
+    --color-border-strong: var(--border-strong);
+    --color-fg: var(--fg);
+    --color-fg-muted: var(--fg-muted);
+    --color-fg-subtle: var(--fg-subtle);
+    --color-accent: var(--accent);
+    --color-accent-hover: var(--accent-hover);
+    --color-accent-fg: var(--accent-fg);
+    --color-accent-soft: var(--accent-soft);
+    --color-backdrop: var(--backdrop);
+}
+
+:root {
+    color-scheme: light dark;
+
+    --canvas: oklch(0.99 0.002 250);
+    --surface: oklch(0.975 0.003 250);
+    --raised: oklch(1 0 0);
+    --border: oklch(0.91 0.005 250);
+    --border-strong: oklch(0.84 0.008 250);
+    --fg: oklch(0.24 0.015 255);
+    --fg-muted: oklch(0.47 0.015 255);
+    --fg-subtle: oklch(0.6 0.012 255);
+    --accent: oklch(0.52 0.15 255);
+    --accent-hover: oklch(0.46 0.15 255);
+    --accent-fg: oklch(0.99 0 0);
+    --accent-soft: oklch(0.95 0.025 255);
+    --backdrop: oklch(0.2 0.01 255 / 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --canvas: oklch(0.18 0.008 255);
+        --surface: oklch(0.205 0.009 255);
+        --raised: oklch(0.235 0.01 255);
+        --border: oklch(0.29 0.01 255);
+        --border-strong: oklch(0.36 0.012 255);
+        --fg: oklch(0.92 0.008 255);
+        --fg-muted: oklch(0.72 0.012 255);
+        --fg-subtle: oklch(0.58 0.012 255);
+        --accent: oklch(0.72 0.12 255);
+        --accent-hover: oklch(0.78 0.11 255);
+        --accent-fg: oklch(0.18 0.02 255);
+        --accent-soft: oklch(0.28 0.04 255);
+        --backdrop: oklch(0.05 0 0 / 0.6);
+    }
+}
+
+@layer base {
+    body {
+        @apply bg-canvas font-sans text-fg;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-accent;
+    }
 }
