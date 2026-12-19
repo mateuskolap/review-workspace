@@ -80,6 +80,154 @@
 }
 
 /*
+ * Motion runs on springs, not on fixed ease curves. Each spring is the step response of a damped oscillator sampled
+ * into linear(), settling at the end of its duration; transitions retarget from the current value, so a press, a
+ * toggle or a dialog can be interrupted halfway without a jump.
+ * - smooth: critically damped, no overshoot. For layout (sidebar) and anything that must not pass its target.
+ * - snappy: slight overshoot. For controls, thumbs and the release of a press.
+ * - bouncy: visible overshoot. For what enters the screen (dialogs and popovers).
+ * Only transform-like properties (scale, translate, rotate) and opacity are animated, apart from the sidebar's width.
+ * Reduced motion swaps every spring for a short fade and removes movement (see the end of this file).
+ */
+:root {
+    --spring-smooth: linear(
+        0,
+        0.031,
+        0.105,
+        0.199,
+        0.3,
+        0.398,
+        0.49,
+        0.572,
+        0.644,
+        0.706,
+        0.759,
+        0.803,
+        0.84,
+        0.871,
+        0.896,
+        0.916,
+        0.933,
+        0.946,
+        0.957,
+        0.966,
+        0.973,
+        0.979,
+        0.983,
+        0.987,
+        0.989,
+        0.992,
+        0.993,
+        0.995,
+        0.996,
+        0.997,
+        0.998,
+        1
+    );
+    --spring-snappy: linear(
+        0,
+        0.019,
+        0.068,
+        0.138,
+        0.218,
+        0.305,
+        0.392,
+        0.477,
+        0.557,
+        0.63,
+        0.696,
+        0.755,
+        0.806,
+        0.849,
+        0.886,
+        0.917,
+        0.942,
+        0.962,
+        0.978,
+        0.99,
+        0.999,
+        1.005,
+        1.01,
+        1.013,
+        1.014,
+        1.015,
+        1.015,
+        1.014,
+        1.013,
+        1.012,
+        1.011,
+        1.01,
+        1.008,
+        1.007,
+        1.006,
+        1.005,
+        1.004,
+        1.003,
+        1.002,
+        1
+    );
+    --spring-bouncy: linear(
+        0,
+        0.011,
+        0.039,
+        0.083,
+        0.137,
+        0.199,
+        0.266,
+        0.336,
+        0.407,
+        0.478,
+        0.546,
+        0.612,
+        0.673,
+        0.73,
+        0.783,
+        0.83,
+        0.872,
+        0.91,
+        0.942,
+        0.97,
+        0.993,
+        1.013,
+        1.028,
+        1.041,
+        1.05,
+        1.056,
+        1.061,
+        1.063,
+        1.063,
+        1.062,
+        1.06,
+        1.058,
+        1.054,
+        1.05,
+        1.046,
+        1.041,
+        1.037,
+        1.032,
+        1.028,
+        1.024,
+        1.02,
+        1.017,
+        1.013,
+        1.01,
+        1.008,
+        1.005,
+        1.003,
+        1
+    );
+
+    --spring-smooth-time: 250ms;
+    --spring-snappy-time: 300ms;
+    --spring-bouncy-time: 400ms;
+
+    /* How far a pressed control shrinks, and the pose a dialog or popover enters from. */
+    --press-scale: 0.96;
+    --enter-scale: 0.94;
+    --enter-shift: 10px;
+}
+
+/*
  * Warm neutral palette. Each token holds both themes through light-dark(), which follows
  * color-scheme: the system by default, or the theme forced by data-theme.
  * Text tokens keep at least 4.5:1 over canvas, surface and raised in both themes.
@@ -90,15 +238,16 @@
     --canvas: light-dark(oklch(0.972 0.005 80), oklch(0.205 0.006 70));
     --surface: light-dark(oklch(0.955 0.006 80), oklch(0.185 0.006 70));
     --raised: light-dark(oklch(0.988 0.004 80), oklch(0.24 0.007 70));
+    --thumb: light-dark(oklch(0.995 0.002 80), oklch(0.37 0.009 70));
     --selected: light-dark(oklch(0.915 0.008 80), oklch(0.275 0.008 70));
     --border: light-dark(oklch(0.9 0.007 80), oklch(0.29 0.008 70));
     --border-strong: light-dark(oklch(0.83 0.009 80), oklch(0.37 0.009 70));
     --fg: light-dark(oklch(0.27 0.012 70), oklch(0.91 0.008 80));
     --fg-muted: light-dark(oklch(0.45 0.012 70), oklch(0.76 0.01 80));
     --fg-subtle: light-dark(oklch(0.52 0.011 70), oklch(0.67 0.01 80));
-    --accent: light-dark(oklch(0.5 0.12 258), oklch(0.74 0.1 258));
-    --accent-hover: light-dark(oklch(0.44 0.12 258), oklch(0.8 0.09 258));
-    --accent-fg: light-dark(oklch(0.985 0.003 80), oklch(0.2 0.02 258));
+    --accent: light-dark(oklch(0.5 0.17 257), oklch(0.74 0.11 252));
+    --accent-hover: light-dark(oklch(0.44 0.15 257), oklch(0.8 0.09 252));
+    --accent-fg: light-dark(oklch(0.99 0.003 80), oklch(0.18 0.03 258));
     --accent-soft: light-dark(oklch(0.93 0.03 258), oklch(0.3 0.05 258));
     --danger: light-dark(oklch(0.52 0.17 28), oklch(0.72 0.13 28));
     --danger-hover: light-dark(oklch(0.46 0.17 28), oklch(0.78 0.12 28));
@@ -107,7 +256,10 @@
     --warning: light-dark(oklch(0.56 0.13 70), oklch(0.8 0.12 80));
     --warning-soft: light-dark(oklch(0.96 0.035 85), oklch(0.27 0.035 75));
     --selection: light-dark(oklch(0.88 0.05 258), oklch(0.38 0.07 258));
-    --backdrop: light-dark(oklch(0.3 0.01 70 / 0.35), oklch(0.08 0.005 70 / 0.6));
+    --backdrop: light-dark(oklch(0.3 0.01 70 / 0.3), oklch(0.08 0.005 70 / 0.5));
+
+    /* Translucent layers for what floats over the content (dialogs, popovers); see the material utility. */
+    --material: light-dark(oklch(0.988 0.004 80 / 0.84), oklch(0.24 0.007 70 / 0.8));
 }
 
 :root[data-theme='light'] {
@@ -129,6 +281,7 @@
     --color-canvas: var(--canvas);
     --color-surface: var(--surface);
     --color-raised: var(--raised);
+    --color-thumb: var(--thumb);
     --color-selected: var(--selected);
     --color-border: var(--border);
     --color-border-strong: var(--border-strong);
@@ -163,19 +316,25 @@
     --text-2xl: 1.5rem;
     --text-2xl--line-height: 2rem;
 
-    --animate-dialog-in: dialog-in 160ms cubic-bezier(0.2, 0, 0, 1);
-    --animate-fade-in: fade-in 160ms ease-out;
+    /* Radii run larger than Tailwind's, since a squircle corner reads smaller than a circular one of the same radius. */
+    --radius-md: 0.5rem;
+    --radius-lg: 0.75rem;
+    --radius-xl: 1rem;
+    --radius-2xl: 1.25rem;
 
-    @keyframes dialog-in {
+    /* Soft, layered shadows: a hairline edge, a close contact shadow and a wide ambient one. */
+    --shadow-sm: 0 0 0 0.5px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.08);
+    --shadow-md: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.05), 0 6px 16px -4px rgb(0 0 0 / 0.1);
+    --shadow-lg: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 4px 8px rgb(0 0 0 / 0.06), 0 16px 40px -8px rgb(0 0 0 / 0.18);
+    --shadow-2xl: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 8px 16px rgb(0 0 0 / 0.08), 0 32px 80px -12px rgb(0 0 0 / 0.32);
+
+    --animate-pop-in: pop-in var(--spring-snappy-time) var(--spring-snappy);
+
+    @keyframes pop-in {
         from {
             opacity: 0;
-            transform: translateY(6px) scale(0.98);
-        }
-    }
-
-    @keyframes fade-in {
-        from {
-            opacity: 0;
+            scale: var(--enter-scale);
+            translate: 0 calc(var(--enter-shift) * -0.5);
         }
     }
 }
@@ -216,15 +375,178 @@
     :focus-visible {
         @apply outline-2 outline-offset-2 outline-accent;
     }
+
+    /* Continuous (squircle) corners wherever the browser supports them; elsewhere the plain radius stays. */
+    @supports (corner-shape: squircle) {
+        [class*='rounded-']:not(.rounded-full, .rounded-none) {
+            corner-shape: squircle;
+        }
+    }
+}
+
+/*
+ * A press answers at once: the control shrinks in a few milliseconds and springs back on release. Hover colors take
+ * 100ms and have no delay; Tailwind's hover: only applies on devices that can hover, so touch never sticks.
+ */
+@utility press {
+    transition-property: scale, background-color, border-color, color, box-shadow, opacity;
+    transition-duration: var(--spring-snappy-time), 100ms, 100ms, 100ms, 200ms, 150ms;
+    transition-timing-function: var(--spring-snappy), ease-out, ease-out, ease-out, ease-out, ease-out;
+
+    &:active {
+        scale: var(--press-scale);
+        transition-duration: 60ms;
+        transition-timing-function: ease-out;
+    }
+}
+
+/* Springs for Tailwind's transition-* utilities: add one next to transition-transform, transition-[width], etc. */
+@utility spring-smooth {
+    --tw-ease: var(--spring-smooth);
+    --tw-duration: var(--spring-smooth-time);
+    transition-timing-function: var(--spring-smooth);
+    transition-duration: var(--spring-smooth-time);
+}
+
+@utility spring-snappy {
+    --tw-ease: var(--spring-snappy);
+    --tw-duration: var(--spring-snappy-time);
+    transition-timing-function: var(--spring-snappy);
+    transition-duration: var(--spring-snappy-time);
+}
+
+/* Vibrancy for layers that float over content, to keep hierarchy; it falls back to a solid surface. */
+@utility material {
+    background-color: var(--raised);
+
+    @supports (backdrop-filter: blur(1px)) {
+        background-color: var(--material);
+        backdrop-filter: blur(28px) saturate(1.7);
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+        background-color: var(--raised);
+        backdrop-filter: none;
+    }
+}
+
+/*
+ * Dialog and sheet. The closed pose is the exit pose; the open one springs in from it. transition-behavior
+ * allow-discrete keeps the dialog on screen while it leaves, and every transition retargets from where it is, so
+ * opening and closing can be interrupted. While a pointer drags it (BaseModal), the inline translate follows the
+ * finger and the transitions pause; on release, clearing it lets the spring bring the sheet back.
+ */
+@layer components {
+    .sheet {
+        opacity: 0;
+        scale: var(--enter-scale);
+        translate: 0 var(--enter-shift);
+        transform-origin: var(--origin, 50% 50%);
+        transition:
+            opacity 110ms ease-out,
+            scale 140ms ease-out,
+            translate 140ms ease-out,
+            overlay 140ms allow-discrete,
+            display 140ms allow-discrete;
+    }
+
+    /* While it fades out, the dialog stays on screen but must not take clicks meant for the page behind it. */
+    .sheet:not([open]),
+    .sheet:not([open])::backdrop {
+        pointer-events: none;
+    }
+
+    .sheet[open] {
+        display: flex;
+        opacity: 1;
+        scale: 1;
+        translate: 0 0;
+        transition:
+            opacity 120ms ease-out,
+            scale var(--spring-bouncy-time) var(--spring-bouncy),
+            translate var(--spring-bouncy-time) var(--spring-bouncy),
+            overlay 140ms allow-discrete,
+            display 140ms allow-discrete;
+
+        @starting-style {
+            opacity: 0;
+            scale: var(--enter-scale);
+            translate: 0 var(--enter-shift);
+        }
+    }
+
+    .sheet[data-dragging] {
+        transition: none;
+    }
+
+    .sheet::backdrop {
+        background-color: var(--backdrop);
+        opacity: 0;
+        transition:
+            opacity 140ms ease-out,
+            overlay 140ms allow-discrete,
+            display 140ms allow-discrete;
+    }
+
+    .sheet[open]::backdrop {
+        opacity: 1;
+
+        @starting-style {
+            opacity: 0;
+        }
+    }
+
+    @supports (backdrop-filter: blur(1px)) {
+        .sheet::backdrop {
+            backdrop-filter: blur(6px);
+        }
+
+        @media (prefers-reduced-transparency: reduce) {
+            .sheet::backdrop {
+                backdrop-filter: none;
+            }
+        }
+    }
+}
+
+/*
+ * Page changes cross-fade, and an element with the same view-transition-name on both pages (a title, for instance)
+ * moves and resizes from one to the other on the spring. The sidebar is its own group, so it never fades with the page.
+ */
+::view-transition-group(*) {
+    animation-duration: var(--spring-smooth-time);
+    animation-timing-function: var(--spring-smooth);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 90ms;
+}
+
+::view-transition-group(sidebar) {
+    animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    *,
-    ::before,
-    ::after,
-    ::backdrop {
-        animation-duration: 0.01ms !important;
-        transition-duration: 0.01ms !important;
-        transition-delay: 0s !important;
+    /* Every spring becomes a short ease-out, and nothing moves or scales: only fades and color changes remain. */
+    :root {
+        --spring-smooth: ease-out;
+        --spring-snappy: ease-out;
+        --spring-bouncy: ease-out;
+        --spring-smooth-time: 0.01ms;
+        --spring-snappy-time: 150ms;
+        --spring-bouncy-time: 150ms;
+        --press-scale: 1;
+        --enter-scale: 1;
+        --enter-shift: 0px;
+    }
+
+    ::view-transition-group(*) {
+        animation: none;
+    }
+
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation-duration: 120ms;
     }
 }
