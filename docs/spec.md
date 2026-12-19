@@ -146,6 +146,7 @@ Outras áreas do painel:
 - **Intenção:** o prompt e o plano importados da sessão do agente, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido).
 - **Resumo da rodada / lote:** o que vai para o agente, editável antes do envio.
 - **Histórico:** revisões anteriores por repositório, com rodadas, decisões e conversas.
+- **Aparência:** tema (sistema, claro ou escuro), fonte da interface (Inter, Geist ou a do sistema), fonte do código (JetBrains Mono, Geist Mono ou a do sistema), tamanho do código (12 a 16 px) e ligaduras no código. As preferências ficam salvas no navegador.
 
 ### 9.1 Atalhos de teclado (v1)
 
@@ -307,6 +308,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 4 | Como analisar um `.patch`? | Só com o conteúdo do patch, com selo "modo só patch" na revisão (seção 8.4). |
 | 5 | O que fazer com mudanças grandes? | Estimativa de tempo, divisão em partes pelo grafo de dependências a partir de 40 passos ou 60 minutos, e aviso no resumo (seção 12). |
 | 6 | Como atualizar a tela em tempo real? | Server-Sent Events, no lugar do Reverb, que exigiria um servidor de WebSockets à parte sem ganho para um usuário só (seção 5). |
+| 7 | Como cuidar do conforto visual, já que a revisão dura horas? | Paleta neutra quente com contraste de pelo menos 4,5:1 no texto, ícones Lucide e escala tipográfica fixa. O revisor escolhe o tema, a fonte da interface, a fonte e o tamanho do código e as ligaduras na área Aparência (seção 9). As fontes são empacotadas com o app, sem CDN. O Geist Mono não tem ligaduras, e a interface avisa isso. |
 
 ## 16. Questões em aberto
 
