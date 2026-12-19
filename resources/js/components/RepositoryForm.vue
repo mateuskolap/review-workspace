@@ -136,6 +136,7 @@ function submit(): void {
                 :id="id"
                 v-model="form.name"
                 name="name"
+                placeholder="Ex.: meu-app"
                 autocomplete="off"
                 :aria-describedby="describedBy"
                 :aria-invalid="invalid"
