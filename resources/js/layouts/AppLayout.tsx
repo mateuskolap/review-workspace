@@ -1,12 +1,12 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { GitCompareArrows, Keyboard, Palette, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 
-import { cx } from '@/classes';
 import AppearanceDialog from '@/components/AppearanceDialog';
 import BaseButton from '@/components/BaseButton';
 import CommandPalette from '@/components/CommandPalette';
 import KeyboardKey from '@/components/KeyboardKey';
+import { GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass';
 import { GlassToaster } from '@/components/liquid-glass/glass-toast';
 import ShortcutsDialog from '@/components/ShortcutsDialog';
 import { useShortcutKeys, useShortcuts } from '@/hooks/useShortcuts';
@@ -46,16 +46,18 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         });
     }
 
+    const current = destinations.find((item) => isCurrent(item.href, page.url))?.href ?? null;
+
     return (
-        <div className="flex min-h-screen">
+        <div className="flex h-dvh gap-3 p-3 transition-[gap] duration-200 ease-out sidebar-closed:gap-0">
             <aside
                 id="sidebar"
-                className="sticky top-0 h-screen w-60 shrink-0 overflow-hidden border-r border-border bg-surface transition-[width,visibility] duration-200 ease-out sidebar-closed:invisible sidebar-closed:w-0 sidebar-closed:border-r-0"
+                className="panel w-60 shrink-0 !bg-sidebar overflow-hidden transition-[width,visibility,border-width] duration-200 ease-out sidebar-closed:invisible sidebar-closed:w-0 sidebar-closed:border-0"
             >
                 <div className="flex h-full w-60 flex-col">
-                    <div className="flex items-center justify-between gap-2 pt-4 pr-3 pb-3 pl-5">
+                    <div className="flex items-center justify-between gap-2 pt-3 pr-3 pb-3 pl-4">
                         <Link href="/" className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg">
+                            <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-accent text-accent-fg">
                                 <GitCompareArrows className="size-4" />
                             </span>
                             <span className="truncate font-semibold tracking-tight text-fg">{page.props.name}</span>
@@ -73,7 +75,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         />
                     </div>
 
-                    <div className="px-3 pb-2">
+                    <div className="px-3 pb-3">
                         <BaseButton
                             variant="secondary"
                             size="sm"
@@ -90,55 +92,54 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         </BaseButton>
                     </div>
 
-                    <nav aria-label="Navegação principal" className="flex flex-col gap-0.5 px-3 py-2">
-                        {destinations.map((item) => {
-                            const current = isCurrent(item.href, page.url);
-
-                            return (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    aria-current={current ? 'page' : undefined}
-                                    className={cx(
-                                        'group flex h-8 items-center gap-2.5 rounded-md px-2.5 transition-colors duration-150',
-                                        current
-                                            ? 'bg-selected font-medium text-fg'
-                                            : 'text-fg-muted hover:bg-selected/60 hover:text-fg',
-                                    )}
-                                >
-                                    <item.icon
-                                        className={current ? 'text-accent' : 'text-fg-subtle group-hover:text-fg-muted'}
-                                    />
-                                    {item.label}
-                                </Link>
-                            );
-                        })}
+                    {/* The page in view wears the same glass lens as the tabs, and the lens travels to the next one. */}
+                    <nav aria-label="Navegação principal" className="px-3">
+                        <GlassTabs
+                            aria-label="Páginas do painel"
+                            orientation="vertical"
+                            value={current}
+                            onValueChange={(href) => router.visit(href)}
+                            className="w-full !bg-transparent !p-0"
+                            options={destinations.map((item) => ({
+                                value: item.href,
+                                label: (
+                                    <span
+                                        className={`flex w-48 items-center gap-2.5 font-medium ${item.href === current ? 'text-fg' : 'text-fg-muted hover:text-fg'}`}
+                                    >
+                                        <item.icon className="size-4" aria-hidden="true" />
+                                        {item.label}
+                                    </span>
+                                ),
+                            }))}
+                        />
                     </nav>
 
-                    <div className="mt-auto flex flex-col gap-0.5 border-t border-border p-3">
-                        <button
-                            type="button"
-                            className="group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-fg-muted transition-colors duration-150 hover:bg-selected/60 hover:text-fg"
-                            onClick={() => setAppearanceOpen(true)}
+                    <div className="mt-auto p-3">
+                        <GlassButtonGroup
+                            size="sm"
+                            material="clear"
+                            className="w-full text-fg-muted"
+                            aria-label="Preferências"
                         >
-                            <Palette className="text-fg-subtle group-hover:text-fg-muted" />
-                            Aparência
-                        </button>
-                        <button
-                            type="button"
-                            className="group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-fg-muted transition-colors duration-150 hover:bg-selected/60 hover:text-fg"
-                            onClick={() => setHelpOpen((open) => !open)}
-                        >
-                            <Keyboard className="text-fg-subtle group-hover:text-fg-muted" />
-                            Atalhos
-                            <KeyboardKey className="ml-auto">?</KeyboardKey>
-                        </button>
+                            <GlassButtonGroupItem className="flex-1 gap-2" onClick={() => setAppearanceOpen(true)}>
+                                <Palette />
+                                Aparência
+                            </GlassButtonGroupItem>
+                            <GlassButtonGroupItem
+                                className="flex-1 gap-2"
+                                title="Atalhos de teclado (?)"
+                                onClick={() => setHelpOpen((open) => !open)}
+                            >
+                                <Keyboard />
+                                Atalhos
+                            </GlassButtonGroupItem>
+                        </GlassButtonGroup>
                     </div>
                 </div>
             </aside>
 
-            {/* Fades in only after the sidebar finishes closing and hides at once when it reopens, so it never covers it... */}
-            <div className="invisible fixed top-3 left-3 z-10 opacity-0 transition-[opacity,visibility] duration-0 sidebar-closed:visible sidebar-closed:opacity-100 sidebar-closed:delay-200 sidebar-closed:duration-150">
+            {/* Fades in only after the sidebar finishes closing and hides at once when it reopens, so it never covers it. */}
+            <div className="invisible fixed top-5 left-5 z-10 opacity-0 transition-[opacity,visibility] duration-0 sidebar-closed:visible sidebar-closed:opacity-100 sidebar-closed:delay-200 sidebar-closed:duration-150">
                 <BaseButton
                     ref={openButton}
                     variant="secondary"
@@ -152,7 +153,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 />
             </div>
 
-            <main className="min-w-0 flex-1 transition-[padding] duration-200 ease-out sidebar-closed:pl-12">
+            {/* The content panel scrolls inside itself; scroll-region lets Inertia restore its position on back. */}
+            <main
+                scroll-region=""
+                className="panel relative min-w-0 flex-1 overflow-y-auto transition-[padding] duration-200 ease-out sidebar-closed:pl-12"
+            >
                 {children}
             </main>
 

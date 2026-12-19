@@ -35,7 +35,7 @@ export default function Dashboard() {
                         <Link
                             key={section.href}
                             href={section.href}
-                            className="group flex items-start gap-4 rounded-xl border border-border bg-raised p-5 transition-colors duration-150 hover:border-border-strong"
+                            className="group flex items-start gap-4 rounded-2xl border border-border bg-raised p-5 transition-colors duration-150 hover:border-border-strong"
                         >
                             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-selected text-fg-muted">
                                 <section.icon className="size-4.5" />

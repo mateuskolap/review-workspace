@@ -130,7 +130,7 @@ export default function Show({ review, round, files, steps }: Props) {
                 {uncommitted > 0 && (
                     <div
                         role="note"
-                        className="flex gap-3 rounded-xl border border-warning/40 bg-warning-soft px-5 py-4"
+                        className="flex gap-3 rounded-2xl border border-warning/40 bg-warning-soft px-5 py-4"
                     >
                         <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
                         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -183,7 +183,7 @@ export default function Show({ review, round, files, steps }: Props) {
                                 </p>
                             </div>
                         </summary>
-                        <ul className="mt-4 divide-y divide-border overflow-hidden rounded-xl border border-border bg-raised">
+                        <ul className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-raised">
                             {files.map((file) => (
                                 <li key={file.path} className="flex items-center gap-4 px-5 py-3.5">
                                     <span

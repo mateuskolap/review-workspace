@@ -39,7 +39,7 @@ export default function DiffView({ diff, filePath, language }: Props) {
     const hunks = highlighted?.diff === diff ? highlighted.hunks : plain;
 
     return (
-        <div className="overflow-x-auto rounded-xl border border-border bg-raised font-mono text-code">
+        <div className="overflow-x-auto rounded-2xl border border-border bg-raised font-mono text-code">
             <div className="min-w-max py-2">
                 {hunks.map((hunk, hunkIndex) => (
                     <Fragment key={hunkIndex}>

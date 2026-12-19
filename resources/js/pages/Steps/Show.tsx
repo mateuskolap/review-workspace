@@ -220,7 +220,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
 
             {/* Positioned and clipped on purpose: the screen-reader-only texts are absolutely positioned, and without a
                 positioned ancestor each one stretches the page to where it sits in its scrolling column... */}
-            <div className="relative flex h-screen min-w-0 flex-col overflow-hidden transition-[margin] duration-200 ease-out sidebar-closed:-ml-12">
+            <div className="relative flex h-full min-w-0 flex-col overflow-hidden transition-[margin] duration-200 ease-out sidebar-closed:-ml-12">
                 <header className="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 transition-[padding] duration-200 ease-out sidebar-closed:pl-16">
                     <Link
                         href={`/reviews/${review.id}`}
@@ -259,7 +259,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
                 </header>
 
                 <div className="grid min-h-0 flex-1 grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)_minmax(16rem,22rem)] divide-x divide-border">
-                    <section aria-labelledby="script-title" className="flex min-h-0 flex-col bg-surface">
+                    <section aria-labelledby="script-title" className="flex min-h-0 flex-col">
                         <div className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-4">
                             <div className="flex items-baseline justify-between gap-3">
                                 <h2 id="script-title" className="font-semibold text-fg">
@@ -370,7 +370,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
                                 {change_request && (
                                     <div
                                         className={cx(
-                                            'flex gap-3 rounded-xl border px-5 py-4',
+                                            'flex gap-3 rounded-2xl border px-5 py-4',
                                             decisions[step.decision].active,
                                         )}
                                     >
@@ -396,7 +396,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
                                 )}
 
                                 {step.kind === 'generated' && !showGenerated ? (
-                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong px-5 py-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-border-strong px-5 py-4">
                                         <p className="text-fg-muted">
                                             Arquivo gerado, com{' '}
                                             {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}.
@@ -461,7 +461,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
                     <section
                         ref={right}
                         aria-label="Explicação do passo"
-                        className="flex min-h-0 flex-col overflow-y-auto bg-surface p-4"
+                        className="flex min-h-0 flex-col overflow-y-auto p-4"
                     >
                         <EmptyState
                             title="Sem explicação disponível"

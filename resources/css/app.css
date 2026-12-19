@@ -111,6 +111,22 @@
     --warning-soft: light-dark(oklch(0.96 0.035 85), oklch(0.27 0.035 75));
     --selection: light-dark(oklch(0.88 0.05 258), oklch(0.38 0.07 258));
     --backdrop: light-dark(oklch(0.3 0.01 70 / 0.35), oklch(0.08 0.005 70 / 0.6));
+
+    /*
+     * The ambient light behind the panels: soft glows in the accent blue and the palette's warm tone. It is what the
+     * clear glass bends, and it shows faintly through the panels, so the controls and the panels sit in one space.
+     * Kept low so hours of reading never compete with it.
+     */
+    --ambient: light-dark(oklch(0.935 0.008 80), oklch(0.165 0.006 70));
+    --glow-cool: light-dark(oklch(0.86 0.07 258 / 0.75), oklch(0.36 0.08 258 / 0.55));
+    --glow-warm: light-dark(oklch(0.9 0.07 65 / 0.75), oklch(0.33 0.06 55 / 0.5));
+    --glow-soft: light-dark(oklch(0.9 0.05 300 / 0.55), oklch(0.3 0.05 300 / 0.4));
+
+    /* A panel floats over the ambient light and lets a little of it through. */
+    --panel: light-dark(oklch(0.985 0.004 80 / 0.8), oklch(0.205 0.006 70 / 0.78));
+    /* The sidebar lets more of the light through than the content, as a Mac's sidebar does. */
+    --sidebar: light-dark(oklch(0.985 0.004 80 / 0.55), oklch(0.205 0.006 70 / 0.5));
+    --panel-border: light-dark(oklch(0.3 0.01 70 / 0.08), oklch(1 0 0 / 0.08));
 }
 
 :root[data-theme='light'] {
@@ -149,6 +165,23 @@
     --color-warning: var(--warning);
     --color-warning-soft: var(--warning-soft);
     --color-backdrop: var(--backdrop);
+    --color-panel: var(--panel);
+    --color-panel-border: var(--panel-border);
+    --color-sidebar: var(--sidebar);
+}
+
+/*
+ * The surfaces the layout is made of: the sidebar and the content float as panels with 12 px between them, with
+ * corners as round as the glass popups (24 px). Cards inside a panel take 16 px, so the corners stay concentric.
+ * Plain, not glass: the glass is for the controls on them.
+ */
+@utility panel {
+    border-radius: 24px;
+    border: 1px solid var(--panel-border);
+    background-color: var(--panel);
+    box-shadow:
+        0 1px 2px oklch(0 0 0 / 0.04),
+        0 8px 24px oklch(0 0 0 / 0.05);
 }
 
 /* Type scale: 12 / 13 / 14 / 16 / 20 / 24px, with 14px as the body size of the panel. */
@@ -190,7 +223,14 @@
     }
 
     body {
-        @apply bg-canvas font-sans text-base text-fg;
+        @apply font-sans text-base text-fg;
+        background-color: var(--ambient);
+        /* Radial gradients and a colour only: those are what the glass can see behind it. */
+        background-image:
+            radial-gradient(55% 60% at 8% 4%, var(--glow-cool), transparent 70%),
+            radial-gradient(50% 55% at 96% 96%, var(--glow-warm), transparent 70%),
+            radial-gradient(40% 45% at 85% 8%, var(--glow-soft), transparent 70%);
+        background-attachment: fixed;
         font-optical-sizing: auto;
         text-rendering: optimizeLegibility;
     }

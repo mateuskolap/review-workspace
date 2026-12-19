@@ -73,7 +73,7 @@ export default function Index({ repositories }: Props) {
                         {createButton}
                     </EmptyState>
                 ) : (
-                    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-raised">
+                    <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-raised">
                         {repositories.map((repository) => (
                             <li key={repository.id} className="flex items-center gap-4 px-5 py-4">
                                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-selected text-fg-muted">

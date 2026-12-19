@@ -17,10 +17,10 @@ interface Props extends Omit<
     href?: string;
 }
 
-// Over the panel's flat surfaces clear glass would read as a grey pill, so every variant but the quiet one is tinted.
+// Clear glass bends the ambient light behind the panels; the coloured variants stay tinted so their colour reads.
 const variants = {
     primary: { material: 'tinted', className: 'bg-accent text-accent-fg' },
-    secondary: { material: 'tinted', className: 'bg-raised text-fg' },
+    secondary: { material: 'clear', className: 'text-fg' },
     ghost: { material: 'clear', className: 'text-fg-muted' },
     danger: { material: 'tinted', className: 'bg-danger text-danger-fg' },
 } as const;

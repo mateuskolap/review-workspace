@@ -18,7 +18,7 @@ export default function ReviewScript({ reviewId, status, steps }: Props) {
         return (
             <div
                 role="status"
-                className="flex items-center gap-3 rounded-xl border border-border bg-raised px-5 py-6 text-fg-muted"
+                className="flex items-center gap-3 rounded-2xl border border-border bg-raised px-5 py-6 text-fg-muted"
             >
                 <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
                 Analisando a mudança e montando o roteiro…
@@ -28,7 +28,7 @@ export default function ReviewScript({ reviewId, status, steps }: Props) {
 
     if (status === 'failed') {
         return (
-            <div role="alert" className="flex gap-3 rounded-xl border border-warning/40 bg-warning-soft px-5 py-4">
+            <div role="alert" className="flex gap-3 rounded-2xl border border-warning/40 bg-warning-soft px-5 py-4">
                 <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
                 <div className="flex flex-col gap-1">
                     <p className="font-medium text-fg">Não foi possível analisar esta mudança.</p>
@@ -45,7 +45,7 @@ export default function ReviewScript({ reviewId, status, steps }: Props) {
     }
 
     return (
-        <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-raised">
+        <ol className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-raised">
             {steps.map((step) => {
                 const change = changeTypes[step.change_type];
                 const decision = decisions[step.decision];

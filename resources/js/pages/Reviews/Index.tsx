@@ -118,7 +118,7 @@ export default function Index({ reviews, filter, open, completed }: Props) {
                             <span className="truncate font-medium text-fg">{group.repository.name}</span>
                         </h2>
 
-                        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-raised">
+                        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-raised">
                             {group.reviews.map((review) => (
                                 <li key={review.id}>
                                     <Link
