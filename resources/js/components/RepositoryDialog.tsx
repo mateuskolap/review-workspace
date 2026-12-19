@@ -1,8 +1,9 @@
 import { useForm, useHttp } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
+import { FolderOpen, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
 import { cx } from '@/classes';
+import BaseButton from '@/components/BaseButton';
 import BaseField from '@/components/BaseField';
 import BaseInput from '@/components/BaseInput';
 import BaseModal from '@/components/BaseModal';
@@ -38,12 +39,18 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
         repository: null,
     });
 
+    const picker = useHttp<{ path: string }, { path: string | null }>({ path: '' });
+
     const [branches, setBranches] = useState<string[]>([]);
     const [inspectedPath, setInspectedPath] = useState('');
     const [suggestedName, setSuggestedName] = useState<string | null>(null);
 
-    const pathError = form.errors.path ?? inspection.errors.path;
-    const pathHint = inspection.processing ? 'Lendo o repositório…' : 'O caminho absoluto da raiz do repositório git.';
+    const pathError = form.errors.path ?? inspection.errors.path ?? picker.errors.path;
+    const pathHint = picker.processing
+        ? 'Escolha a pasta na janela do explorador de arquivos…'
+        : inspection.processing
+          ? 'Lendo o repositório…'
+          : 'O caminho absoluto da raiz do repositório git. Digite ou escolha a pasta no explorador.';
     const branchPlaceholder =
         branches.length === 0 ? 'Informe o caminho para listar as branches' : 'Escolha uma branch';
 
@@ -60,6 +67,7 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
         });
         form.clearErrors();
         inspection.clearErrors();
+        picker.clearErrors();
         setBranches([]);
         setInspectedPath('');
         setSuggestedName(null);
@@ -96,6 +104,21 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
                 ? data.default_branch
                 : (result.default_branch ?? ''),
         }));
+    }
+
+    /** Opens the system's folder dialog, which starts at the path already typed, and reads the folder it returns. */
+    async function browse(): Promise<void> {
+        picker.clearErrors();
+        picker.transform(() => ({ path: form.data.path.trim() }));
+
+        const result = await picker.post('/folder-picker').catch(() => undefined);
+
+        if (!result?.path) {
+            return;
+        }
+
+        form.setData('path', result.path);
+        void inspect(result.path);
     }
 
     function inspectTypedPath(): void {
@@ -153,24 +176,40 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
             >
                 <BaseField label="Caminho" hint={pathHint} error={pathError}>
                     {(control) => (
-                        <BaseInput
-                            {...control}
-                            // oxlint-disable-next-line jsx-a11y/no-autofocus -- registering starts with the path
-                            autoFocus={!repository}
-                            value={form.data.path}
-                            onChange={(path) => form.setData('path', path)}
-                            onBlur={inspectTypedPath}
-                            name="path"
-                            className="font-mono text-code"
-                            end={
-                                inspection.processing ? (
-                                    <LoaderCircle className="animate-spin text-fg-subtle" aria-hidden="true" />
-                                ) : undefined
-                            }
-                            placeholder="/home/você/projetos/meu-app"
-                            autoComplete="off"
-                            spellCheck="false"
-                        />
+                        <div className="flex items-center gap-2">
+                            <BaseInput
+                                {...control}
+                                // oxlint-disable-next-line jsx-a11y/no-autofocus -- registering starts with the path
+                                autoFocus={!repository}
+                                value={form.data.path}
+                                onChange={(path) => form.setData('path', path)}
+                                onBlur={inspectTypedPath}
+                                name="path"
+                                className="min-w-0 flex-1 font-mono text-code"
+                                end={
+                                    inspection.processing ? (
+                                        <LoaderCircle className="animate-spin text-fg-subtle" aria-hidden="true" />
+                                    ) : undefined
+                                }
+                                placeholder="/home/você/projetos/meu-app"
+                                autoComplete="off"
+                                spellCheck="false"
+                            />
+                            <BaseButton
+                                className="h-12 w-12 shrink-0"
+                                icon={
+                                    picker.processing ? (
+                                        <LoaderCircle className="animate-spin" aria-hidden="true" />
+                                    ) : (
+                                        <FolderOpen aria-hidden="true" />
+                                    )
+                                }
+                                aria-label="Escolher a pasta no explorador de arquivos"
+                                title="Escolher a pasta no explorador de arquivos"
+                                disabled={picker.processing}
+                                onClick={() => void browse()}
+                            />
+                        </div>
                     )}
                 </BaseField>
 

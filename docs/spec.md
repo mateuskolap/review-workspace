@@ -154,7 +154,7 @@ Três colunas:
 
 Outras áreas do painel:
 
-- **Repositórios:** cadastro e lista dos repositórios locais. Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12).
+- **Repositórios:** cadastro e lista dos repositórios locais. Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12). Um botão ao lado do campo abre o explorador de arquivos do sistema para escolher a pasta (decisão 38).
 - **Nova revisão:** escolha da origem e vínculo com a sessão do agente.
 - **Skills:** visualização (somente leitura) das skills e do `AGENTS.md` do repositório revisado. Destaca as skills que se aplicam ao passo atual e indica se o agente chegou a carregá-las na sessão.
 - **Intenção:** o prompt e o plano importados da sessão do agente, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido).
@@ -355,6 +355,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 35 | Onde ficam os passos que não são de símbolo na ordem por dependência? | Onde a ordem de arquivo os põe. Eles não entram no grafo, então só os símbolos mudam de lugar para respeitar as dependências (seção 8.2). |
 | 36 | O que conta como teste, e onde ele entra? | Funções com atributo `test`, módulos `#[cfg(test)]` ou `tests` e arquivos em `tests/`. Cada teste vem logo depois do último símbolo que usa, e o que não usa nenhum vai para o fim (seção 8.2). |
 | 37 | A "dependência" é exata? | Não: é heurística, por nome, `use` e caminho de módulo, e prefere não ligar a ligar errado (nome ambíguo não gera dependência), para que falsos ciclos não juntem passos sem necessidade (seção 8.5). |
+| 38 | Como o cadastro abre o explorador de arquivos para escolher a pasta? | O navegador não entrega o caminho absoluto de uma pasta escolhida (só o nome), mas o painel roda na máquina do revisor. Por isso o botão ao lado do campo de caminho pede ao servidor que abra o seletor de pastas nativo (`zenity` e, na falta dele, `kdialog`, pelo módulo `process`, com os argumentos em lista) e devolve a pasta escolhida, que preenche o campo e é lida como se tivesse sido digitada. O seletor abre na pasta já digitada. Cancelar não muda nada. Sem nenhum dos dois instalados, o campo mostra o erro e o caminho continua podendo ser digitado. |
 
 ## 16. Questões em aberto
 
