@@ -71,7 +71,7 @@ Status possíveis: `pendente`, `em andamento`, `em revisão` (PR aberto), `concl
 | ID | Tarefa | Depende de | Status | PR |
 | --- | --- | --- | --- | --- |
 | T00 | Repositório remoto no GitHub | — | concluída | — |
-| T01 | Layout base do painel e atalhos de teclado | T00 | pendente | — |
+| T01 | Layout base do painel e atalhos de teclado | T00 | em revisão | #2 |
 | T02 | Cadastro de repositórios locais | T01 | pendente | — |
 | T03 | Nova revisão: origem branch contra branch e snapshot | T02 | pendente | — |
 | T04 | Análise estática: símbolos de Rust e criação dos passos | T03 | pendente | — |
