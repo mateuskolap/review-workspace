@@ -1,30 +1,32 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { FolderGit2, GitCompareArrows, House, Keyboard, ListChecks, Palette } from '@lucide/vue';
-import { ref } from 'vue';
+import { GitCompareArrows, Keyboard, Palette, Search } from '@lucide/vue';
+import { onMounted, ref } from 'vue';
 
 import AppearanceDialog from '@/components/AppearanceDialog.vue';
+import CommandPalette from '@/components/CommandPalette.vue';
 import KeyboardKey from '@/components/KeyboardKey.vue';
 import ShortcutsDialog from '@/components/ShortcutsDialog.vue';
-import { useShortcuts, useShortcutsHelp } from '@/composables/useShortcuts';
+import { shortcutKeys, useShortcuts, useShortcutsHelp } from '@/composables/useShortcuts';
+import { destinations, isCurrent } from '@/navigation';
 
 const page = usePage();
 const help = useShortcutsHelp();
 const isAppearanceOpen = ref(false);
+const isPaletteOpen = ref(false);
 
-const navigation = [
-    { label: 'Início', href: '/', icon: House },
-    { label: 'Repositórios', href: '/repositories', icon: FolderGit2 },
-    { label: 'Revisões', href: '/reviews', icon: ListChecks },
-];
+const paletteShortcut = {
+    key: 'k',
+    mod: true,
+    description: 'Ir para uma página',
+    handler: () => (isPaletteOpen.value = !isPaletteOpen.value),
+};
 
-useShortcuts([{ key: '?', description: 'Mostrar os atalhos', handler: help.toggle }]);
+// The server can't tell ⌘ from Ctrl, so the platform's keys replace the default after hydration...
+const paletteKeys = ref(['Ctrl', 'K']);
+onMounted(() => (paletteKeys.value = shortcutKeys(paletteShortcut)));
 
-function isCurrent(href: string): boolean {
-    const path = page.url.split('?')[0];
-
-    return href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
-}
+useShortcuts([paletteShortcut, { key: '?', description: 'Mostrar os atalhos', handler: help.toggle }]);
 </script>
 
 <template>
@@ -37,22 +39,38 @@ function isCurrent(href: string): boolean {
                 <span class="font-semibold tracking-tight text-fg">{{ page.props.name }}</span>
             </Link>
 
+            <div class="px-3 pb-2">
+                <button
+                    type="button"
+                    class="flex h-8 w-full items-center gap-2.5 rounded-md border border-border bg-canvas px-2.5 text-fg-subtle transition-colors duration-150 hover:border-border-strong hover:text-fg-muted"
+                    @click="isPaletteOpen = true"
+                >
+                    <Search />
+                    Ir para…
+                    <span class="ml-auto flex items-center gap-0.5">
+                        <KeyboardKey v-for="key in paletteKeys" :key="key">{{ key }}</KeyboardKey>
+                    </span>
+                </button>
+            </div>
+
             <nav aria-label="Navegação principal" class="flex flex-col gap-0.5 px-3 py-2">
                 <Link
-                    v-for="item in navigation"
+                    v-for="item in destinations"
                     :key="item.href"
                     :href="item.href"
-                    :aria-current="isCurrent(item.href) ? 'page' : undefined"
+                    :aria-current="isCurrent(item.href, page.url) ? 'page' : undefined"
                     class="group flex h-8 items-center gap-2.5 rounded-md px-2.5 transition-colors duration-150"
                     :class="
-                        isCurrent(item.href)
+                        isCurrent(item.href, page.url)
                             ? 'bg-selected font-medium text-fg'
                             : 'text-fg-muted hover:bg-selected/60 hover:text-fg'
                     "
                 >
                     <component
                         :is="item.icon"
-                        :class="isCurrent(item.href) ? 'text-accent' : 'text-fg-subtle group-hover:text-fg-muted'"
+                        :class="
+                            isCurrent(item.href, page.url) ? 'text-accent' : 'text-fg-subtle group-hover:text-fg-muted'
+                        "
                     />
                     {{ item.label }}
                 </Link>
@@ -85,5 +103,6 @@ function isCurrent(href: string): boolean {
 
         <ShortcutsDialog />
         <AppearanceDialog v-model:open="isAppearanceOpen" />
+        <CommandPalette v-model:open="isPaletteOpen" />
     </div>
 </template>

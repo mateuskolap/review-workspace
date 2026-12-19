@@ -161,6 +161,7 @@ Outras áreas do painel:
 | `g` | Alternar para o chat global |
 | `u` | Ir para o próximo passo pendente |
 | `?` | Mostrar todos os atalhos |
+| `Ctrl+K` (`⌘K` no Mac) | Ir para uma página: lista as páginas do painel, com busca, no estilo das IDEs |
 
 ## 10. Integração com a IA
 
@@ -309,6 +310,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 5 | O que fazer com mudanças grandes? | Estimativa de tempo, divisão em partes pelo grafo de dependências a partir de 40 passos ou 60 minutos, e aviso no resumo (seção 12). |
 | 6 | Como atualizar a tela em tempo real? | Server-Sent Events, no lugar do Reverb, que exigiria um servidor de WebSockets à parte sem ganho para um usuário só (seção 5). |
 | 7 | Como cuidar do conforto visual, já que a revisão dura horas? | Paleta neutra quente com contraste de pelo menos 4,5:1 no texto, ícones Lucide e escala tipográfica fixa. O revisor escolhe o tema, a fonte da interface, a fonte e o tamanho do código e as ligaduras na área Aparência (seção 9). As fontes são empacotadas com o app, sem CDN. As fontes de código oferecidas têm ligaduras (o Geist Mono, sem elas, foi trocado pelo Fira Code). |
+| 8 | Como ir de uma área do painel para outra pelo teclado? | `Ctrl+K` (`⌘K` no Mac) abre uma paleta no estilo das IDEs, com as páginas do painel, busca sem acentos, setas e `Enter`. Por usar modificador, funciona mesmo com o foco num campo de texto (seção 9.1). |
 
 ## 16. Questões em aberto
 

@@ -9,14 +9,18 @@ withDefaults(
         title: string;
         description?: string;
         width?: 'md' | 'lg';
+        placement?: 'center' | 'top';
+        /** Drops the title bar, for dialogs that lay out their own top, such as the command palette. */
+        bare?: boolean;
     }>(),
-    { width: 'md' },
+    { width: 'md', placement: 'center', bare: false },
 );
 
 const open = defineModel<boolean>('open', { required: true });
 const dialog = ref<HTMLDialogElement>();
 
 const widths = { md: 'max-w-lg', lg: 'max-w-2xl' };
+const placements = { center: 'm-auto', top: 'mx-auto mt-[12vh]' };
 
 onMounted(sync);
 watch(open, sync);
@@ -28,8 +32,8 @@ function sync(): void {
 
     if (open.value) {
         dialog.value.showModal();
-        // Chrome ignores autofocus on the dialog and focuses the first button, painting its focus ring...
-        dialog.value.focus();
+        // Chrome would focus the first button and paint its focus ring, so focus the dialog unless a field asks for it...
+        (dialog.value.querySelector<HTMLElement>('[autofocus]') ?? dialog.value).focus();
     } else {
         dialog.value.close();
     }
@@ -46,13 +50,13 @@ function closeOnBackdrop(event: MouseEvent): void {
     <dialog
         ref="dialog"
         tabindex="-1"
-        class="m-auto max-h-[85vh] w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-raised p-0 text-fg shadow-2xl shadow-black/10 outline-none open:flex open:animate-dialog-in backdrop:bg-backdrop open:backdrop:animate-fade-in"
-        :class="widths[width]"
+        class="max-h-[85vh] w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-raised p-0 text-fg shadow-2xl shadow-black/10 outline-none open:flex open:animate-dialog-in backdrop:bg-backdrop open:backdrop:animate-fade-in"
+        :class="[widths[width], placements[placement]]"
         :aria-label="title"
         @close="open = false"
         @click="closeOnBackdrop"
     >
-        <header class="flex shrink-0 items-start justify-between gap-4 px-6 pt-5 pb-4">
+        <header v-if="!bare" class="flex shrink-0 items-start justify-between gap-4 px-6 pt-5 pb-4">
             <div class="flex flex-col gap-1">
                 <h2 class="text-lg font-semibold tracking-tight">{{ title }}</h2>
                 <p v-if="description" class="text-sm text-fg-muted">{{ description }}</p>
@@ -68,7 +72,7 @@ function closeOnBackdrop(event: MouseEvent): void {
                 <X />
             </BaseButton>
         </header>
-        <div class="min-h-0 overflow-y-auto px-6 pb-6">
+        <div class="min-h-0 overflow-y-auto" :class="{ 'px-6 pb-6': !bare }">
             <slot />
         </div>
     </dialog>
