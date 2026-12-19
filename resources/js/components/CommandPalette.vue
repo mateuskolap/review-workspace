@@ -7,6 +7,7 @@ import BaseModal from '@/components/BaseModal.vue';
 import KeyboardKey from '@/components/KeyboardKey.vue';
 import { hasModifier } from '@/composables/useShortcuts';
 import { type Destination, destinations, isCurrent } from '@/navigation';
+import { search } from '@/search';
 
 const open = defineModel<boolean>('open', { required: true });
 
@@ -15,7 +16,7 @@ const query = ref('');
 const activeIndex = ref(0);
 const listId = useId();
 
-const results = computed(() => search(query.value));
+const results = computed(() => search(destinations, query.value, (destination) => destination.label));
 
 watch(open, (isOpen) => {
     if (isOpen) {
@@ -60,48 +61,6 @@ function select(destination: Destination | undefined): void {
     if (!isCurrent(destination.href, page.url)) {
         router.visit(destination.href);
     }
-}
-
-/** Ranks prefix matches first, then substrings, then letters in order ("rvs" finds "Revisões"), ignoring accents. */
-function search(text: string): Destination[] {
-    const needle = normalize(text.trim());
-
-    if (!needle) {
-        return destinations;
-    }
-
-    return destinations
-        .map((destination) => ({ destination, score: score(normalize(destination.label), needle) }))
-        .filter((result) => result.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .map((result) => result.destination);
-}
-
-function score(label: string, needle: string): number {
-    if (label.startsWith(needle)) {
-        return 3;
-    }
-
-    if (label.includes(needle)) {
-        return 2;
-    }
-
-    let matched = 0;
-
-    for (const character of label) {
-        if (character === needle[matched]) {
-            matched++;
-        }
-    }
-
-    return matched === needle.length ? 1 : 0;
-}
-
-function normalize(text: string): string {
-    return text
-        .normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '')
-        .toLowerCase();
 }
 </script>
 

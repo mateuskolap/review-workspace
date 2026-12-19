@@ -140,7 +140,7 @@ Três colunas:
 
 Outras áreas do painel:
 
-- **Repositórios:** cadastro e lista dos repositórios locais.
+- **Repositórios:** cadastro e lista dos repositórios locais. Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12).
 - **Nova revisão:** escolha da origem e vínculo com a sessão do agente.
 - **Skills:** visualização (somente leitura) das skills e do `AGENTS.md` do repositório revisado. Destaca as skills que se aplicam ao passo atual e indica se o agente chegou a carregá-las na sessão.
 - **Intenção:** o prompt e o plano importados da sessão do agente, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido).
@@ -313,6 +313,9 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 7 | Como cuidar do conforto visual, já que a revisão dura horas? | Paleta neutra quente com contraste de pelo menos 4,5:1 no texto, ícones Lucide e escala tipográfica fixa. O revisor escolhe o tema, a fonte da interface, a fonte e o tamanho do código e as ligaduras na área Aparência (seção 9). As fontes são empacotadas com o app, sem CDN. As fontes de código oferecidas têm ligaduras (o Geist Mono, sem elas, foi trocado pelo Fira Code). |
 | 8 | Como ir de uma área do painel para outra pelo teclado? | `Ctrl+K` (`⌘K` no Mac) abre uma paleta no estilo das IDEs, com as páginas do painel, busca sem acentos, setas e `Enter`. Por usar modificador, funciona mesmo com o foco num campo de texto (seção 9.1). |
 | 9 | A barra lateral pode ser fechada? | Sim, pelo botão ao lado da marca ou por `Ctrl+B` (`⌘B` no Mac), para dar mais espaço ao código. Fechada, ela some por completo, e um botão no canto superior esquerdo a reabre, aparecendo só depois que ela termina de fechar. O estado fica salvo no navegador (seção 9.1). |
+| 10 | Como o cadastro de repositório sugere o nome e a branch padrão? | Ao sair do campo de caminho, o painel lê a pasta e preenche o nome (nome da pasta) e a branch padrão (a do `origin/HEAD`, ou `main`/`master`), que o revisor pode alterar antes de salvar. Um nome digitado pelo revisor não é sobrescrito. O caminho precisa ser a raiz de um repositório git com working tree; erros de caminho aparecem já ao sair do campo (seção 9). |
+| 11 | Como o revisor escolhe a branch padrão do repositório? | Numa lista com as branches do repositório, locais e remotas (`origin/main`), lidas pelo gix. Só é aceita uma branch que existe no repositório. |
+| 12 | O caminho de um repositório cadastrado pode ser alterado? | Sim, na edição, com as mesmas validações do cadastro, para o caso de a pasta ter mudado de lugar. |
 
 ## 16. Questões em aberto
 
