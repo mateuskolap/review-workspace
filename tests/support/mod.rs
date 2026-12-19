@@ -54,12 +54,34 @@ impl GitRepository {
         self.git(&["commit", "--allow-empty", "--message", message]).await;
     }
 
+    /// Writes `contents` to `path` in the working tree, creating its folders.
+    pub fn write(&self, path: &str, contents: &str) {
+        let file = self.root.join(path);
+        std::fs::create_dir_all(file.parent().expect("a parent folder")).expect("the file's folder");
+        std::fs::write(file, contents).expect("the file");
+    }
+
+    /// Writes the files and commits everything in the working tree.
+    pub async fn commit_files(&self, message: &str, files: &[(&str, &str)]) {
+        for (path, contents) in files {
+            self.write(path, contents);
+        }
+
+        self.git(&["add", "--all"]).await;
+        self.git(&["commit", "--message", message]).await;
+    }
+
+    /// The commit a revision points at.
+    pub async fn rev_parse(&self, revision: &str) -> String {
+        git_in(&self.root, &["rev-parse", revision]).await.trim().to_owned()
+    }
+
     pub async fn git(&self, args: &[&str]) {
         git_in(&self.root, args).await;
     }
 }
 
-async fn git_in(dir: &Path, args: &[&str]) {
+async fn git_in(dir: &Path, args: &[&str]) -> String {
     Process::new(std::iter::once("git").chain(args.iter().copied()))
         .path(dir)
         .envs([
@@ -74,7 +96,9 @@ async fn git_in(dir: &Path, args: &[&str]) {
         .await
         .expect("git to start")
         .ensure_successful()
-        .expect("git to succeed");
+        .expect("git to succeed")
+        .output()
+        .into_owned()
 }
 
 fn create_dir(path: &Path) -> PathBuf {

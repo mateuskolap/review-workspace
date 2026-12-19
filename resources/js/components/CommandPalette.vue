@@ -6,7 +6,7 @@ import { computed, ref, useId, watch } from 'vue';
 import BaseModal from '@/components/BaseModal.vue';
 import KeyboardKey from '@/components/KeyboardKey.vue';
 import { hasModifier } from '@/composables/useShortcuts';
-import { type Destination, destinations, isCurrent } from '@/navigation';
+import { type Destination, destinations, isCurrent, paletteDestinations } from '@/navigation';
 import { search } from '@/search';
 
 const open = defineModel<boolean>('open', { required: true });
@@ -16,7 +16,9 @@ const query = ref('');
 const activeIndex = ref(0);
 const listId = useId();
 
-const results = computed(() => search(destinations, query.value, (destination) => destination.label));
+const results = computed(() =>
+    search([...destinations, ...paletteDestinations], query.value, (destination) => destination.label),
+);
 
 watch(open, (isOpen) => {
     if (isOpen) {

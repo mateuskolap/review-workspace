@@ -1,4 +1,4 @@
-import { FolderGit2, House, ListChecks } from '@lucide/vue';
+import { FolderGit2, House, ListChecks, Plus } from '@lucide/vue';
 import type { Component } from 'vue';
 
 export interface Destination {
@@ -13,6 +13,9 @@ export const destinations: Destination[] = [
     { label: 'Repositórios', href: '/repositories', icon: FolderGit2 },
     { label: 'Revisões', href: '/reviews', icon: ListChecks },
 ];
+
+/** Pages reached only from the Ctrl+K palette, to keep the sidebar to the main sections. */
+export const paletteDestinations: Destination[] = [{ label: 'Nova revisão', href: '/reviews/create', icon: Plus }];
 
 export function isCurrent(href: string, url: string): boolean {
     const path = url.split('?')[0];
