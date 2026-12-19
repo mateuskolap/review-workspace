@@ -55,6 +55,7 @@ Every visual control is built on the [Liquid Glass](https://liquidglass.onemoret
 - Over a flat card (a list row, a toolbar on a card), give buttons and groups `material="tinted"` with a `bg-*` token class; `BaseButton` picks the material per variant.
 - Row heights are 32, 40, or 48 px (`sm`, `md`, `lg`); keep at least 8 px between glass buttons.
 - `GlassButtonGroup` needs an `aria-label`, and its items are plain `GlassButtonGroupItem`s, never a `GlassButton`.
+- In pages, use `BaseButtonGroupItem` (it wraps `GlassButtonGroupItem` and adds the `glass-item` feedback: a glow that follows the pointer and a springy press) so every grouped button answers the pointer on its own. A choice among a few that navigates or filters (the review tabs) is a group of these with `aria-pressed` on the picked one, not `GlassTabs`.
 - A dialog follows the kit's Apple-alert layout: a title always, answers in `GlassDialogFooter` with Cancel first and the main action `variant="solid"`, no padding or radius overrides, and scrolling only inside a `min-h-0 overflow-y-auto` child. Use `alert` for confirmations, with `GlassDialogClose action={…}` returning a Promise for the request.
 - A short form (register or edit a record) opens in a dialog over the page it belongs to, never on a page of its own: its resource leaves out `create` and `edit`, and the handler answers with `Redirect::back()`. Turn off `BaseModal`'s `scrollable` for a form that fits the screen.
 - Short notices go through `toast` from `glass-toast`; the single `GlassToaster` lives in `AppLayout`.
