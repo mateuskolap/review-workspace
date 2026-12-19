@@ -6,7 +6,7 @@
         <meta name="color-scheme" content="light dark">
 
         <script>
-            // Applies the saved appearance before the first paint, so a forced theme or font never flashes.
+            // Applies the saved appearance and sidebar state before the first paint, so neither flashes on reload.
             try {
                 const saved = JSON.parse(localStorage.getItem('appearance') || 'null') || {};
                 const keys = ['theme', 'fontUi', 'fontCode', 'codeSize', 'ligatures'];
@@ -15,6 +15,10 @@
                     if (typeof saved[key] === 'string') {
                         document.documentElement.dataset[key] = saved[key];
                     }
+                }
+
+                if (localStorage.getItem('sidebar') === 'closed') {
+                    document.documentElement.dataset.sidebar = 'closed';
                 }
             } catch (error) {
                 localStorage.removeItem('appearance');

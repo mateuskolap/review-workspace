@@ -10,6 +10,9 @@
 @source not '../../storage';
 @source not '../../target';
 
+/* Styles for a closed sidebar; data-sidebar is set on <html> before the first paint (see useSidebar). */
+@custom-variant sidebar-closed (&:where([data-sidebar='closed'] *));
+
 /*
  * Appearance preferences live as data attributes on <html> (see useAppearance).
  * They work on any element, so a preview can render a font other than the chosen one.
@@ -201,5 +204,6 @@
     ::backdrop {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
+        transition-delay: 0s !important;
     }
 }

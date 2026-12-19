@@ -46,6 +46,15 @@ export function shortcutKeys(shortcut: Pick<Shortcut, 'key' | 'mod'>): string[] 
     return [isMac() ? '⌘' : 'Ctrl', shortcut.key.toUpperCase()];
 }
 
+/** Like shortcutKeys, settled after mounting: the server renders Ctrl, since it can't tell ⌘ from Ctrl. */
+export function useShortcutKeys(shortcut: Pick<Shortcut, 'key' | 'mod'>) {
+    const keys = ref(shortcut.mod ? ['Ctrl', shortcut.key.toUpperCase()] : [shortcut.key]);
+
+    onMounted(() => (keys.value = shortcutKeys(shortcut)));
+
+    return readonly(keys);
+}
+
 /** Whether the event carries the platform's command modifier: ⌘ on macOS, Ctrl elsewhere. */
 export function hasModifier(event: KeyboardEvent): boolean {
     return isMac() ? event.metaKey : event.ctrlKey;
