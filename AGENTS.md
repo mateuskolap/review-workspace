@@ -14,6 +14,9 @@ It is a full-stack Laravel for Rust application with an Inertia + Vue 3 + TypeSc
 - `src/config/` — Application configuration structs.
 - `src/console/` — Console commands.
 - `src/events/` & `src/listeners/` — Application events and listeners.
+- `src/analysis/` — Static analysis of a round's diff into review steps (a `Language` per supported language).
+- `src/git/` — Read-only access to the reviewed repositories (branches, snapshots, diffs, files at a commit).
+- `src/jobs/` — Queued jobs, such as the analysis of a round.
 - `database/migrations/` — Database migrations.
 - `resources/js/pages/` — Inertia Vue page components.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).

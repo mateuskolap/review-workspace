@@ -24,49 +24,180 @@ pub enum FileStatus {
     Renamed,
 }
 
+/// A file's part of a diff, with its hunks broken down line by line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileDiff {
+    /// The path after the change, or the old path when the file was deleted.
+    pub path: String,
+    /// The path before a rename.
+    pub old_path: Option<String>,
+    pub status: FileStatus,
+    pub binary: bool,
+    /// The header lines before the first hunk (`diff --git`, `rename from`, `Binary files`...), newline-terminated.
+    pub header: String,
+    pub hunks: Vec<Hunk>,
+}
+
+impl FileDiff {
+    /// The path the file had before the change.
+    pub fn before_path(&self) -> &str {
+        self.old_path.as_deref().unwrap_or(&self.path)
+    }
+
+    pub fn additions(&self) -> u32 {
+        self.count(LineKind::Added)
+    }
+
+    pub fn deletions(&self) -> u32 {
+        self.count(LineKind::Removed)
+    }
+
+    fn count(&self, kind: LineKind) -> u32 {
+        let lines = self.hunks.iter().flat_map(|hunk| &hunk.lines);
+
+        lines.filter(|line| line.kind == kind).count() as u32
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hunk {
+    /// How many lines of the old file come before the hunk.
+    pub old_before: u32,
+    /// How many lines of the new file come before the hunk.
+    pub new_before: u32,
+    pub lines: Vec<DiffLine>,
+}
+
+/// A line of a hunk, with its place in the old and new versions of the file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DiffLine {
+    pub kind: LineKind,
+    /// The line without its `+`, `-` or space marker.
+    pub text: String,
+    /// The 1-based line number in the old file, for context and removed lines.
+    pub old_number: Option<u32>,
+    /// The 1-based line number in the new file, for context and added lines.
+    pub new_number: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LineKind {
+    Context,
+    Added,
+    Removed,
+    /// The `\ No newline at end of file` marker, which belongs to the line before it.
+    NoNewline,
+}
+
 /// The files a diff changes, in the order the diff lists them.
 pub fn files(diff: &str) -> Vec<FileChange> {
-    let mut files: Vec<FileChange> = Vec::new();
+    parse(diff)
+        .into_iter()
+        .map(|file| FileChange {
+            additions: file.additions(),
+            deletions: file.deletions(),
+            path: file.path,
+            old_path: file.old_path,
+            status: file.status,
+            binary: file.binary,
+        })
+        .collect()
+}
+
+/// Breaks a diff into files, hunks and numbered lines.
+pub fn parse(diff: &str) -> Vec<FileDiff> {
+    let mut files: Vec<FileDiff> = Vec::new();
     let mut old_lines_left = 0;
     let mut new_lines_left = 0;
+    let mut old_number = 0;
+    let mut new_number = 0;
 
     for line in diff.lines() {
         if old_lines_left > 0 || new_lines_left > 0 {
-            let Some(file) = files.last_mut() else { break };
+            let Some(hunk) = files.last_mut().and_then(|file| file.hunks.last_mut()) else {
+                break;
+            };
 
-            match line.as_bytes().first() {
+            let (kind, old, new) = match line.as_bytes().first() {
                 Some(b'+') => {
-                    file.additions += 1;
                     new_lines_left -= 1;
+                    new_number += 1;
+
+                    (LineKind::Added, None, Some(new_number))
                 }
                 Some(b'-') => {
-                    file.deletions += 1;
                     old_lines_left -= 1;
+                    old_number += 1;
+
+                    (LineKind::Removed, Some(old_number), None)
                 }
-                Some(b'\\') => {}
+                Some(b'\\') => (LineKind::NoNewline, None, None),
                 _ => {
                     old_lines_left -= 1;
                     new_lines_left -= 1;
+                    old_number += 1;
+                    new_number += 1;
+
+                    (LineKind::Context, Some(old_number), Some(new_number))
                 }
-            }
+            };
 
-            continue;
-        }
-
-        if let Some(names) = line.strip_prefix("diff --git ") {
-            files.push(FileChange {
-                path: header_path(names),
-                old_path: None,
-                status: FileStatus::Modified,
-                additions: 0,
-                deletions: 0,
-                binary: false,
+            hunk.lines.push(DiffLine {
+                kind,
+                text: line.get(1..).unwrap_or_default().to_owned(),
+                old_number: old,
+                new_number: new,
             });
 
             continue;
         }
 
+        // The marker comes after the hunk's last line, once its counts are used up...
+        if let Some(text) = line.strip_prefix('\\')
+            && let Some(hunk) = files.last_mut().and_then(|file| file.hunks.last_mut())
+        {
+            hunk.lines.push(DiffLine {
+                kind: LineKind::NoNewline,
+                text: text.to_owned(),
+                old_number: None,
+                new_number: None,
+            });
+
+            continue;
+        }
+
+        if let Some(names) = line.strip_prefix("diff --git ") {
+            files.push(FileDiff {
+                path: header_path(names),
+                old_path: None,
+                status: FileStatus::Modified,
+                binary: false,
+                header: String::new(),
+                hunks: Vec::new(),
+            });
+        }
+
         let Some(file) = files.last_mut() else { continue };
+
+        if let Some((old, new)) = hunk_lengths(line) {
+            let (old_start, new_start) = hunk_starts(line).unwrap_or((1, 1));
+
+            old_lines_left = old;
+            new_lines_left = new;
+            // A range of zero lines starts after the line it names, so the first line is one further...
+            old_number = if old == 0 { old_start } else { old_start - 1 };
+            new_number = if new == 0 { new_start } else { new_start - 1 };
+            file.hunks.push(Hunk {
+                old_before: old_number,
+                new_before: new_number,
+                lines: Vec::new(),
+            });
+
+            continue;
+        }
+
+        file.header.push_str(line);
+        file.header.push('\n');
 
         if line.starts_with("new file mode ") {
             file.status = FileStatus::Added;
@@ -79,9 +210,6 @@ pub fn files(diff: &str) -> Vec<FileChange> {
             file.path = unquote(path);
         } else if line.starts_with("Binary files ") {
             file.binary = true;
-        } else if let Some((old, new)) = hunk_lengths(line) {
-            old_lines_left = old;
-            new_lines_left = new;
         }
     }
 
@@ -163,6 +291,15 @@ fn hunk_lengths(line: &str) -> Option<(u32, u32)> {
     let (old, new) = ranges.split_once(" +")?;
 
     Some((range_length(old)?, range_length(new)?))
+}
+
+/// The old and new first lines of a `@@ -start,count +start,count @@` hunk header.
+fn hunk_starts(line: &str) -> Option<(u32, u32)> {
+    let ranges = line.strip_prefix("@@ -")?.split(" @@").next()?;
+    let (old, new) = ranges.split_once(" +")?;
+    let start = |range: &str| range.split(',').next()?.parse().ok();
+
+    Some((start(old)?, start(new)?))
 }
 
 /// A range without a count (`@@ -3 +3 @@`) covers a single line.

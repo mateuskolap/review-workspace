@@ -4,10 +4,11 @@ use laravel::model::create;
 use laravel::validation::invalid;
 
 use crate::git::{Snapshot, SnapshotError};
+use crate::jobs::AnalyzeRound;
 use crate::models::{Repository, Review, ReviewRound, RoundStatus, Source, SourceType};
 
 /// Opens a review of what `head` changed since it diverged from `base`, with round 1 holding the snapshot of
-/// that change. Branches that can't be compared are rejected as validation errors on `base` or `head`.
+/// that change, which a job then analyzes into steps. Branches that can't be compared are rejected as validation errors on `base` or `head`.
 pub async fn open(repository: &Repository, base: &str, head: &str) -> laravel::Result<Review> {
     if base == head {
         invalid!(head => "Escolha uma branch de origem diferente da base.");
@@ -52,10 +53,13 @@ pub async fn open(repository: &Repository, base: &str, head: &str) -> laravel::R
             head_ref: snapshot.head_ref,
             diff_snapshot: snapshot.diff,
             uncommitted_files: snapshot.uncommitted_files,
-            status: RoundStatus::InReview,
+            status: RoundStatus::Analyzing,
         }],
     })
     .await?;
+
+    let round = review.rounds().first_or_fail().await?;
+    AnalyzeRound { round }.dispatch().await?;
 
     Ok(review)
 }

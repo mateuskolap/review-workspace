@@ -1,4 +1,4 @@
-use app::git::diff::{FileChange, FileStatus, files};
+use app::git::diff::{FileChange, FileStatus, LineKind, files, parse};
 
 fn change(path: &str, status: FileStatus, additions: u32, deletions: u32) -> FileChange {
     FileChange {
@@ -151,4 +151,67 @@ index 1111111..2222222 100644
 #[test]
 fn an_empty_diff_has_no_files() {
     assert!(files("").is_empty());
+}
+
+#[test]
+fn parsed_hunks_number_every_line_on_both_sides() {
+    let diff = "\
+diff --git a/src/lib.rs b/src/lib.rs
+index 2222222..3333333 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -3,3 +3,3 @@ fn before() {
+ keep
+-old
++new
+ end
+@@ -20,0 +21,2 @@
++added one
++added two
+\\ No newline at end of file
+";
+
+    let [file] = parse(diff).try_into().expect("one file");
+    let [first, second] = file.hunks.as_slice() else {
+        panic!("two hunks");
+    };
+
+    let numbered: Vec<_> = first
+        .lines
+        .iter()
+        .map(|line| (line.kind, line.text.as_str(), line.old_number, line.new_number))
+        .collect();
+
+    assert_eq!(
+        numbered,
+        [
+            (LineKind::Context, "keep", Some(3), Some(3)),
+            (LineKind::Removed, "old", Some(4), None),
+            (LineKind::Added, "new", None, Some(4)),
+            (LineKind::Context, "end", Some(5), Some(5)),
+        ]
+    );
+
+    // A hunk that removes nothing sits after the line named in its header...
+    assert_eq!((second.old_before, second.new_before), (20, 20));
+    assert_eq!(second.lines[0].new_number, Some(21));
+    assert_eq!(second.lines[2].kind, LineKind::NoNewline);
+    assert_eq!((file.additions(), file.deletions()), (3, 1));
+}
+
+#[test]
+fn files_without_hunks_keep_their_header() {
+    let diff = "\
+diff --git a/old.png b/new.png
+similarity index 100%
+rename from old.png
+rename to new.png
+";
+
+    let [file] = parse(diff).try_into().expect("one file");
+
+    assert!(file.hunks.is_empty());
+    assert_eq!(file.status, FileStatus::Renamed);
+    assert_eq!(file.before_path(), "old.png");
+    assert!(file.header.contains("rename to new.png"));
 }

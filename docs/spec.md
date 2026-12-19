@@ -92,6 +92,13 @@ Não se aplicam: `notei-architecture` (app Flutter e API versionada) e `notei-ov
 | Movido/renomeado | Símbolo que mudou de lugar ou de nome sem mudar o corpo | Recolhido, em uma linha ("movido de X para Y, sem alteração") |
 | Gerado | Lockfiles, builds, arquivos gerados | Recolhido, com resumo de uma linha, sem explicação da IA |
 
+Como a análise monta os passos de um arquivo (decisões 18 a 21):
+
+- **Dono de cada linha.** Cada linha do diff pertence ao símbolo mais interno que a contém: linhas adicionadas e de contexto, pela versão nova do arquivo; linhas removidas, pela antiga. O passo de um símbolo traz só as linhas dele, com os atributos e comentários de documentação escritos logo acima.
+- **`impl`, `trait` e `mod`.** Quando são novos ou removidos por inteiro, são só o invólucro dos seus itens: os métodos e funções têm passos próprios e o contêiner não ganha um (o nome do método já traz o tipo, como `Cart::total`). O contêiner tem passo quando muda algo que ele declara fora dos itens com passo (cabeçalho, constantes, `use`), ou quando não tem nenhum item com passo.
+- **Linhas em branco** entre símbolos não geram bloco. Um arquivo cujas únicas mudanças sejam linhas em branco ainda aparece no roteiro, como bloco.
+- **Gerados:** lockfiles conhecidos, `public/build/` e os arquivos com `linguist-generated` no `.gitattributes` do commit revisado (na raiz e nas pastas). Um `-linguist-generated` explícito tira o arquivo da lista.
+
 ### 8.2 Ordenação
 
 - Ordem topológica do grafo de dependências: o que é usado vem antes de quem usa.
@@ -261,7 +268,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 
 - **repositories:** `id`, `name`, `path`, `default_branch`, `settings` (JSON: limites de tamanho da seção 12.2), timestamps.
 - **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, conteúdo do patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (texto importado), `status` (`open` | `completed`), timestamps.
-- **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed`), `summary`, timestamps.
+- **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed` | `failed`, este quando a análise não consegue ler a mudança), `summary`, timestamps.
 - **round_parts:** `id`, `round_id`, `position`, `title` (gerado pela IA). Existe só quando a divisão em partes é aceita.
 - **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `explanation` (JSON), `explanation_status` (`queued` | `generating` | `ready` | `failed`), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
 - **step_dependencies:** `step_id`, `depends_on_step_id`.
@@ -321,6 +328,10 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 15 | A nova revisão sugere a branch de origem? | Sim: a branch em checkout no repositório, quando é diferente da base. A base sugerida é a branch padrão do repositório. O revisor pode trocar as duas. |
 | 16 | Pode haver duas revisões abertas do mesmo par de branches? | Sim. Cada revisão tem o seu próprio snapshot, e o revisor decide. |
 | 17 | O que acontece com as revisões ao remover um repositório do painel? | Saem junto com ele (revisões e rodadas). O modal de confirmação avisa quantas revisões saem. Os arquivos no disco continuam intocados. |
+| 18 | Um `impl`, `trait` ou `mod` novo ou removido por inteiro ganha um passo além dos seus itens? | Não: é só o invólucro, e os itens têm passos próprios. O contêiner ganha passo quando muda o que ele declara fora dos itens, ou quando não tem item com passo (seção 8.1). |
+| 19 | Mudar só linhas em branco entre símbolos gera passo? | Não, salvo quando é a única mudança do arquivo, que então vira um bloco para não sumir do roteiro (seção 8.1). |
+| 20 | O que acontece quando a análise de uma rodada falha? | A rodada passa para o status `failed` e a página da revisão avisa que não foi possível analisar a mudança. A análise é refeita ao abrir uma nova revisão (seção 13). |
+| 21 | Como se reconhece um arquivo gerado? | Por uma lista de lockfiles conhecidos, por `public/build/` e pelo atributo `linguist-generated` no `.gitattributes` lido do commit revisado; o atributo explícito vale mais que a lista (seção 8.1). |
 
 ## 16. Questões em aberto
 

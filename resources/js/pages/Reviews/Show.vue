@@ -1,17 +1,28 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, usePoll } from '@inertiajs/vue3';
 import { CalendarClock, ChevronRight, FolderGit2, GitCommitHorizontal, Layers, TriangleAlert } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 
 import PageHeader from '@/components/PageHeader.vue';
+import ReviewScript from '@/components/ReviewScript.vue';
 import { formatDateTime } from '@/format';
-import type { FileChange, Review, ReviewRound } from '@/types/models';
+import type { FileChange, Review, ReviewRound, Step } from '@/types/models';
 
 const props = defineProps<{
     review: Review;
     round: ReviewRound;
     files: FileChange[];
+    steps: Step[];
 }>();
+
+// The analysis runs in the background; the page asks for the round until its script is ready...
+const poll = usePoll(1500, { only: ['round', 'steps'] }, { autoStart: false });
+
+watch(
+    () => props.round.status,
+    (status) => (status === 'analyzing' ? poll.start() : poll.stop()),
+    { immediate: true },
+);
 
 const statuses: Record<FileChange['status'], { label: string; class: string }> = {
     added: { label: 'Novo', class: 'border-success/40 text-success' },
@@ -127,53 +138,73 @@ function split(path: string): { folder: string; name: string } {
             </div>
         </div>
 
-        <section class="flex flex-col gap-4" aria-labelledby="changed-files">
+        <section aria-labelledby="changed-files">
+            <details class="group">
+                <summary
+                    class="flex cursor-pointer list-none items-baseline gap-2 rounded-sm [&::-webkit-details-marker]:hidden"
+                >
+                    <ChevronRight
+                        class="shrink-0 translate-y-1 text-fg-muted transition-transform group-open:rotate-90"
+                        aria-hidden="true"
+                    />
+                    <div class="flex flex-1 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                        <h2 id="changed-files" class="text-lg font-semibold text-fg">Arquivos alterados</h2>
+                        <p class="flex items-baseline gap-4 text-fg-muted tabular-nums">
+                            <span>{{ plural(files.length, 'arquivo', 'arquivos') }}</span>
+                            <span class="font-mono text-code">
+                                <span class="text-success">+{{ totals.additions }}</span>
+                                <span class="ml-2 text-danger">−{{ totals.deletions }}</span>
+                            </span>
+                            <span class="sr-only">
+                                {{ plural(totals.additions, 'linha adicionada', 'linhas adicionadas') }},
+                                {{ plural(totals.deletions, 'linha removida', 'linhas removidas') }}
+                            </span>
+                        </p>
+                    </div>
+                </summary>
+                <ul class="mt-4 divide-y divide-border overflow-hidden rounded-xl border border-border bg-raised">
+                    <li v-for="file in files" :key="file.path" class="flex items-center gap-4 px-5 py-3.5">
+                        <span
+                            class="w-24 shrink-0 rounded-md border px-2 py-0.5 text-center text-sm font-medium"
+                            :class="statuses[file.status].class"
+                        >
+                            {{ statuses[file.status].label }}
+                        </span>
+                        <span class="min-w-0 flex-1 font-mono text-code break-all">
+                            <template v-if="file.old_path && file.old_path !== file.path">
+                                <span class="text-fg-muted">{{ file.old_path }}</span>
+                                <span class="text-fg-subtle" aria-hidden="true"> → </span>
+                                <span class="sr-only">para</span>
+                            </template>
+                            <span class="text-fg-muted">{{ split(file.path).folder }}</span>
+                            <span class="text-fg">{{ split(file.path).name }}</span>
+                        </span>
+                        <span v-if="file.binary" class="shrink-0 text-fg-muted">binário</span>
+                        <span v-else-if="file.additions + file.deletions === 0" class="shrink-0 text-fg-muted">
+                            sem alterações
+                        </span>
+                        <span v-else class="flex shrink-0 gap-2 font-mono text-code tabular-nums">
+                            <span v-if="file.additions" class="text-success">+{{ file.additions }}</span>
+                            <span v-if="file.deletions" class="text-danger">−{{ file.deletions }}</span>
+                            <span class="sr-only">
+                                {{ plural(file.additions, 'linha adicionada', 'linhas adicionadas') }},
+                                {{ plural(file.deletions, 'linha removida', 'linhas removidas') }}
+                            </span>
+                        </span>
+                    </li>
+                </ul>
+            </details>
+        </section>
+
+        <section class="flex flex-col gap-4" aria-labelledby="review-script">
             <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                <h2 id="changed-files" class="text-lg font-semibold text-fg">Arquivos alterados</h2>
-                <p class="flex items-baseline gap-4 text-fg-muted tabular-nums">
-                    <span>{{ plural(files.length, 'arquivo', 'arquivos') }}</span>
-                    <span class="font-mono text-code">
-                        <span class="text-success">+{{ totals.additions }}</span>
-                        <span class="ml-2 text-danger">−{{ totals.deletions }}</span>
-                    </span>
-                    <span class="sr-only">
-                        {{ plural(totals.additions, 'linha adicionada', 'linhas adicionadas') }},
-                        {{ plural(totals.deletions, 'linha removida', 'linhas removidas') }}
-                    </span>
+                <h2 id="review-script" class="text-lg font-semibold text-fg">Roteiro de revisão</h2>
+                <p v-if="round.status === 'in_review' && steps.length > 0" class="text-fg-muted tabular-nums">
+                    {{ plural(steps.length, 'passo', 'passos') }}
                 </p>
             </div>
 
-            <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-raised">
-                <li v-for="file in files" :key="file.path" class="flex items-center gap-4 px-5 py-3.5">
-                    <span
-                        class="w-24 shrink-0 rounded-md border px-2 py-0.5 text-center text-sm font-medium"
-                        :class="statuses[file.status].class"
-                    >
-                        {{ statuses[file.status].label }}
-                    </span>
-                    <span class="min-w-0 flex-1 font-mono text-code break-all">
-                        <template v-if="file.old_path && file.old_path !== file.path">
-                            <span class="text-fg-muted">{{ file.old_path }}</span>
-                            <span class="text-fg-subtle" aria-hidden="true"> → </span>
-                            <span class="sr-only">para</span>
-                        </template>
-                        <span class="text-fg-muted">{{ split(file.path).folder }}</span>
-                        <span class="text-fg">{{ split(file.path).name }}</span>
-                    </span>
-                    <span v-if="file.binary" class="shrink-0 text-fg-muted">binário</span>
-                    <span v-else-if="file.additions + file.deletions === 0" class="shrink-0 text-fg-muted">
-                        sem alterações
-                    </span>
-                    <span v-else class="flex shrink-0 gap-2 font-mono text-code tabular-nums">
-                        <span v-if="file.additions" class="text-success">+{{ file.additions }}</span>
-                        <span v-if="file.deletions" class="text-danger">−{{ file.deletions }}</span>
-                        <span class="sr-only">
-                            {{ plural(file.additions, 'linha adicionada', 'linhas adicionadas') }},
-                            {{ plural(file.deletions, 'linha removida', 'linhas removidas') }}
-                        </span>
-                    </span>
-                </li>
-            </ul>
+            <ReviewScript :status="round.status" :steps="steps" />
         </section>
     </div>
 </template>

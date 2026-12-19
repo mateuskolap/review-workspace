@@ -1,0 +1,613 @@
+//! Static analysis of a round's diff: which symbols changed, and the steps of the review script they become.
+
+mod generated;
+mod language;
+mod rust;
+
+use std::collections::HashMap;
+
+use crate::git::CommitFiles;
+use crate::git::diff::{self, FileDiff, FileStatus, Hunk, LineKind};
+use crate::models::{ChangeType, StepKind, SymbolKind};
+use generated::Generated;
+use language::for_path;
+pub use language::{Container, Language, Symbol};
+
+/// A step the analysis found, before it is saved. The script's order is the order of the steps returned.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StepDraft {
+    pub kind: StepKind,
+    pub language: Option<&'static str>,
+    pub file_path: String,
+    pub symbol_name: Option<String>,
+    pub symbol_kind: Option<SymbolKind>,
+    pub change_type: ChangeType,
+    /// Only the hunks of this step, in unified diff format.
+    pub diff: String,
+    pub lines_changed: u32,
+}
+
+/// Where the analysis reads the two versions of a file, as they are in the snapshot's commits.
+pub trait Sources {
+    /// The file before the change, when it existed and is text.
+    fn before(&self, path: &str) -> Option<String>;
+
+    /// The file after the change, when it exists and is text.
+    fn after(&self, path: &str) -> Option<String>;
+}
+
+impl Sources for CommitFiles {
+    fn before(&self, path: &str) -> Option<String> {
+        self.at_base(path)
+    }
+
+    fn after(&self, path: &str) -> Option<String> {
+        self.at_head(path)
+    }
+}
+
+/// Turns a unified diff into steps: one per changed symbol, one per block of changes outside symbols, and one
+/// per generated file. For now they are ordered by file and by position in the file.
+pub fn analyze(diff: &str, sources: &dyn Sources) -> Vec<StepDraft> {
+    let generated = Generated::new(sources);
+
+    diff::parse(diff)
+        .iter()
+        .flat_map(|file| {
+            if generated.contains(&file.path) {
+                vec![generated_step(file)]
+            } else {
+                file_steps(file, sources)
+            }
+        })
+        .collect()
+}
+
+fn generated_step(file: &FileDiff) -> StepDraft {
+    let diff = if file.hunks.is_empty() {
+        file.header.clone()
+    } else {
+        file.hunks.iter().map(render_whole).collect()
+    };
+
+    StepDraft {
+        kind: StepKind::Generated,
+        language: None,
+        file_path: file.path.clone(),
+        symbol_name: None,
+        symbol_kind: None,
+        change_type: file_change(file),
+        diff,
+        lines_changed: file.additions() + file.deletions(),
+    }
+}
+
+/// What happened to a whole file, for the steps that stand for it rather than for a symbol in it.
+fn file_change(file: &FileDiff) -> ChangeType {
+    match file.status {
+        FileStatus::Added => ChangeType::Added,
+        FileStatus::Deleted => ChangeType::Deleted,
+        FileStatus::Renamed if file.hunks.is_empty() => ChangeType::Renamed,
+        FileStatus::Renamed | FileStatus::Modified => ChangeType::Modified,
+    }
+}
+
+fn file_steps(file: &FileDiff, sources: &dyn Sources) -> Vec<StepDraft> {
+    let Some(language) = for_path(&file.path).filter(|_| !file.binary) else {
+        return hunk_steps(file, None);
+    };
+
+    let before = match file.status {
+        FileStatus::Added => Some(String::new()),
+        _ => sources.before(file.before_path()),
+    };
+    let after = match file.status {
+        FileStatus::Deleted => Some(String::new()),
+        _ => sources.after(&file.path),
+    };
+
+    let (Some(before), Some(after)) = (before, after) else {
+        return hunk_steps(file, Some(language.name()));
+    };
+
+    let before = Outline::new(language, &before);
+    let after = Outline::new(language, &after);
+
+    let mut groups = group_lines(file, &before, &after);
+    let changed_owners: Vec<String> = groups
+        .iter()
+        .filter(|group| is_changed(&group.entries))
+        .filter_map(|group| group.owner.clone())
+        .collect();
+
+    let mut steps: Vec<((usize, usize), StepDraft)> = Vec::new();
+
+    for group in groups.drain(..).filter(|group| is_changed(&group.entries)) {
+        match &group.owner {
+            None => {
+                for run in group.runs().filter(|run| has_content(file, run)) {
+                    steps.push((run[0].position(), block_step(file, run, language.name())));
+                }
+            }
+            Some(key) => {
+                let step = symbol_step(file, &group, key, &before, &after, &changed_owners, language.name());
+
+                steps.extend(step.map(|step| (group.entries[0].position(), step)));
+            }
+        }
+    }
+
+    // Never let a file with changes vanish from the script, as when only blank lines changed...
+    if steps.is_empty() {
+        return hunk_steps(file, Some(language.name()));
+    }
+
+    steps.sort_by_key(|(position, _)| *position);
+
+    steps.into_iter().map(|(_, step)| step).collect()
+}
+
+/// A block step per hunk, for files whose language the analysis doesn't cover, and the fallback when a file can't be read.
+fn hunk_steps(file: &FileDiff, language: Option<&'static str>) -> Vec<StepDraft> {
+    if file.hunks.is_empty() {
+        return vec![StepDraft {
+            kind: StepKind::Hunk,
+            language,
+            file_path: file.path.clone(),
+            symbol_name: None,
+            symbol_kind: None,
+            change_type: file_change(file),
+            diff: file.header.clone(),
+            lines_changed: 0,
+        }];
+    }
+
+    file.hunks
+        .iter()
+        .map(|hunk| StepDraft {
+            kind: StepKind::Hunk,
+            language,
+            file_path: file.path.clone(),
+            symbol_name: None,
+            symbol_kind: None,
+            change_type: file_change(file),
+            diff: render_whole(hunk),
+            lines_changed: hunk.lines.iter().filter(|line| line.kind.is_change()).count() as u32,
+        })
+        .collect()
+}
+
+fn block_step(file: &FileDiff, run: &[Entry], language: &'static str) -> StepDraft {
+    StepDraft {
+        kind: StepKind::Hunk,
+        language: Some(language),
+        file_path: file.path.clone(),
+        symbol_name: None,
+        symbol_kind: None,
+        change_type: file_change(file),
+        diff: render(file, run),
+        lines_changed: changed(run),
+    }
+}
+
+fn symbol_step(
+    file: &FileDiff,
+    group: &Group,
+    key: &str,
+    before: &Outline,
+    after: &Outline,
+    changed_owners: &[String],
+    language: &'static str,
+) -> Option<StepDraft> {
+    let (old, new) = (before.find(key), after.find(key));
+    let symbol = new.or(old)?;
+    let change_type = match (old, new) {
+        (Some(_), Some(_)) => ChangeType::Modified,
+        (None, _) => ChangeType::Added,
+        (_, None) => ChangeType::Deleted,
+    };
+
+    if symbol.container.is_some() {
+        let wholly = old.is_none() || new.is_none();
+        let framing_only = group
+            .entries
+            .iter()
+            .filter(|entry| entry.kind.is_change())
+            .all(|entry| is_framing(file, entry, old, new, wholly));
+        let has_nested_change = changed_owners
+            .iter()
+            .any(|other| other != key && (before.is_inside(other, key) || after.is_inside(other, key)));
+
+        // A new or removed `impl` is just the wrapper of its methods, which have steps of their own...
+        if framing_only && (!wholly || has_nested_change) {
+            return None;
+        }
+    }
+
+    // One hunk for each hunk of the file the symbol's lines come from...
+    let diff = group.hunks().map(|entries| render(file, entries)).collect();
+    let lines_changed = changed(&group.entries);
+
+    Some(StepDraft {
+        kind: StepKind::Symbol,
+        language: Some(language),
+        file_path: file.path.clone(),
+        symbol_name: Some(symbol.name.clone()),
+        symbol_kind: Some(symbol.kind),
+        change_type,
+        diff,
+        lines_changed,
+    })
+}
+
+/// Whether a changed line of a container says nothing about its contents: a blank line, its closing brace, or
+/// its header when the whole container came or went.
+fn is_framing(file: &FileDiff, entry: &Entry, old: Option<&Symbol>, new: Option<&Symbol>, wholly: bool) -> bool {
+    if entry.text(file).trim().is_empty() {
+        return true;
+    }
+
+    let (symbol, number) = match entry.kind {
+        LineKind::Removed => (old, entry.old_number),
+        _ => (new, entry.new_number),
+    };
+    let container = symbol.and_then(|symbol| symbol.container.as_ref());
+    let (Some(container), Some(number)) = (container, number) else {
+        return false;
+    };
+
+    number == container.closing || (wholly && container.header.contains(&number))
+}
+
+/// The symbols of one version of a file, and which symbol each line belongs to.
+struct Outline {
+    symbols: Vec<Symbol>,
+    /// A name for each symbol that is the same in the old and the new version, even among symbols with the same name.
+    keys: Vec<String>,
+    /// For each line, counting from 0, the innermost symbol that contains it.
+    owners: Vec<Option<usize>>,
+}
+
+impl Outline {
+    fn new(language: &dyn Language, source: &str) -> Self {
+        let symbols = language.symbols(source);
+        let mut seen: HashMap<String, usize> = HashMap::new();
+
+        let keys = symbols
+            .iter()
+            .map(|symbol| {
+                let key = format!("{:?} {}", symbol.kind, symbol.name);
+                let count = seen.entry(key.clone()).or_default();
+                *count += 1;
+
+                if *count == 1 { key } else { format!("{key} #{count}") }
+            })
+            .collect();
+
+        let mut owners = vec![None; source.lines().count()];
+
+        // Outer symbols come first, so the inner ones paint over them...
+        for (index, symbol) in symbols.iter().enumerate() {
+            for line in symbol.lines.clone() {
+                if let Some(owner) = owners.get_mut(line as usize - 1) {
+                    *owner = Some(index);
+                }
+            }
+        }
+
+        Self { symbols, keys, owners }
+    }
+
+    fn owner(&self, line: Option<u32>) -> Option<String> {
+        let index = (*self.owners.get(line? as usize - 1)?)?;
+
+        Some(self.keys[index].clone())
+    }
+
+    fn find(&self, key: &str) -> Option<&Symbol> {
+        self.keys
+            .iter()
+            .position(|candidate| candidate == key)
+            .map(|index| &self.symbols[index])
+    }
+
+    /// Whether the symbol named `key` sits somewhere inside the one named `container`.
+    fn is_inside(&self, key: &str, container: &str) -> bool {
+        let mut current = self.keys.iter().position(|candidate| candidate == key);
+
+        while let Some(parent) = current.and_then(|index| self.symbols[index].parent) {
+            if self.keys[parent] == container {
+                return true;
+            }
+
+            current = Some(parent);
+        }
+
+        false
+    }
+}
+
+/// The lines of a file's diff that belong to one symbol, or to no symbol.
+struct Group {
+    owner: Option<String>,
+    entries: Vec<Entry>,
+}
+
+/// A line of the diff as one group sees it. A context line whose two sides belong to different symbols (git
+/// aligned the closing brace of one with that of another) is a removal for one group and an addition for the other.
+#[derive(Clone, Copy)]
+struct Entry {
+    hunk: usize,
+    line: usize,
+    kind: LineKind,
+    /// The line's number in the old file, for context and removed lines.
+    old_number: Option<u32>,
+    /// The line's number in the new file, for context and added lines.
+    new_number: Option<u32>,
+}
+
+impl Entry {
+    fn text<'a>(&self, file: &'a FileDiff) -> &'a str {
+        &file.hunks[self.hunk].lines[self.line].text
+    }
+
+    fn position(&self) -> (usize, usize) {
+        (self.hunk, self.line)
+    }
+}
+
+impl Group {
+    /// The group's entries split by the hunk they come from.
+    fn hunks(&self) -> impl Iterator<Item = &[Entry]> {
+        self.entries.chunk_by(|a, b| a.hunk == b.hunk)
+    }
+
+    /// The group's entries split where other lines interrupt them, as stretches of consecutive lines.
+    fn runs(&self) -> impl Iterator<Item = &[Entry]> {
+        self.entries.chunk_by(|a, b| a.hunk == b.hunk && a.line + 1 == b.line)
+    }
+}
+
+/// Whether a stretch of lines outside any symbol changes something other than blank lines between symbols.
+fn has_content(file: &FileDiff, run: &[Entry]) -> bool {
+    run.iter()
+        .any(|entry| entry.kind.is_change() && !entry.text(file).trim().is_empty())
+}
+
+fn is_changed(entries: &[Entry]) -> bool {
+    entries.iter().any(|entry| entry.kind.is_change())
+}
+
+impl LineKind {
+    fn is_change(self) -> bool {
+        matches!(self, Self::Added | Self::Removed)
+    }
+}
+
+/// Sorts every line of the diff under the symbol that owns it: context and added lines by the new version of
+/// the file, removed lines by the old one.
+fn group_lines(file: &FileDiff, before: &Outline, after: &Outline) -> Vec<Group> {
+    let mut groups = Groups::default();
+
+    for (hunk, lines) in file.hunks.iter().enumerate() {
+        let mut last_groups: Vec<usize> = Vec::new();
+
+        for (line, diff_line) in lines.lines.iter().enumerate() {
+            let entry = |kind, old_number, new_number| Entry {
+                hunk,
+                line,
+                kind,
+                old_number,
+                new_number,
+            };
+
+            last_groups = match diff_line.kind {
+                LineKind::Removed => {
+                    let removed = entry(LineKind::Removed, diff_line.old_number, None);
+
+                    vec![groups.add(before.owner(diff_line.old_number), removed)]
+                }
+                LineKind::Added => {
+                    let added = entry(LineKind::Added, None, diff_line.new_number);
+
+                    vec![groups.add(after.owner(diff_line.new_number), added)]
+                }
+                LineKind::Context => {
+                    let (old, new) = (before.owner(diff_line.old_number), after.owner(diff_line.new_number));
+
+                    if old == new {
+                        let context = entry(LineKind::Context, diff_line.old_number, diff_line.new_number);
+
+                        vec![groups.add(new, context)]
+                    } else {
+                        let removed = entry(LineKind::Removed, diff_line.old_number, None);
+                        let added = entry(LineKind::Added, None, diff_line.new_number);
+
+                        vec![groups.add(old, removed), groups.add(new, added)]
+                    }
+                }
+                // The marker belongs to the line it follows, wherever that went...
+                LineKind::NoNewline => {
+                    for &group in &last_groups {
+                        groups.list[group].entries.push(entry(LineKind::NoNewline, None, None));
+                    }
+
+                    last_groups
+                }
+            };
+        }
+    }
+
+    for group in &mut groups.list {
+        group.entries = settle(&group.entries, file);
+    }
+
+    groups.list
+}
+
+/// Turns the lines a block of removals and a block of additions have in common at their ends back into context,
+/// so a closing brace git aligned with another symbol's doesn't show up as removed and added again.
+fn settle(entries: &[Entry], file: &FileDiff) -> Vec<Entry> {
+    let mut settled = Vec::with_capacity(entries.len());
+
+    for block in entries.chunk_by(|a, b| a.kind.is_change() == b.kind.is_change() && a.hunk == b.hunk) {
+        if !block[0].kind.is_change() {
+            settled.extend_from_slice(block);
+            continue;
+        }
+
+        let mut removed: Vec<Entry> = block
+            .iter()
+            .filter(|entry| entry.kind == LineKind::Removed)
+            .copied()
+            .collect();
+        let mut added: Vec<Entry> = block
+            .iter()
+            .filter(|entry| entry.kind == LineKind::Added)
+            .copied()
+            .collect();
+        let same = |old: &Entry, new: &Entry| old.text(file) == new.text(file);
+
+        let prefix = removed
+            .iter()
+            .zip(&added)
+            .take_while(|(old, new)| same(old, new))
+            .count();
+        let suffix = removed[prefix..]
+            .iter()
+            .rev()
+            .zip(added[prefix..].iter().rev())
+            .take_while(|(old, new)| same(old, new))
+            .count();
+
+        let context = |old: &Entry, new: &Entry| Entry {
+            kind: LineKind::Context,
+            old_number: old.old_number,
+            new_number: new.new_number,
+            ..*new
+        };
+
+        settled.extend(
+            removed
+                .iter()
+                .zip(&added)
+                .take(prefix)
+                .map(|(old, new)| context(old, new)),
+        );
+        settled.extend(removed.drain(prefix..removed.len() - suffix));
+        settled.extend(added.drain(prefix..added.len() - suffix));
+        settled.extend(
+            removed
+                .iter()
+                .zip(&added)
+                .skip(prefix)
+                .map(|(old, new)| context(old, new)),
+        );
+    }
+
+    settled
+}
+
+/// The groups in the order their first line appears in the diff.
+#[derive(Default)]
+struct Groups {
+    list: Vec<Group>,
+    positions: HashMap<Option<String>, usize>,
+}
+
+impl Groups {
+    /// Adds the entry to the owner's group, starting it if needed, and returns the group's index.
+    fn add(&mut self, owner: Option<String>, entry: Entry) -> usize {
+        let index = *self.positions.entry(owner.clone()).or_insert_with(|| {
+            self.list.push(Group {
+                owner,
+                entries: Vec::new(),
+            });
+
+            self.list.len() - 1
+        });
+
+        self.list[index].entries.push(entry);
+
+        index
+    }
+}
+
+fn changed(entries: &[Entry]) -> u32 {
+    entries.iter().filter(|entry| entry.kind.is_change()).count() as u32
+}
+
+fn render_whole(hunk: &Hunk) -> String {
+    let (old_before, new_before) = (hunk.old_before, hunk.new_before);
+
+    let mut text = format!(
+        "@@ -{} +{} @@\n",
+        range(
+            hunk.lines.iter().find_map(|line| line.old_number),
+            hunk.lines.iter().filter(|line| line.old_number.is_some()).count() as u32,
+            old_before
+        ),
+        range(
+            hunk.lines.iter().find_map(|line| line.new_number),
+            hunk.lines.iter().filter(|line| line.new_number.is_some()).count() as u32,
+            new_before
+        ),
+    );
+
+    for line in &hunk.lines {
+        push_line(&mut text, line.kind, &line.text);
+    }
+
+    text
+}
+
+/// Writes entries of one hunk as a hunk of their own, with the header counting just those lines.
+fn render(file: &FileDiff, entries: &[Entry]) -> String {
+    let hunk = &file.hunks[entries[0].hunk];
+    let first = entries[0].line;
+    let has_old = |kind: LineKind| matches!(kind, LineKind::Context | LineKind::Removed);
+    let has_new = |kind: LineKind| matches!(kind, LineKind::Context | LineKind::Added);
+
+    // Lines of the file before the first entry, for a side that has no line in the hunk to start from...
+    let skipped = &hunk.lines[..first];
+    let old_before = hunk.old_before + skipped.iter().filter(|line| line.old_number.is_some()).count() as u32;
+    let new_before = hunk.new_before + skipped.iter().filter(|line| line.new_number.is_some()).count() as u32;
+
+    let old_lines = entries.iter().filter(|entry| has_old(entry.kind));
+    let new_lines = entries.iter().filter(|entry| has_new(entry.kind));
+    let old_start = old_lines.clone().next().and_then(|entry| entry.old_number);
+    let new_start = new_lines.clone().next().and_then(|entry| entry.new_number);
+
+    let mut text = format!(
+        "@@ -{} +{} @@\n",
+        range(old_start, old_lines.count() as u32, old_before),
+        range(new_start, new_lines.count() as u32, new_before),
+    );
+
+    for entry in entries {
+        push_line(&mut text, entry.kind, entry.text(file));
+    }
+
+    text
+}
+
+fn push_line(text: &mut String, kind: LineKind, line: &str) {
+    text.push(match kind {
+        LineKind::Context => ' ',
+        LineKind::Added => '+',
+        LineKind::Removed => '-',
+        LineKind::NoNewline => '\\',
+    });
+    text.push_str(line);
+    text.push('\n');
+}
+
+/// A hunk header range: where it starts and how many lines it covers, leaving out a count of one. A range
+/// without lines starts at the line before the place it stands for, which is `before` lines into the file.
+fn range(start: Option<u32>, count: u32, before: u32) -> String {
+    match (start, count) {
+        (Some(start), 1) => start.to_string(),
+        (Some(start), count) if count > 1 => format!("{start},{count}"),
+        _ => format!("{before},0"),
+    }
+}

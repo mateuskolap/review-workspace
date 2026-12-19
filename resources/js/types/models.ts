@@ -30,7 +30,7 @@ export interface Review {
     rounds_count?: number;
 }
 
-export type RoundStatus = 'analyzing' | 'in_review' | 'batch_sent' | 'closed';
+export type RoundStatus = 'analyzing' | 'in_review' | 'batch_sent' | 'closed' | 'failed';
 
 export interface ReviewRound {
     id: number;
@@ -51,4 +51,23 @@ export interface FileChange {
     additions: number;
     deletions: number;
     binary: boolean;
+}
+
+export type StepKind = 'symbol' | 'hunk' | 'generated';
+
+export type SymbolKind = 'function' | 'method' | 'struct' | 'enum' | 'trait' | 'impl' | 'module';
+
+export type ChangeType = 'added' | 'modified' | 'deleted' | 'renamed';
+
+export interface Step {
+    id: number;
+    round_id: number;
+    position: number;
+    kind: StepKind;
+    language: string | null;
+    file_path: string;
+    symbol_name: string | null;
+    symbol_kind: SymbolKind | null;
+    change_type: ChangeType;
+    lines_changed: number;
 }

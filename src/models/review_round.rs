@@ -1,10 +1,10 @@
 use laravel::db::Json;
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::Review;
+use crate::models::{Review, Step};
 
 #[model]
 pub struct ReviewRound {
@@ -24,6 +24,8 @@ pub struct ReviewRound {
 
     #[belongs_to]
     pub review: BelongsTo<Review>,
+    #[has_many(foreign_key = "round_id")]
+    pub steps: HasMany<Step>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -33,6 +35,8 @@ pub enum RoundStatus {
     InReview,
     BatchSent,
     Closed,
+    /// The analysis could not read the change, so the round has no script.
+    Failed,
 }
 
 #[factory(ReviewRound)]

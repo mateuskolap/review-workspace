@@ -73,8 +73,8 @@ Status possíveis: `pendente`, `em andamento`, `em revisão` (PR aberto), `concl
 | T00 | Repositório remoto no GitHub | — | concluída | — |
 | T01 | Layout base do painel e atalhos de teclado | T00 | concluída | #2 |
 | T02 | Cadastro de repositórios locais | T01 | concluída | #3 |
-| T03 | Nova revisão: origem branch contra branch e snapshot | T02 | em revisão | #4 |
-| T04 | Análise estática: símbolos de Rust e criação dos passos | T03 | pendente | — |
+| T03 | Nova revisão: origem branch contra branch e snapshot | T02 | concluída | #4 |
+| T04 | Análise estática: símbolos de Rust e criação dos passos | T03 | em revisão | #5 |
 | T05 | Tela de revisão: três colunas, diff e decisões | T04 | pendente | — |
 | T06 | Grafo de dependências e ordenação do roteiro | T05 | pendente | — |
 | T07 | Linguagens PHP e TypeScript | T06 | pendente | — |

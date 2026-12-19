@@ -8,6 +8,7 @@ import BaseField from '@/components/BaseField.vue';
 import BaseSelect from '@/components/BaseSelect.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { usePreviousPage } from '@/composables/usePreviousPage';
 import type { Repository } from '@/types/models';
 
 const props = defineProps<{
@@ -23,6 +24,9 @@ const form = useForm({
     base: '',
     head: '',
 });
+
+// Cancel goes back to the page the visitor came from, such as the repository list...
+const back = usePreviousPage('/reviews');
 
 const isLoadingBranches = ref(false);
 const headSelect = ref<InstanceType<typeof BaseSelect>>();
@@ -226,7 +230,7 @@ function submit(): void {
                     <LoaderCircle v-if="form.processing" class="animate-spin" aria-hidden="true" />
                     {{ form.processing ? 'Abrindo…' : 'Abrir revisão' }}
                 </BaseButton>
-                <BaseButton href="/reviews" variant="ghost">Cancelar</BaseButton>
+                <BaseButton :href="back.path()" variant="ghost">Cancelar</BaseButton>
             </div>
         </form>
     </div>
