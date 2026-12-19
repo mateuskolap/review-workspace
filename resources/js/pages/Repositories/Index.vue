@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { FolderGit2, GitBranch, Pencil, Plus, Trash2 } from '@lucide/vue';
+import { FolderGit2, GitBranch, GitPullRequestCreateArrow, Pencil, Plus, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 
 import BaseButton from '@/components/BaseButton.vue';
@@ -81,6 +81,15 @@ function remove(): void {
                 </span>
                 <div class="flex shrink-0 items-center gap-1">
                     <BaseButton
+                        :href="`/reviews/create?repository=${repository.id}`"
+                        variant="ghost"
+                        size="icon"
+                        :aria-label="`Nova revisão em ${repository.name}`"
+                        title="Nova revisão"
+                    >
+                        <GitPullRequestCreateArrow />
+                    </BaseButton>
+                    <BaseButton
                         :href="`/repositories/${repository.id}/edit`"
                         variant="ghost"
                         size="icon"
@@ -104,11 +113,20 @@ function remove(): void {
 
         <BaseModal v-model:open="isRemoveOpen" title="Remover repositório">
             <div v-if="removing" class="flex flex-col gap-6">
-                <p class="text-fg-muted">
-                    <span class="font-medium text-fg">{{ removing.name }}</span> sai do painel. Nenhum arquivo em
-                    <code class="font-mono text-code break-all text-fg">{{ removing.path }}</code> é alterado ou
-                    apagado.
-                </p>
+                <div class="flex flex-col gap-2">
+                    <p class="text-fg-muted">
+                        <span class="font-medium text-fg">{{ removing.name }}</span> sai do painel. Nenhum arquivo em
+                        <code class="font-mono text-code break-all text-fg">{{ removing.path }}</code> é alterado ou
+                        apagado.
+                    </p>
+                    <p v-if="removing.reviews_count" class="text-fg-muted">
+                        {{
+                            removing.reviews_count === 1
+                                ? 'A revisão dele também é removida do painel.'
+                                : `As ${removing.reviews_count} revisões dele também são removidas do painel.`
+                        }}
+                    </p>
+                </div>
                 <div class="flex justify-end gap-2">
                     <BaseButton variant="ghost" @click="isRemoveOpen = false">Cancelar</BaseButton>
                     <BaseButton variant="danger" :disabled="isRemoveProcessing" @click="remove">Remover</BaseButton>

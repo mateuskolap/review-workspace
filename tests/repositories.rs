@@ -1,7 +1,7 @@
 mod support;
 
 use app::http::handlers::repositories;
-use app::models::Repository;
+use app::models::{Repository, Review, ReviewRound};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use support::GitRepository;
@@ -275,6 +275,48 @@ async fn removing_a_repository_leaves_its_folder_untouched(app: Application) -> 
 
     app.assert_model_missing(&registered).await;
     assert!(repository.root().join(".git").is_dir());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_a_repository_removes_its_reviews(app: Application) -> laravel::Result<()> {
+    let round = ReviewRound::factory().create().await?;
+    let review = Review::find_or_fail(round.review_id).await?;
+    let kept = ReviewRound::factory().create().await?;
+
+    app.delete(format!("/repositories/{}", review.repository_id))
+        .await
+        .assert_redirect_to_route(repositories::index, ());
+
+    app.assert_model_missing(&review).await;
+    app.assert_model_missing(&round).await;
+    app.assert_model_exists(&kept).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_repositories_page_counts_each_repositorys_reviews(app: Application) -> laravel::Result<()> {
+    let api = Repository::factory()
+        .state(|repository, _| repository.name("api"))
+        .create()
+        .await?;
+    Repository::factory()
+        .state(|repository, _| repository.name("web"))
+        .create()
+        .await?;
+    Review::factory()
+        .count(2)
+        .for_(Review::repository, &api)
+        .create()
+        .await?;
+
+    app.get("/repositories")
+        .await
+        .assert_inertia()
+        .equals("repositories.0.reviews_count", 2)
+        .equals("repositories.1.reviews_count", 0);
 
     Ok(())
 }

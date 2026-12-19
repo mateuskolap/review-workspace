@@ -1,5 +1,7 @@
-use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+
+use crate::models::Review;
 
 #[model]
 pub struct Repository {
@@ -11,6 +13,9 @@ pub struct Repository {
     pub settings: serde_json::Value,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[has_many]
+    pub reviews: HasMany<Review>,
 }
 
 #[factory(Repository)]

@@ -31,6 +31,7 @@ pub struct RepositoryForm {
 
 pub async fn index() -> laravel::Result<Page> {
     let repositories = Repository::query()
+        .with_count(Repository::reviews)
         .order_by(Repository::name)
         .order_by(Repository::id)
         .get()
@@ -77,7 +78,7 @@ pub async fn update(mut repository: Repository, Valid(form): Valid<RepositoryFor
     Ok(redirect!(index))
 }
 
-/// Removes the repository from the panel only; its folder on disk is never touched.
+/// Removes the repository and its reviews from the panel; its folder on disk is never touched.
 pub async fn destroy(repository: Repository) -> laravel::Result<Redirect> {
     repository.delete().await?;
 
