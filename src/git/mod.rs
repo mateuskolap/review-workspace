@@ -1,5 +1,6 @@
 //! Read-only access to the local git repositories the panel reviews.
 
+mod commits;
 pub mod diff;
 mod snapshot;
 
@@ -8,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use gix::refs::TargetRef;
 
+pub use commits::{CommitFiles, CommitFilesError};
 pub use snapshot::{Snapshot, SnapshotError};
 
 /// What the panel needs to know about a repository on disk to register it.
