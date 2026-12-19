@@ -147,7 +147,7 @@ Três colunas:
 
 Outras áreas do painel:
 
-- **Repositórios:** cadastro e lista dos repositórios locais. Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12).
+- **Repositórios:** cadastro e lista dos repositórios locais. Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12). Um botão ao lado do campo abre o explorador de arquivos do sistema para escolher a pasta (decisão 33).
 - **Nova revisão:** escolha da origem e vínculo com a sessão do agente.
 - **Skills:** visualização (somente leitura) das skills e do `AGENTS.md` do repositório revisado. Destaca as skills que se aplicam ao passo atual e indica se o agente chegou a carregá-las na sessão.
 - **Intenção:** o prompt e o plano importados da sessão do agente, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido).
@@ -343,6 +343,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 30 | Como se desenham listas, cards e etiquetas dentro dos painéis? | No estilo de lista agrupada da Apple, que fala a língua do vidro: um bloco arredondado de preenchimento translúcido, sem borda, com separadores recuados que começam onde o texto começa. A linha que abre algo destaca como uma pílula dentro do bloco (como os itens dos menus de vidro) e afunda de leve ao ser pressionada. Ícones ficam num quadrado arredondado no tom suave do destaque, e etiquetas (tipo de mudança, branch, status) viram pílulas sem borda. Os cards do início usam o mesmo material, sem vidro, que a biblioteca reserva aos controles. |
 | 31 | Cadastro e edição de repositório têm páginas próprias? | Não: abrem num diálogo sobre a página, que é mais fluido. As rotas `create` e `edit` saem do resource. Salvar volta para a página de onde o diálogo foi aberto (a lista de repositórios, ou a nova revisão quando ainda não há repositório) e avisa com um toast. Na edição, o diálogo lê o caminho ao abrir para listar as branches. |
 | 32 | Como os botões agrupados respondem ao ponteiro? | Cada botão de um grupo de vidro responde com luz própria, porque o corpo do grupo é um vidro só e não diz qual botão está sob o cursor: um brilho suave que acompanha o ponteiro dentro de um aro fino, e uma pressão que afunda o botão e volta com um pequeno repique. A escolha marcada (a decisão do passo, a aba atual) descansa num brilho fixo. A troca entre Abertas e Concluídas das revisões usa esse mesmo grupo de botões, em vez das abas do kit, para parecer com o resto dos botões. O efeito é desenhado a partir da cor do texto, então vale nos dois temas. |
+| 33 | Como o cadastro abre o explorador de arquivos para escolher a pasta? | O navegador não entrega o caminho absoluto de uma pasta escolhida (só o nome), mas o painel roda na máquina do revisor. Por isso o botão ao lado do campo de caminho pede ao servidor que abra o seletor de pastas nativo (`zenity` e, na falta dele, `kdialog`, pelo módulo `process`, com os argumentos em lista) e devolve a pasta escolhida, que preenche o campo e é lida como se tivesse sido digitada. O seletor abre na pasta já digitada. Cancelar não muda nada. Sem nenhum dos dois instalados, o campo mostra o erro e o caminho continua podendo ser digitado. |
 
 ## 16. Questões em aberto
 
