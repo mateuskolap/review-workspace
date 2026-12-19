@@ -1,0 +1,44 @@
+use laravel::inertia::{self, Page, props};
+
+use crate::models::{ChangeRequest, Review, ReviewRound, RoundStatus, Step};
+
+pub mod decision;
+pub mod time;
+
+pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
+    let round = round_of(&review, &step).await?;
+    review.load(Review::repository).await?;
+
+    let steps = round.steps().order_by(Step::position).get().await?;
+    let change_request = step
+        .change_requests()
+        .order_by(ChangeRequest::id.desc())
+        .first()
+        .await?;
+    let diff = step.diff.clone();
+
+    Ok(inertia::render(
+        "Steps/Show",
+        props! { review, round, steps, step, diff, change_request },
+    ))
+}
+
+/// The round a step belongs to, which must be one of the review in the URL.
+async fn round_of(review: &Review, step: &Step) -> laravel::Result<ReviewRound> {
+    let round = ReviewRound::find_or_fail(step.round_id).await?;
+
+    laravel::abort_if(round.review_id != review.id, 404)?;
+
+    Ok(round)
+}
+
+/// Decisions and time only change while the round is open for review.
+async fn open_round_of(review: &Review, step: &Step) -> laravel::Result<ReviewRound> {
+    let round = round_of(review, step).await?;
+
+    if round.status != RoundStatus::InReview {
+        laravel::abort!(409, "Esta rodada não está aberta para revisão.");
+    }
+
+    Ok(round)
+}

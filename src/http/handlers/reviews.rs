@@ -7,6 +7,8 @@ use crate::actions;
 use crate::git::{LocalRepository, diff};
 use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
 
+pub mod steps;
+
 #[laravel::query]
 pub struct ReviewFilters {
     #[default]
