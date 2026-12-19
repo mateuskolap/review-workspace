@@ -103,6 +103,9 @@
     --danger: light-dark(oklch(0.52 0.17 28), oklch(0.72 0.13 28));
     --danger-hover: light-dark(oklch(0.46 0.17 28), oklch(0.78 0.12 28));
     --danger-fg: light-dark(oklch(0.985 0.003 80), oklch(0.2 0.03 28));
+    --success: light-dark(oklch(0.5 0.12 150), oklch(0.75 0.12 150));
+    --warning: light-dark(oklch(0.56 0.13 70), oklch(0.8 0.12 80));
+    --warning-soft: light-dark(oklch(0.96 0.035 85), oklch(0.27 0.035 75));
     --selection: light-dark(oklch(0.88 0.05 258), oklch(0.38 0.07 258));
     --backdrop: light-dark(oklch(0.3 0.01 70 / 0.35), oklch(0.08 0.005 70 / 0.6));
 }
@@ -139,6 +142,9 @@
     --color-danger: var(--danger);
     --color-danger-hover: var(--danger-hover);
     --color-danger-fg: var(--danger-fg);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
     --color-backdrop: var(--backdrop);
 }
 

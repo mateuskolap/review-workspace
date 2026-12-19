@@ -102,3 +102,17 @@ async fn bare_repositories_are_rejected(_app: Application) {
 
     assert!(matches!(LocalRepository::open(&bare_path), Err(OpenError::Bare)));
 }
+
+#[laravel::test]
+async fn the_checked_out_branch_is_the_current_one(_app: Application) {
+    let repository = GitRepository::new().await;
+    repository.git(&["switch", "--create", "feature"]).await;
+
+    let local = LocalRepository::open(repository.root()).unwrap();
+    assert_eq!(local.current_branch.as_deref(), Some("feature"));
+
+    repository.git(&["switch", "--detach", "main"]).await;
+
+    let local = LocalRepository::open(repository.root()).unwrap();
+    assert_eq!(local.current_branch, None);
+}

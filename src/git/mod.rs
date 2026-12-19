@@ -1,9 +1,14 @@
 //! Read-only access to the local git repositories the panel reviews.
 
+pub mod diff;
+mod snapshot;
+
 use std::io;
 use std::path::{Path, PathBuf};
 
 use gix::refs::TargetRef;
+
+pub use snapshot::{Snapshot, SnapshotError};
 
 /// What the panel needs to know about a repository on disk to register it.
 #[derive(Debug)]
@@ -14,6 +19,8 @@ pub struct LocalRepository {
     pub branches: Vec<String>,
     /// The branch the repository most likely merges into, when one can be detected.
     pub default_branch: Option<String>,
+    /// The local branch checked out in the working tree, unless `HEAD` is detached.
+    pub current_branch: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -63,11 +70,17 @@ impl LocalRepository {
 
         let branches = branches(&repository)?;
         let default_branch = default_branch(&repository, &branches);
+        let current_branch = repository
+            .head_name()
+            .ok()
+            .flatten()
+            .map(|name| name.shorten().to_string());
 
         Ok(Self {
             root,
             branches,
             default_branch,
+            current_branch,
         })
     }
 

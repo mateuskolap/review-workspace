@@ -1,10 +1,407 @@
+mod support;
+
+use app::http::handlers::reviews;
+use app::models::{Repository, Review, ReviewRound, ReviewStatus, RoundStatus, Source, SourceType};
+use laravel::model::create;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use support::GitRepository;
+
+/// A repository on `main` with a `feature` branch that adds and changes files, registered in the panel.
+async fn repository_with_feature() -> (GitRepository, Repository) {
+    let git = GitRepository::new().await;
+    git.commit_files("Add the library", &[("src/lib.rs", "pub fn one() {}\n")])
+        .await;
+    git.git(&["switch", "--create", "feature"]).await;
+    git.commit_files(
+        "Add two",
+        &[
+            ("src/lib.rs", "pub fn one() {}\n\npub fn two() {}\n"),
+            ("src/two.rs", "pub struct Two;\n"),
+        ],
+    )
+    .await;
+
+    let repository = register(&git).await;
+
+    (git, repository)
+}
+
+async fn register(git: &GitRepository) -> Repository {
+    create!(Repository {
+        name: "project",
+        path: git.path(),
+        default_branch: "main",
+    })
+    .await
+    .expect("the repository")
+}
+
+async fn open_review(app: &Application, repository: &Repository, base: &str, head: &str) -> TestResponse {
+    app.post("/reviews")
+        .from("/reviews/create")
+        .form([
+            ("repository_id", repository.id.to_string().as_str()),
+            ("base", base),
+            ("head", head),
+        ])
+        .await
+}
 
 #[laravel::test]
-async fn the_reviews_page_renders(app: Application) {
+async fn opening_a_review_snapshots_the_branch_since_it_left_the_base(app: Application) -> laravel::Result<()> {
+    let (git, repository) = repository_with_feature().await;
+    let merge_base = git.rev_parse("main").await;
+    let tip = git.rev_parse("feature").await;
+
+    // The base moves on after the branch left it; that change is not part of the review...
+    git.git(&["switch", "main"]).await;
+    git.commit_files("Change main", &[("README.md", "Main only\n")]).await;
+
+    let response = open_review(&app, &repository, "main", "feature").await;
+
+    let review = Review::query().first_or_fail().await?;
+    response.assert_redirect_to_route(reviews::show, &review);
+
+    assert_eq!(review.repository_id, repository.id);
+    assert_eq!(review.source_type, SourceType::Branches);
+    assert_eq!(
+        review.source,
+        Source::Branches {
+            base: "main".to_owned(),
+            head: "feature".to_owned(),
+        }
+    );
+    assert_eq!(review.status, ReviewStatus::Open);
+
+    let round = review.rounds().first_or_fail().await?;
+
+    assert_eq!(round.number, 1);
+    assert_eq!(round.status, RoundStatus::InReview);
+    assert_eq!(round.base_ref.as_deref(), Some(merge_base.as_str()));
+    assert_eq!(round.head_ref.as_deref(), Some(tip.as_str()));
+    assert!(round.diff_snapshot.contains("diff --git a/src/lib.rs b/src/lib.rs"));
+    assert!(round.diff_snapshot.contains("+pub fn two() {}"));
+    assert!(round.diff_snapshot.contains("diff --git a/src/two.rs b/src/two.rs"));
+    assert!(!round.diff_snapshot.contains("README.md"));
+    assert!(round.uncommitted_files.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn new_commits_on_the_branch_leave_the_review_unchanged(app: Application) -> laravel::Result<()> {
+    let (git, repository) = repository_with_feature().await;
+    let tip = git.rev_parse("feature").await;
+
+    open_review(&app, &repository, "main", "feature").await;
+    let snapshot = ReviewRound::query().first_or_fail().await?;
+
+    git.commit_files("Add three", &[("src/three.rs", "pub struct Three;\n")])
+        .await;
+
+    let review = Review::query().first_or_fail().await?;
+    let round = ReviewRound::query().first_or_fail().await?;
+
+    assert_eq!(round.head_ref.as_deref(), Some(tip.as_str()));
+    assert_eq!(round.diff_snapshot, snapshot.diff_snapshot);
+    assert!(!round.diff_snapshot.contains("three.rs"));
+
+    app.get(&route!(reviews::show, &review)?)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("files", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn uncommitted_changes_are_listed_and_left_out_of_the_diff(app: Application) -> laravel::Result<()> {
+    let (git, repository) = repository_with_feature().await;
+    git.write(
+        "src/lib.rs",
+        "pub fn one() {}\n\npub fn two() {}\n\npub fn draft() {}\n",
+    );
+    git.write("notes/todo.md", "Draft\n");
+    git.write("src/staged.rs", "pub struct Staged;\n");
+    git.git(&["add", "src/staged.rs"]).await;
+
+    open_review(&app, &repository, "main", "feature").await;
+
+    let round = ReviewRound::query().first_or_fail().await?;
+
+    assert_eq!(
+        *round.uncommitted_files,
+        ["notes/todo.md", "src/lib.rs", "src/staged.rs"]
+    );
+    assert!(!round.diff_snapshot.contains("draft"));
+    assert!(!round.diff_snapshot.contains("staged.rs"));
+    assert!(!round.diff_snapshot.contains("todo.md"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn ignored_files_are_not_uncommitted_changes(app: Application) -> laravel::Result<()> {
+    let (git, repository) = repository_with_feature().await;
+    git.commit_files("Ignore the build", &[(".gitignore", "target/\n")])
+        .await;
+    git.write("target/debug/app", "binary");
+
+    open_review(&app, &repository, "main", "feature").await;
+
+    let round = ReviewRound::query().first_or_fail().await?;
+    assert!(round.uncommitted_files.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn remote_tracking_branches_can_be_reviewed(app: Application) -> laravel::Result<()> {
+    let (origin, _) = repository_with_feature().await;
+    let clone = GitRepository::clone_of(&origin, "app").await;
+    let repository = register(&clone).await;
+
+    open_review(&app, &repository, "origin/main", "origin/feature").await;
+
+    let round = ReviewRound::query().first_or_fail().await?;
+    assert_eq!(round.head_ref, Some(origin.rev_parse("feature").await));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn branches_that_cannot_be_compared_are_rejected(app: Application) -> laravel::Result<()> {
+    let (git, repository) = repository_with_feature().await;
+    git.git(&["branch", "same-as-main", "main"]).await;
+    git.git(&["branch", "behind-main", "main~1"]).await;
+    git.git(&["switch", "--orphan", "unrelated"]).await;
+    git.commit_files("Start over", &[("other.txt", "Other\n")]).await;
+    git.git(&["switch", "feature"]).await;
+    git.git(&["switch", "--create", "empty-commits", "main"]).await;
+    git.commit("Nothing").await;
+
+    let cases = [
+        ("main", "", "head", "Escolha a branch de origem."),
+        ("", "feature", "base", "Escolha a branch base."),
+        (
+            "main",
+            "main",
+            "head",
+            "Escolha uma branch de origem diferente da base.",
+        ),
+        (
+            "main",
+            "same-as-main",
+            "head",
+            "A branch same-as-main não tem alterações em relação a main.",
+        ),
+        (
+            "main",
+            "behind-main",
+            "head",
+            "A branch behind-main não tem alterações em relação a main.",
+        ),
+        (
+            "main",
+            "empty-commits",
+            "head",
+            "A branch empty-commits não tem alterações em relação a main.",
+        ),
+        (
+            "main",
+            "unrelated",
+            "head",
+            "As branches unrelated e main não têm histórico em comum.",
+        ),
+        (
+            "main",
+            "missing",
+            "head",
+            "A branch missing não existe neste repositório.",
+        ),
+        (
+            "missing",
+            "feature",
+            "base",
+            "A branch missing não existe neste repositório.",
+        ),
+    ];
+
+    for (base, head, field, message) in cases {
+        open_review(&app, &repository, base, head)
+            .await
+            .assert_redirect_back_with_errors(&[field])
+            .assert_invalid_messages(&[(field, message)]);
+    }
+
+    app.assert_database_empty("reviews").await;
+    app.assert_database_empty("review_rounds").await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_repository_whose_folder_is_gone_is_rejected(app: Application) {
+    let repository = Repository::factory().create().await.unwrap();
+
+    open_review(&app, &repository, "main", "feature")
+        .await
+        .assert_redirect_back_with_errors(&["repository_id"])
+        .assert_invalid_messages(&[(
+            "repository_id",
+            &format!(
+                "Não foi possível ler o repositório em {}. Confira se a pasta ainda existe.",
+                repository.path
+            ),
+        )]);
+
+    app.assert_database_empty("reviews").await;
+}
+
+#[laravel::test]
+async fn a_review_needs_a_registered_repository(app: Application) {
+    for (repository_id, message) in [
+        ("", "Escolha um repositório."),
+        ("999999", "Este repositório não está cadastrado."),
+    ] {
+        app.post("/reviews")
+            .from("/reviews/create")
+            .form([("repository_id", repository_id), ("base", "main"), ("head", "feature")])
+            .await
+            .assert_redirect_back_with_errors(&["repository_id"])
+            .assert_invalid_messages(&[("repository_id", message)]);
+    }
+}
+
+#[laravel::test]
+async fn the_create_page_lists_the_branches_of_the_chosen_repository(app: Application) -> laravel::Result<()> {
+    let (_git, repository) = repository_with_feature().await;
+    let other = GitRepository::new().await;
+    other.git(&["switch", "--create", "work"]).await;
+    let mut other_repository = register(&other).await;
+    laravel::model::update!(other_repository { name: "another" }).await?;
+
+    app.get("/reviews/create")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Reviews/Create")
+        .has_count("repositories", 2)
+        .equals("repository_id", other_repository.id)
+        .equals("branches", json!(["main", "work"]))
+        .equals("current_branch", "work")
+        .equals("readable", true);
+
+    app.get(format!("/reviews/create?repository={}", repository.id))
+        .await
+        .assert_inertia()
+        .equals("repository_id", repository.id)
+        .equals("branches", json!(["feature", "main"]))
+        .equals("current_branch", "feature");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_create_page_flags_a_repository_it_cannot_read(app: Application) -> laravel::Result<()> {
+    let repository = Repository::factory().create().await?;
+
+    app.get("/reviews/create")
+        .await
+        .assert_inertia()
+        .equals("repository_id", repository.id)
+        .equals("branches", json!([]))
+        .equals("current_branch", json!(null))
+        .equals("readable", false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_create_page_renders_without_repositories(app: Application) {
+    app.get("/reviews/create")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("repositories", 0)
+        .equals("repository_id", json!(null))
+        .equals("readable", true);
+}
+
+#[laravel::test]
+async fn the_review_page_shows_the_round_and_its_files(app: Application) -> laravel::Result<()> {
+    let (git, repository) = repository_with_feature().await;
+    git.write("scratch.txt", "Not committed\n");
+
+    open_review(&app, &repository, "main", "feature").await;
+    let review = Review::query().first_or_fail().await?;
+
+    app.get(&route!(reviews::show, &review)?)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Reviews/Show")
+        .equals("review.source.head", "feature")
+        .equals("review.repository.name", "project")
+        .equals("round.number", 1)
+        .equals("round.uncommitted_files", json!(["scratch.txt"]))
+        .missing("round.diff_snapshot")
+        .equals(
+            "files",
+            json!([
+                {
+                    "path": "src/lib.rs",
+                    "old_path": null,
+                    "status": "modified",
+                    "additions": 2,
+                    "deletions": 0,
+                    "binary": false,
+                },
+                {
+                    "path": "src/two.rs",
+                    "old_path": null,
+                    "status": "added",
+                    "additions": 1,
+                    "deletions": 0,
+                    "binary": false,
+                },
+            ]),
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_reviews_page_lists_reviews_by_status(app: Application) -> laravel::Result<()> {
+    let older = Review::factory().create().await?;
+    let newer = Review::factory().create().await?;
+    let completed = Review::factory()
+        .state(|review, _| review.status(ReviewStatus::Completed))
+        .create()
+        .await?;
+
     app.get("/reviews")
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Reviews/Index");
+        .component("Reviews/Index")
+        .equals("filter", "open")
+        .equals("open", 2)
+        .equals("completed", 1)
+        .has_count("reviews", 2)
+        .equals("reviews.0.id", newer.id)
+        .equals("reviews.1.id", older.id)
+        .has("reviews.0.repository.name")
+        .equals("reviews.0.rounds_count", 0);
+
+    app.get("/reviews?status=completed")
+        .await
+        .assert_inertia()
+        .equals("filter", "completed")
+        .has_count("reviews", 1)
+        .equals("reviews.0.id", completed.id);
+
+    Ok(())
 }

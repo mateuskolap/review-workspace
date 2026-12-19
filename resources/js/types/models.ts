@@ -6,4 +6,49 @@ export interface Repository {
     settings: Record<string, unknown>;
     created_at: string;
     updated_at: string;
+    reviews_count?: number;
+}
+
+export type ReviewStatus = 'open' | 'completed';
+
+export type SourceType = 'branches' | 'patch' | 'github_pr';
+
+export interface BranchesSource {
+    base: string;
+    head: string;
+}
+
+export interface Review {
+    id: number;
+    repository_id: number;
+    source_type: SourceType;
+    source: BranchesSource;
+    status: ReviewStatus;
+    created_at: string;
+    updated_at: string;
+    repository?: Repository;
+    rounds_count?: number;
+}
+
+export type RoundStatus = 'analyzing' | 'in_review' | 'batch_sent' | 'closed';
+
+export interface ReviewRound {
+    id: number;
+    review_id: number;
+    number: number;
+    base_ref: string | null;
+    head_ref: string | null;
+    uncommitted_files: string[];
+    status: RoundStatus;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface FileChange {
+    path: string;
+    old_path: string | null;
+    status: 'added' | 'modified' | 'deleted' | 'renamed';
+    additions: number;
+    deletions: number;
+    binary: boolean;
 }
