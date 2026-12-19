@@ -150,6 +150,23 @@ impl Resolver<'_> {
             return unique;
         }
 
+        // A module re-exports what its files declare (`models::Cart` for `models::cart::Cart`), so the modules
+        // in the path may not be the ones of the file. The type and the member still tell them apart...
+        if let [.., owner, _] = path.as_slice()
+            && owner.starts_with(char::is_uppercase)
+        {
+            let tail = &path[path.len() - 2..];
+            let by_type: Vec<usize> = candidates
+                .iter()
+                .copied()
+                .filter(|&candidate| self.node(candidate).full_path().ends_with(tail))
+                .collect();
+
+            if let Some(unique) = self.single(by_type, node) {
+                return unique;
+            }
+        }
+
         let [owner @ .., _] = path.as_slice() else {
             return Vec::new();
         };
@@ -172,8 +189,9 @@ impl Resolver<'_> {
         self.single(owners, node).unwrap_or_default()
     }
 
-    /// `value.total()`: with `self` the methods of the same type win; otherwise the method has to be the only one
-    /// of that name among the changed symbols, as the type of `value` is not known.
+    /// `value.total()`: with `self` the methods of the same type win. Otherwise the type of `value` is not known,
+    /// so the method counts only when its type is named elsewhere in the same code (`cart: &Cart`) and no other
+    /// named type has a method called the same: `purchase.delete()` must not become a use of `Policy::delete`.
     fn by_method(&self, from: usize, node: &Node, name: &str, on_self: bool) -> Vec<usize> {
         let methods: Vec<usize> = self
             .named(from, node, name)
@@ -197,7 +215,16 @@ impl Resolver<'_> {
             }
         }
 
-        if methods.len() == 1 { methods } else { Vec::new() }
+        let mentioned: Vec<usize> = methods
+            .into_iter()
+            .filter(|&candidate| {
+                let owner = self.node(candidate).path.iter().rev().nth(1);
+
+                owner.is_some_and(|owner| node.references.iter().any(|reference| mentions(reference, owner)))
+            })
+            .collect();
+
+        if mentioned.len() == 1 { mentioned } else { Vec::new() }
     }
 
     /// The candidates whose full path is what `path` spells out, taking the ends of both as the same path.
@@ -243,6 +270,15 @@ impl Resolver<'_> {
             1 => Some(found),
             _ => Some(self.in_same_file(&found, node)).filter(|same| same.len() == 1),
         }
+    }
+}
+
+/// Whether a reference names `name` anywhere, as a type on its own or as a segment of a path.
+fn mentions(reference: &Reference, name: &str) -> bool {
+    match reference {
+        Reference::Name(other) => other == name,
+        Reference::Path(segments) => segments.iter().any(|segment| segment == name),
+        Reference::Method { .. } => false,
     }
 }
 

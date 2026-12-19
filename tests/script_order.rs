@@ -191,6 +191,59 @@ impl Other {
 }
 
 #[laravel::test]
+async fn a_method_on_an_unknown_value_counts_only_when_its_type_is_named_there(_app: Application) {
+    let steps = added(&[(
+        "src/lib.rs",
+        "\
+pub fn remove(purchase: &Record) {
+    purchase.delete();
+}
+
+pub fn register(routes: &mut Router) {
+    routes.delete(\"/records\");
+}
+
+pub fn authorize(policy: &Policy) -> bool {
+    policy.delete()
+}
+
+pub struct Record;
+
+pub struct Policy;
+
+impl Policy {
+    pub fn delete(&self) -> bool {
+        true
+    }
+}
+",
+    )])
+    .await;
+
+    // Only `authorize` names `Policy`; calling `delete` on some other value says nothing about it...
+    assert_eq!(depends_on(&steps, "remove"), ["Record"]);
+    assert!(depends_on(&steps, "register").is_empty());
+    assert_eq!(depends_on(&steps, "authorize"), ["Policy", "Policy::delete"]);
+}
+
+#[laravel::test]
+async fn a_path_still_finds_a_type_that_its_module_re_exports(_app: Application) {
+    let steps = added(&[
+        (
+            "src/handlers.rs",
+            "use crate::models::Policy;\n\npub fn destroy() -> bool {\n    check(Policy::delete)\n}\n",
+        ),
+        (
+            "src/models/policy.rs",
+            "pub struct Policy;\n\nimpl Policy {\n    pub fn delete(&self) -> bool {\n        true\n    }\n}\n",
+        ),
+    ])
+    .await;
+
+    assert!(depends_on(&steps, "destroy").contains(&"Policy::delete"));
+}
+
+#[laravel::test]
 async fn a_function_that_calls_itself_is_not_a_cycle(_app: Application) {
     let steps = added(&[(
         "src/lib.rs",
