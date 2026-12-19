@@ -101,7 +101,7 @@ As dependências permitem alguma flexibilidade de ordem: T07–T09 e T10–T11 s
   - `src/analysis/` para análise estática e roteiro;
   - `src/agents/` para o adapter e o Claude Code;
   - `src/actions/` para as ações de domínio usadas pelos handlers.
-- **Interface:** Inertia + Vue com `<script setup lang="ts">`. Componentes reutilizáveis em `resources/js/components/` e composables em `resources/js/composables/`.
+- **Interface:** Inertia + React 19 com componentes de função em TypeScript (`.tsx`). Componentes reutilizáveis em `resources/js/components/` (os de vidro vêm da biblioteca Liquid Glass, em `resources/js/components/liquid-glass/`, que não se edita) e hooks em `resources/js/hooks/`.
 - **Sem login na v1:** o painel é local, de usuário único, e o servidor escuta só em `127.0.0.1`. Não implemente autenticação, salvo pedido do usuário.
 - **Revisar com o próprio painel:** a partir da T05, o usuário pode revisar os PRs seguintes no review-workspace (origem: branch da tarefa contra `main`). Problemas de usabilidade encontrados assim viram tarefas novas, decididas pelo usuário, e não ajustes feitos por conta própria dentro de outra tarefa.
 

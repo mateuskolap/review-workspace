@@ -36,7 +36,7 @@ A IA usada é a **IA local do usuário** (Claude Code, depois Codex e Gemini CLI
 ## 5. Stack
 
 - **Backend:** Laravel for Rust (beta 0.x; Axum + Tokio), no mesmo molde do projeto Notei.
-- **Frontend:** Inertia + Vue 3 + TypeScript + Tailwind (Vite Plus).
+- **Frontend:** Inertia + React 19 + TypeScript + Tailwind (Vite Plus), com os componentes visuais da biblioteca Liquid Glass (seção 15, decisão 28).
 - **Banco:** SQLite (usuário único, local).
 - **Tempo real:** Server-Sent Events (event streams de resposta do framework) para o texto da IA chegar aos poucos na tela e para o status das explicações e da análise. O fluxo é só do servidor para o navegador; o que o revisor envia (mensagens, decisões) vai por requisições HTTP comuns. Dispensa rodar um servidor de WebSockets à parte.
 - **Processos:** módulo `process` do framework (`start()`, `chunks()`, `stop()`) para executar o Claude Code e os testes.
@@ -338,6 +338,8 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 25 | `u` vai para onde? | Para o próximo passo pendente depois do atual, voltando ao início do roteiro se não houver nenhum adiante. Passos com dúvida não contam como pendentes (seção 9.1). |
 | 26 | Como se conta o tempo por passo? | O navegador soma só os segundos com a aba visível e envia ao servidor ao trocar de passo, ao esconder ou fechar a aba e a cada 30 segundos. O servidor só aceita tempo de rodadas em revisão (seção 12.1). |
 | 27 | Onde se escreve o texto de um pedido de alteração ou reversão? | Em um painel fixo na base da coluna central, e não em um modal: o diff continua visível e rolável enquanto o revisor escreve. `Ctrl+Enter` salva e `Esc` cancela; trocar de passo fecha o painel (seção 9.1). |
+| 28 | Sobre o que se monta o visual do painel? | Sobre a biblioteca [Liquid Glass](https://liquidglass.onemorethink.dev/docs) (vidro em WebGL2, MIT), que só existe para React 19. Por isso o frontend saiu do Vue 3 para o React 19, e a biblioteca é usada como foi feita: copiada sem edição para `resources/js/components/liquid-glass/` (commit `eb79ea7` do repositório `bilalgursen/liquid-glass`), com `@ui-sdk/core` e `@ui-sdk/react` fixados na versão que ela pede. Ela é personalizada só por props, classes e `--glass-tint`. O vidro fica nos controles (botões, grupos de botões, abas, campos, seletores, interruptor, diálogos e avisos); painéis, listas, cartões e o diff continuam sólidos. O seletor com busca (branches) é um combobox do UI SDK com o vidro e o movimento do `GlassPopup`, porque o `GlassSelect` não tem busca. Os ícones continuam Lucide e a paleta quente continua a mesma (decisão 7). |
+| 29 | O que o atributo `data-theme` guarda? | Sempre o tema em uso, `light` ou `dark`, porque a biblioteca de vidro lê o tema por ele. A preferência do revisor, inclusive "Sistema", fica salva no navegador; com "Sistema", o painel acompanha a troca de tema do sistema sem recarregar. |
 
 ## 16. Questões em aberto
 

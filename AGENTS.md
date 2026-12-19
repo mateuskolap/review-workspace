@@ -2,7 +2,7 @@
 
 review-workspace is a local, single-user web panel for **AI-guided code review**. It turns a change written by an AI coding agent into a step-by-step review script, ordered by dependency, with the user's local AI (Claude Code first) explaining every insertion and deletion. The reviewer decides on each step, chats with the AI, and sends corrections back as one batch to the same agent session. Read the `review-workspace-overview` skill for the product, and `docs/spec.md` for the full specification, before building any feature.
 
-It is a full-stack Laravel for Rust application with an Inertia + Vue 3 + TypeScript + Tailwind frontend and a SQLite database.
+It is a full-stack Laravel for Rust application with an Inertia + React 19 + TypeScript + Tailwind frontend, whose visual components come from the Liquid Glass library, and a SQLite database.
 
 ## Project Layout
 
@@ -18,7 +18,8 @@ It is a full-stack Laravel for Rust application with an Inertia + Vue 3 + TypeSc
 - `src/git/` — Read-only access to the reviewed repositories (branches, snapshots, diffs, files at a commit).
 - `src/jobs/` — Queued jobs, such as the analysis of a round.
 - `database/migrations/` — Database migrations.
-- `resources/js/pages/` — Inertia Vue page components.
+- `resources/js/pages/` — Inertia React page components.
+- `resources/js/components/liquid-glass/` — The Liquid Glass kit, copied verbatim from its repository. Never edit it: customize through props, `className`, and `--glass-tint`.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 - `docs/spec.md` — Product specification: scope, flows, data model, and the decision log. Update it whenever a decision changes.
 - `docs/roadmap.md` — Implementation roadmap: v1 split into sequential tasks (T00–T19), the protocol every task agent follows, and the status table. When asked to execute a task, follow its protocol and do only that task.
@@ -41,7 +42,7 @@ It is a full-stack Laravel for Rust application with an Inertia + Vue 3 + TypeSc
 - Respect the product principles in `review-workspace-overview`. Two of them shape the code directly: the review script's order comes from static analysis, never from the AI, and AI tasks run during a review never get file-editing permissions (only the batch sent to the agent session may edit).
 - Keep everything agent-specific (Claude Code CLI flags, session file formats, resume) behind the agent adapter, so Codex and Gemini CLI can be added later without touching the rest of the app.
 - Run external programs (`claude`, `git`, test commands) through the framework's `process` module with arguments passed as an array, never through a shell string built from user input.
-- The interface copy is in Brazilian Portuguese with correct accents. Code identifiers, comments (`//`, `///`, `//!`, and comments in Vue, TypeScript, CSS, and migrations), and skills are in English.
+- The interface copy is in Brazilian Portuguese with correct accents. Code identifiers, comments (`//`, `///`, `//!`, and comments in TypeScript, CSS, and migrations), and skills are in English.
 - Check sibling files before adding new code and match the application's existing patterns. Be disciplined about creating new folders—organize cleanly by domain, keep a model's factory and policy in the same file as the model, and group small sets of events or listeners together rather than splitting every type into its own file.
 - Keep handlers lean and resource-oriented, using standard CRUD actions (`index`, `show`, `create`, `store`, `edit`, `update`, `destroy`). When an operation doesn't fit those verbs, create a focused sub-resource handler module rather than adding custom verb functions to an existing resource.
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
@@ -59,5 +60,5 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `auth-and-authorization` — Session/request authentication, auth pages, `#[policy]` structs, and permission checks.
 - `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
 - `testing-laravel-rust-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
-- `inertia-frontend` — Building Inertia v3 + Vue 3 + TypeScript pages, forms, shared props, and Vite Plus assets.
+- `inertia-frontend` — Building Inertia v3 + React 19 + TypeScript pages, forms, shared props, Liquid Glass components, and Vite Plus assets.
 - `upgrading-laravel-rust` — Upgrading `laravel-rust` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
