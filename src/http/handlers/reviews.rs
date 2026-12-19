@@ -5,7 +5,7 @@ use laravel::prelude::*;
 
 use crate::actions;
 use crate::git::{LocalRepository, diff};
-use crate::models::{Repository, Review, ReviewRound, ReviewStatus};
+use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
 
 #[laravel::query]
 pub struct ReviewFilters {
@@ -105,6 +105,7 @@ pub async fn show(mut review: Review) -> laravel::Result<Page> {
         .await?;
 
     let files = diff::files(&round.diff_snapshot);
+    let steps = round.steps().order_by(Step::position).get().await?;
 
-    Ok(inertia::render("Reviews/Show", props! { review, round, files }))
+    Ok(inertia::render("Reviews/Show", props! { review, round, files, steps }))
 }

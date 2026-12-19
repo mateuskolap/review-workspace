@@ -1,17 +1,28 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, usePoll } from '@inertiajs/vue3';
 import { CalendarClock, ChevronRight, FolderGit2, GitCommitHorizontal, Layers, TriangleAlert } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 
 import PageHeader from '@/components/PageHeader.vue';
+import ReviewScript from '@/components/ReviewScript.vue';
 import { formatDateTime } from '@/format';
-import type { FileChange, Review, ReviewRound } from '@/types/models';
+import type { FileChange, Review, ReviewRound, Step } from '@/types/models';
 
 const props = defineProps<{
     review: Review;
     round: ReviewRound;
     files: FileChange[];
+    steps: Step[];
 }>();
+
+// The analysis runs in the background; the page asks for the round until its script is ready...
+const poll = usePoll(1500, { only: ['round', 'steps'] }, { autoStart: false });
+
+watch(
+    () => props.round.status,
+    (status) => (status === 'analyzing' ? poll.start() : poll.stop()),
+    { immediate: true },
+);
 
 const statuses: Record<FileChange['status'], { label: string; class: string }> = {
     added: { label: 'Novo', class: 'border-success/40 text-success' },
@@ -174,6 +185,17 @@ function split(path: string): { folder: string; name: string } {
                     </span>
                 </li>
             </ul>
+        </section>
+
+        <section class="flex flex-col gap-4" aria-labelledby="review-script">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <h2 id="review-script" class="text-lg font-semibold text-fg">Roteiro de revisão</h2>
+                <p v-if="round.status === 'in_review' && steps.length > 0" class="text-fg-muted tabular-nums">
+                    {{ plural(steps.length, 'passo', 'passos') }}
+                </p>
+            </div>
+
+            <ReviewScript :status="round.status" :steps="steps" />
         </section>
     </div>
 </template>
