@@ -41,11 +41,6 @@ export function dependenciesOf(step: Step, steps: Step[], dependencies: Dependen
     return steps.filter((candidate) => used.has(candidate.id));
 }
 
-/** "depende de 2, 5", for the lines of the script. */
-export function dependsOnLabel(used: Step[]): string {
-    return `depende de ${used.map((step) => step.position).join(', ')}`;
-}
-
 export function plural(count: number, singular: string, pluralForm: string): string {
     return `${count} ${count === 1 ? singular : pluralForm}`;
 }

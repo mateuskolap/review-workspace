@@ -1,11 +1,13 @@
+import { Link } from '@inertiajs/react';
 import { LoaderCircle, TriangleAlert } from 'lucide-react';
 
 import { cx } from '@/classes';
 import EmptyState from '@/components/EmptyState';
-import { GroupedList, GroupedListItem, GroupedListLink } from '@/components/GroupedList';
+import DependsOn from '@/components/DependsOn';
+import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
 import Pill from '@/components/Pill';
 import { decisions } from '@/decisions';
-import { changeTypes, dependenciesOf, dependsOnLabel, kindLabel, plural } from '@/steps';
+import { changeTypes, dependenciesOf, kindLabel, plural } from '@/steps';
 import type { Dependencies, RoundStatus, Step } from '@/types/models';
 
 interface Props {
@@ -52,7 +54,7 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
 
                 return (
                     <GroupedListItem key={step.id} className={cx(step.kind === 'generated' && 'text-fg-muted')}>
-                        <GroupedListLink href={`/reviews/${reviewId}/steps/${step.id}`}>
+                        <div className={cx(rowClasses, pressable, 'relative')}>
                             <span className="w-7 shrink-0 text-right font-mono text-code text-fg-muted tabular-nums">
                                 {step.position}
                             </span>
@@ -60,16 +62,21 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
                                 <change.icon aria-hidden="true" />
                                 {change.label}
                             </Pill>
-                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                {step.symbol_name && (
-                                    <span className="font-mono text-code font-medium break-all text-fg">
-                                        {step.symbol_name}
+                            <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+                                <Link
+                                    href={`/reviews/${reviewId}/steps/${step.id}`}
+                                    className={cx('flex min-w-0 max-w-full flex-col gap-0.5', stretchedLink)}
+                                >
+                                    {step.symbol_name && (
+                                        <span className="font-mono text-code font-medium break-all text-fg">
+                                            {step.symbol_name}
+                                        </span>
+                                    )}
+                                    <span className="font-mono text-code break-all text-fg-muted">
+                                        {step.file_path}
                                     </span>
-                                )}
-                                <span className="font-mono text-code break-all text-fg-muted">{step.file_path}</span>
-                                {used.length > 0 && (
-                                    <span className="text-fg-muted tabular-nums">{dependsOnLabel(used)}</span>
-                                )}
+                                </Link>
+                                <DependsOn reviewId={reviewId} used={used} />
                             </span>
                             <Pill className="w-28 justify-center font-normal">{kindLabel(step)}</Pill>
                             <span className="w-24 shrink-0 text-right text-fg-muted tabular-nums">
@@ -79,7 +86,7 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
                                 <decision.icon aria-hidden="true" />
                                 {decision.label}
                             </span>
-                        </GroupedListLink>
+                        </div>
                     </GroupedListItem>
                 );
             })}

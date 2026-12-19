@@ -6,6 +6,7 @@ import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
 import BaseField from '@/components/BaseField';
 import BaseTextarea from '@/components/BaseTextarea';
+import DependsOn from '@/components/DependsOn';
 import DiffView from '@/components/DiffView';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
@@ -323,6 +324,7 @@ export default function Show({ review, round, steps, dependencies, step, diff, c
                                         <span className="text-fg-muted tabular-nums">
                                             {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}
                                         </span>
+                                        <DependsOn reviewId={review.id} used={used} />
                                     </div>
                                     <h2 id="step-title" className="font-mono text-xl font-semibold break-all text-fg">
                                         {step.symbol_name ?? step.file_path}
@@ -407,31 +409,6 @@ export default function Show({ review, round, steps, dependencies, step, diff, c
                                                 revisado antes dos outros. Por isso formam um único passo.
                                             </p>
                                         </div>
-                                    </div>
-                                )}
-
-                                {used.length > 0 && (
-                                    <div className="flex flex-col gap-2 rounded-[20px] bg-fill px-5 py-4">
-                                        <p className="font-medium text-fg">Depende de</p>
-                                        <ul className="flex flex-col gap-0.5">
-                                            {used.map((dependency) => (
-                                                <li key={dependency.id}>
-                                                    <Link
-                                                        href={stepUrl(dependency)}
-                                                        preserveScroll
-                                                        preserveState
-                                                        className="flex items-baseline gap-3 rounded-lg py-1 text-fg hover:underline"
-                                                    >
-                                                        <span className="w-6 shrink-0 text-right font-mono text-code text-fg-muted tabular-nums">
-                                                            {dependency.position}
-                                                        </span>
-                                                        <span className="font-mono text-code break-all">
-                                                            {dependency.symbol_name ?? dependency.file_path}
-                                                        </span>
-                                                    </Link>
-                                                </li>
-                                            ))}
-                                        </ul>
                                     </div>
                                 )}
 
