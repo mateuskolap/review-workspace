@@ -2,9 +2,10 @@ import { Link } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 
 import { cx } from '@/classes';
-import { pressable } from '@/components/GroupedList';
+import DependsOn from '@/components/DependsOn';
+import { pressable, stretchedLink } from '@/components/GroupedList';
 import { decisions } from '@/decisions';
-import { dependenciesOf, dependsOnLabel } from '@/steps';
+import { dependenciesOf } from '@/steps';
 import type { Dependencies, Step } from '@/types/models';
 
 interface Props {
@@ -46,44 +47,53 @@ export default function StepList({ reviewId, steps, dependencies, currentId }: P
 
                 return (
                     <li key={step.id}>
-                        <Link
-                            href={`/reviews/${reviewId}/steps/${step.id}`}
-                            preserveScroll
-                            preserveState
-                            // A click with a modifier opens another tab instead of navigating...
-                            onClick={(event) =>
-                                (clicked.current = !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey))
-                            }
+                        <div
                             className={cx(
-                                'flex items-start gap-2.5 rounded-[14px] py-2.5 pr-2.5 pl-1.5 focus-visible:outline-offset-0',
+                                'relative flex items-start gap-2.5 rounded-[14px] py-2.5 pr-2.5 pl-1.5',
                                 pressable,
                                 isCurrent && 'bg-fill-strong hover:bg-fill-strong',
                             )}
-                            aria-current={isCurrent ? 'step' : undefined}
                             data-current-step={isCurrent ? '' : undefined}
                         >
                             <span className="w-6 shrink-0 pt-px text-right font-mono text-code text-fg-muted tabular-nums">
                                 {step.position}
                             </span>
-                            <span className="flex min-w-0 flex-1 flex-col">
-                                <span
-                                    className={cx(
-                                        'font-mono text-code break-all',
-                                        step.kind === 'generated' ? 'text-fg-muted' : 'font-medium text-fg',
-                                    )}
+                            <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+                                <Link
+                                    href={`/reviews/${reviewId}/steps/${step.id}`}
+                                    preserveScroll
+                                    preserveState
+                                    // A click with a modifier opens another tab instead of navigating...
+                                    onClick={(event) =>
+                                        (clicked.current = !(
+                                            event.ctrlKey ||
+                                            event.metaKey ||
+                                            event.shiftKey ||
+                                            event.altKey
+                                        ))
+                                    }
+                                    className={cx('flex max-w-full min-w-0 flex-col', stretchedLink)}
+                                    aria-current={isCurrent ? 'step' : undefined}
                                 >
-                                    {stepLabel(step)}
-                                </span>
-                                <span className="font-mono text-code break-all text-fg-muted">{step.file_path}</span>
-                                {used.length > 0 && (
-                                    <span className="text-fg-muted tabular-nums">{dependsOnLabel(used)}</span>
-                                )}
+                                    <span
+                                        className={cx(
+                                            'font-mono text-code break-all',
+                                            step.kind === 'generated' ? 'text-fg-muted' : 'font-medium text-fg',
+                                        )}
+                                    >
+                                        {stepLabel(step)}
+                                    </span>
+                                    <span className="font-mono text-code break-all text-fg-muted">
+                                        {step.file_path}
+                                    </span>
+                                </Link>
+                                <DependsOn reviewId={reviewId} used={used} />
                             </span>
                             <span className={cx('flex shrink-0 pt-0.5', decision.text)}>
                                 <decision.icon aria-hidden="true" />
                                 <span className="sr-only">{decision.label}</span>
                             </span>
-                        </Link>
+                        </div>
                     </li>
                 );
             })}

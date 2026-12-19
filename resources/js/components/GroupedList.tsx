@@ -47,6 +47,13 @@ export function GroupedListLink({ className, ...props }: ComponentProps<typeof L
     return <Link className={cx(rowClasses, pressable, 'focus-visible:outline-offset-0', className)} {...props} />;
 }
 
+/**
+ * For a row that holds controls of its own besides the link: put these on the link, and `relative` on the row, and
+ * the link's `::after` covers the whole row, so everything but the controls (which sit above it) opens the link.
+ */
+export const stretchedLink =
+    'outline-none after:absolute after:inset-0 after:rounded-[14px] focus-visible:after:outline-2 focus-visible:after:outline-accent';
+
 /** Hover and press for anything drawn on the fill: a row, a card. */
 export const pressable =
     'transition-[background-color,scale] duration-150 hover:bg-fill-hover active:scale-[0.985] active:bg-fill-strong motion-reduce:active:scale-100';
