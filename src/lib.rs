@@ -6,6 +6,7 @@ mod console;
 pub mod events;
 pub mod git;
 pub mod http;
+pub mod jobs;
 pub mod listeners;
 pub mod models;
 pub mod routes;
