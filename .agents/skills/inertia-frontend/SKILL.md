@@ -48,8 +48,10 @@ Every visual control is built on the [Liquid Glass](https://liquidglass.onemoret
 
 - Never edit the kit's files. Customize only through props, `className`, and `--glass-tint`. To update it, copy the new version over the folder and keep `@ui-sdk/core` and `@ui-sdk/react` pinned to the version it asks for.
 - Wrap the kit in the app's `Base*` components (`BaseButton` → `GlassButton`, `BaseModal` → `GlassDialog`, `BaseInput` → `GlassInput`, `BaseSwitch` → `Switch`, `SegmentedControl` → `GlassTabs`, `BaseSelect` → a UI SDK combobox on `GlassPopup`) and use those in pages, so a look changes in one place.
-- Glass goes on controls (buttons, button groups, tabs, fields, selects, switches, dialogs, toasts). Panels, lists, cards, badges, and the diff stay solid.
-- Over the app's flat surfaces, give buttons and groups `material="tinted"` with a `bg-*` token class (`BaseButton` does this per variant).
+- Glass goes on controls (buttons, button groups, tabs, fields, selects, switches, dialogs, toasts). Panels, lists, cards, badges, and the diff are never glass.
+- The screen is the kit's recipe: the sidebar and the content are `panel`s (the utility in `app.css`: 24 px corners, translucent `--panel`) floating 12 px apart over the ambient light painted on `<body>` (radial gradients only, which the glass can see). The content panel scrolls inside itself (`scroll-region`), so pages fill it instead of the window. Cards inside a panel use `rounded-2xl`; columns inside a page share the panel's background and split with borders.
+- Secondary and ghost buttons are clear glass, since the ambient light gives them something to bend; primary and danger stay tinted with their colour.
+- Over a flat card (a list row, a toolbar on a card), give buttons and groups `material="tinted"` with a `bg-*` token class; `BaseButton` picks the material per variant.
 - Row heights are 32, 40, or 48 px (`sm`, `md`, `lg`); keep at least 8 px between glass buttons.
 - `GlassButtonGroup` needs an `aria-label`, and its items are plain `GlassButtonGroupItem`s, never a `GlassButton`.
 - A dialog follows the kit's Apple-alert layout: a title always, answers in `GlassDialogFooter` with Cancel first and the main action `variant="solid"`, no padding or radius overrides, and scrolling only inside a `min-h-0 overflow-y-auto` child. Use `alert` for confirmations, with `GlassDialogClose action={…}` returning a Promise for the request.
