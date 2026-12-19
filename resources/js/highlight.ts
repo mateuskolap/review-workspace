@@ -67,6 +67,35 @@ export function parseDiff(diff: string): DiffHunk[] {
     return hunks;
 }
 
+export interface DiffFile {
+    /** The file the hunks are from, or null when the diff does not say (a step of a single file). */
+    path: string | null;
+    diff: string;
+}
+
+const fileHeader = /^diff --git a\/(.+) b\/\1$/;
+
+/** Splits the diff of a cycle group, which has the hunks of each file under a `diff --git` line, by file. */
+export function splitFiles(diff: string): DiffFile[] {
+    const files: DiffFile[] = [];
+
+    for (const line of diff.split('\n')) {
+        const header = fileHeader.exec(line);
+
+        if (header) {
+            files.push({ path: header[1], diff: '' });
+        } else {
+            if (files.length === 0) {
+                files.push({ path: null, diff: '' });
+            }
+
+            files[files.length - 1].diff += `${line}\n`;
+        }
+    }
+
+    return files;
+}
+
 const extensions: Record<string, string> = {
     rs: 'rust',
     toml: 'toml',

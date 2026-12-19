@@ -9,13 +9,14 @@ import PageHeader from '@/components/PageHeader';
 import ReviewScript from '@/components/ReviewScript';
 import { formatDateTime } from '@/format';
 import { plural } from '@/steps';
-import type { FileChange, Review, ReviewRound, Step } from '@/types/models';
+import type { Dependencies, FileChange, Review, ReviewRound, Step } from '@/types/models';
 
 interface Props {
     review: Review;
     round: ReviewRound;
     files: FileChange[];
     steps: Step[];
+    dependencies: Dependencies;
 }
 
 const statuses: Record<FileChange['status'], { label: string; tone: PillTone }> = {
@@ -41,9 +42,9 @@ function Path({ path }: { path: string }) {
     );
 }
 
-export default function Show({ review, round, files, steps }: Props) {
+export default function Show({ review, round, files, steps, dependencies }: Props) {
     // The analysis runs in the background; the page asks for the round until its script is ready...
-    const { start, stop } = usePoll(1500, { only: ['round', 'steps'] }, { autoStart: false });
+    const { start, stop } = usePoll(1500, { only: ['round', 'steps', 'dependencies'] }, { autoStart: false });
 
     useEffect(
         () => (round.status === 'analyzing' ? start() : stop()),
@@ -224,7 +225,12 @@ export default function Show({ review, round, files, steps }: Props) {
                         )}
                     </div>
 
-                    <ReviewScript reviewId={review.id} status={round.status} steps={steps} />
+                    <ReviewScript
+                        reviewId={review.id}
+                        status={round.status}
+                        steps={steps}
+                        dependencies={dependencies}
+                    />
                 </section>
             </div>
         </>

@@ -53,7 +53,7 @@ export interface FileChange {
     binary: boolean;
 }
 
-export type StepKind = 'symbol' | 'hunk' | 'generated';
+export type StepKind = 'symbol' | 'hunk' | 'cycle_group' | 'generated';
 
 export type SymbolKind = 'function' | 'method' | 'struct' | 'enum' | 'trait' | 'impl' | 'module';
 
@@ -80,6 +80,11 @@ export interface Step {
     symbol_kind: SymbolKind | null;
     change_type: ChangeType;
     lines_changed: number;
+    /** For a test, the step of the symbol it tests. */
+    tests_step_id: number | null;
     decision: Decision;
     time_spent_seconds: number;
 }
+
+/** For each step, by id, the ids of the steps before it that it uses. Steps that use nothing are left out. */
+export type Dependencies = Record<number, number[]>;

@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, ChevronDown, ChevronUp, MessageSquareText, Undo2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, MessageSquareText, Repeat, Undo2 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { cx } from '@/classes';
@@ -17,13 +17,14 @@ import StepList from '@/components/StepList';
 import { decisions } from '@/decisions';
 import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
 import { useTimeSpent } from '@/hooks/useTimeSpent';
-import { changeTypes, kindLabel, plural } from '@/steps';
-import type { ChangeRequest, Decision, Review, ReviewRound, Step } from '@/types/models';
+import { changeTypes, dependenciesOf, kindLabel, plural } from '@/steps';
+import type { ChangeRequest, Decision, Dependencies, Review, ReviewRound, Step } from '@/types/models';
 
 interface Props {
     review: Review;
     round: ReviewRound;
     steps: Step[];
+    dependencies: Dependencies;
     step: Step;
     diff: string;
     change_request: ChangeRequest | null;
@@ -40,11 +41,12 @@ function enqueue(work: () => Promise<void>): Promise<void> {
     return queue;
 }
 
-export default function Show({ review, round, steps, step, diff, change_request }: Props) {
+export default function Show({ review, round, steps, dependencies, step, diff, change_request }: Props) {
     const isOpen = round.status === 'in_review';
     const index = steps.findIndex((candidate) => candidate.id === step.id);
     const title = `${review.source.head} → ${review.source.base}`;
     const stepUrl = (target: Step) => `/reviews/${review.id}/steps/${target.id}`;
+    const used = dependenciesOf(step, steps, dependencies);
 
     const decided = steps.filter((candidate) => candidate.decision !== 'pending').length;
     const percent = steps.length ? Math.round((decided / steps.length) * 100) : 0;
@@ -299,7 +301,12 @@ export default function Show({ review, round, steps, step, diff, change_request 
                             </ul>
                         </div>
                         <div className="min-h-0 flex-1 overflow-y-auto">
-                            <StepList reviewId={review.id} steps={steps} currentId={step.id} />
+                            <StepList
+                                reviewId={review.id}
+                                steps={steps}
+                                dependencies={dependencies}
+                                currentId={step.id}
+                            />
                         </div>
                     </section>
 
@@ -387,6 +394,44 @@ export default function Show({ review, round, steps, step, diff, change_request 
                                                 <p className="text-fg-muted">Sem observações.</p>
                                             )}
                                         </div>
+                                    </div>
+                                )}
+
+                                {step.kind === 'cycle_group' && (
+                                    <div className="flex gap-3 rounded-[20px] bg-fill px-5 py-4">
+                                        <Repeat className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
+                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                            <p className="font-medium text-fg">Símbolos que dependem uns dos outros</p>
+                                            <p className="text-fg-muted">
+                                                Eles se usam entre si, direta ou indiretamente, então nenhum pode ser
+                                                revisado antes dos outros. Por isso formam um único passo.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {used.length > 0 && (
+                                    <div className="flex flex-col gap-2 rounded-[20px] bg-fill px-5 py-4">
+                                        <p className="font-medium text-fg">Depende de</p>
+                                        <ul className="flex flex-col gap-0.5">
+                                            {used.map((dependency) => (
+                                                <li key={dependency.id}>
+                                                    <Link
+                                                        href={stepUrl(dependency)}
+                                                        preserveScroll
+                                                        preserveState
+                                                        className="flex items-baseline gap-3 rounded-lg py-1 text-fg hover:underline"
+                                                    >
+                                                        <span className="w-6 shrink-0 text-right font-mono text-code text-fg-muted tabular-nums">
+                                                            {dependency.position}
+                                                        </span>
+                                                        <span className="font-mono text-code break-all">
+                                                            {dependency.symbol_name ?? dependency.file_path}
+                                                        </span>
+                                                    </Link>
+                                                </li>
+                                            ))}
+                                        </ul>
                                     </div>
                                 )}
 
