@@ -5,6 +5,22 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="color-scheme" content="light dark">
 
+        <script>
+            // Applies the saved appearance before the first paint, so a forced theme or font never flashes.
+            try {
+                const saved = JSON.parse(localStorage.getItem('appearance') || 'null') || {};
+                const keys = ['theme', 'fontUi', 'fontCode', 'codeSize', 'ligatures'];
+
+                for (const key of keys) {
+                    if (typeof saved[key] === 'string') {
+                        document.documentElement.dataset[key] = saved[key];
+                    }
+                }
+            } catch (error) {
+                localStorage.removeItem('appearance');
+            }
+        </script>
+
         {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
         {{ inertia_head }}
     </head>

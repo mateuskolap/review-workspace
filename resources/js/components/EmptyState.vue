@@ -1,17 +1,25 @@
 <script setup lang="ts">
+import type { Component } from 'vue';
+
 defineProps<{
     title: string;
     description?: string;
+    icon?: Component;
 }>();
 </script>
 
 <template>
     <div
-        class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong px-6 py-16 text-center"
+        class="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border-strong px-6 py-16 text-center"
     >
-        <p class="text-sm font-medium text-fg">{{ title }}</p>
-        <p v-if="description" class="max-w-md text-sm text-fg-muted">{{ description }}</p>
-        <div v-if="$slots.default" class="mt-3">
+        <span v-if="icon" class="flex size-10 items-center justify-center rounded-full bg-selected text-fg-muted">
+            <component :is="icon" class="size-5" />
+        </span>
+        <div class="flex flex-col gap-1">
+            <p class="font-medium text-fg">{{ title }}</p>
+            <p v-if="description" class="max-w-sm text-sm text-fg-muted">{{ description }}</p>
+        </div>
+        <div v-if="$slots.default" class="mt-2">
             <slot />
         </div>
     </div>

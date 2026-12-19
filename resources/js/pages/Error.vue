@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { ArrowLeft } from '@lucide/vue';
 
 const props = defineProps<{
     error: {
@@ -29,6 +30,9 @@ const message = messages[props.error.status] ?? props.error.message;
             </span>
             <p class="text-sm">{{ message }}</p>
         </main>
-        <Link href="/" class="text-sm text-accent hover:text-accent-hover">Voltar ao início</Link>
+        <Link href="/" class="flex items-center gap-1.5 text-sm text-accent hover:text-accent-hover">
+            <ArrowLeft class="size-3.5" />
+            Voltar ao início
+        </Link>
     </div>
 </template>
