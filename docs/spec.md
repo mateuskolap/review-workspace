@@ -106,6 +106,13 @@ Como a análise monta os passos de um arquivo (decisões 18 a 21):
 - **Testes aparecem logo depois do símbolo que testam.** Um teste que cobre vários símbolos aparece depois do último deles.
 - Empate na ordem: arquivo e posição no arquivo.
 
+Como a ordenação monta o roteiro (decisões 33 a 36):
+
+- **Dependências.** Um símbolo depende de outro símbolo alterado quando o seu código chama, nomeia ou usa o outro: chamadas (`helper()`, `Cart::new()`, `self.total()`), tipos (em assinaturas, `impl` e literais) e caminhos (`Shape::Circle` depende de `Shape`), inclusive dentro de macros como `assert_eq!`. Os métodos de um `impl` dependem também do tipo e da trait que o `impl` nomeia. Variáveis locais não contam, e um método chamado num valor de tipo desconhecido (`valor.len()`) só conta quando é o único método alterado com aquele nome. A resolução usa os `use` do arquivo, o caminho do módulo e o arquivo do símbolo; nome ambíguo não gera dependência.
+- **Passos sem símbolo** (blocos e gerados) ficam no lugar que a ordem de arquivo lhes dá; só os símbolos se movem.
+- **Grupo cíclico.** Os símbolos que se usam em ciclo viram um único passo, com o nome dos membros (`is_even, is_odd`), o arquivo do primeiro e o diff dos membros agrupado por arquivo, cada um sob uma linha `diff --git a/x b/x`. Recursão de um símbolo em si mesmo não é ciclo. Quem usa um membro depende do grupo inteiro.
+- **Testes.** São testes as funções com atributo `test` (`#[test]`, `#[tokio::test]`, `#[laravel::test]`...), tudo o que está num módulo `#[cfg(test)]` ou `tests`, e todo símbolo de arquivos em `tests/`. Um teste entra logo depois do último passo que ele usa, direta ou por funções auxiliares de teste, e `tests_step_id` guarda esse passo. Uma auxiliar sem alvo próprio acompanha o primeiro teste que a usa, e vem antes dele. Teste sem alvo vai para o fim, na ordem de arquivo. O código de produção nunca depende de testes.
+
 ### 8.3 Componentes Vue
 
 A análise de arquivos `.vue` cobre o `<script>` e o `<template>`:
@@ -343,6 +350,10 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 30 | Como se desenham listas, cards e etiquetas dentro dos painéis? | No estilo de lista agrupada da Apple, que fala a língua do vidro: um bloco arredondado de preenchimento translúcido, sem borda, com separadores recuados que começam onde o texto começa. A linha que abre algo destaca como uma pílula dentro do bloco (como os itens dos menus de vidro) e afunda de leve ao ser pressionada. Ícones ficam num quadrado arredondado no tom suave do destaque, e etiquetas (tipo de mudança, branch, status) viram pílulas sem borda. Os cards do início usam o mesmo material, sem vidro, que a biblioteca reserva aos controles. |
 | 31 | Cadastro e edição de repositório têm páginas próprias? | Não: abrem num diálogo sobre a página, que é mais fluido. As rotas `create` e `edit` saem do resource. Salvar volta para a página de onde o diálogo foi aberto (a lista de repositórios, ou a nova revisão quando ainda não há repositório) e avisa com um toast. Na edição, o diálogo lê o caminho ao abrir para listar as branches. |
 | 32 | Como os botões agrupados respondem ao ponteiro? | Cada botão de um grupo de vidro responde com luz própria, porque o corpo do grupo é um vidro só e não diz qual botão está sob o cursor: um brilho suave que acompanha o ponteiro dentro de um aro fino, e uma pressão que afunda o botão e volta com um pequeno repique. A escolha marcada (a decisão do passo, a aba atual) descansa num brilho fixo. A troca entre Abertas e Concluídas das revisões usa esse mesmo grupo de botões, em vez das abas do kit, para parecer com o resto dos botões. O efeito é desenhado a partir da cor do texto, então vale nos dois temas. |
+| 33 | Como se mostra um grupo cíclico, que pode ter símbolos de arquivos diferentes? | Como um único passo do tipo `cycle_group`, com `symbol_name` listando os membros, `file_path` do primeiro e o diff dos membros em seções por arquivo (`diff --git a/x b/x`). A tela mostra uma nota explicando o ciclo e o diff com o nome de cada arquivo (seção 8.2). |
+| 34 | Onde ficam os passos que não são de símbolo na ordem por dependência? | Onde a ordem de arquivo os põe. Eles não entram no grafo, então só os símbolos mudam de lugar para respeitar as dependências (seção 8.2). |
+| 35 | O que conta como teste, e onde ele entra? | Funções com atributo `test`, módulos `#[cfg(test)]` ou `tests` e arquivos em `tests/`. Cada teste vem logo depois do último símbolo que usa, e o que não usa nenhum vai para o fim (seção 8.2). |
+| 36 | A "dependência" é exata? | Não: é heurística, por nome, `use` e caminho de módulo, e prefere não ligar a ligar errado (nome ambíguo não gera dependência), para que falsos ciclos não juntem passos sem necessidade (seção 8.5). |
 
 ## 16. Questões em aberto
 
