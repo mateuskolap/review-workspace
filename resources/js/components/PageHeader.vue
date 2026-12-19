@@ -11,6 +11,7 @@ defineProps<{
             <div class="flex flex-col gap-1.5">
                 <h1 class="text-2xl font-semibold tracking-tight text-fg">{{ title }}</h1>
                 <p v-if="description" class="max-w-prose text-fg-muted">{{ description }}</p>
+                <slot name="meta" />
             </div>
             <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2">
                 <slot name="actions" />

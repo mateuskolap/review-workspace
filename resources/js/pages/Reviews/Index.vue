@@ -101,12 +101,13 @@ useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => router.vi
             class="flex flex-col gap-3"
             :aria-labelledby="`repository-${group.repository.id}`"
         >
-            <h2 :id="`repository-${group.repository.id}`" class="flex min-w-0 items-center gap-2">
-                <FolderGit2 class="shrink-0 text-fg-subtle" />
+            <h2
+                :id="`repository-${group.repository.id}`"
+                class="flex min-w-0 items-center gap-2"
+                :title="group.repository.path"
+            >
+                <FolderGit2 class="shrink-0 text-fg-subtle" aria-hidden="true" />
                 <span class="truncate font-medium text-fg">{{ group.repository.name }}</span>
-                <span class="truncate font-mono text-sm text-fg-subtle" :title="group.repository.path">
-                    {{ group.repository.path }}
-                </span>
             </h2>
 
             <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-raised">
@@ -122,10 +123,10 @@ useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => router.vi
                             <span class="sr-only">contra</span>
                             <span class="truncate" :title="review.source.base">{{ review.source.base }}</span>
                         </span>
-                        <span v-if="review.rounds_count" class="hidden shrink-0 text-sm text-fg-muted sm:block">
+                        <span v-if="review.rounds_count" class="hidden shrink-0 text-fg-muted sm:block">
                             Rodada {{ review.rounds_count }}
                         </span>
-                        <time :datetime="review.created_at" class="shrink-0 text-sm text-fg-subtle tabular-nums">
+                        <time :datetime="review.created_at" class="shrink-0 text-fg-muted tabular-nums">
                             {{ formatDateTime(review.created_at) }}
                         </time>
                         <ChevronRight
