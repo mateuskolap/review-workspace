@@ -337,6 +337,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 24 | Como se desfaz ou troca uma decisão? | Enquanto a rodada está em revisão, basta decidir de novo. Escolher de novo a decisão já marcada (`a` ou `d`, ou o botão) ou usar "Desfazer" volta o passo para pendente. Cada passo tem no máximo um pedido pendente: trocar ou desfazer a decisão apaga o pedido, e pedir de novo substitui o texto. Pedir alteração exige texto; pedir reversão aceita texto vazio. |
 | 25 | `u` vai para onde? | Para o próximo passo pendente depois do atual, voltando ao início do roteiro se não houver nenhum adiante. Passos com dúvida não contam como pendentes (seção 9.1). |
 | 26 | Como se conta o tempo por passo? | O navegador soma só os segundos com a aba visível e envia ao servidor ao trocar de passo, ao esconder ou fechar a aba e a cada 30 segundos. O servidor só aceita tempo de rodadas em revisão (seção 12.1). |
+| 27 | Onde se escreve o texto de um pedido de alteração ou reversão? | Em um painel fixo na base da coluna central, e não em um modal: o diff continua visível e rolável enquanto o revisor escreve. `Ctrl+Enter` salva e `Esc` cancela; trocar de passo fecha o painel (seção 9.1). |
 
 ## 16. Questões em aberto
 

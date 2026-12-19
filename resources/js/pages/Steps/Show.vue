@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ArrowLeft, ChevronDown, ChevronUp, MessageSquareText, Undo2 } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import BaseButton from '@/components/BaseButton.vue';
 import BaseField from '@/components/BaseField.vue';
-import BaseModal from '@/components/BaseModal.vue';
 import BaseTextarea from '@/components/BaseTextarea.vue';
 import DiffView from '@/components/DiffView.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -51,6 +50,7 @@ watch(
     () => props.step.id,
     () => {
         showGenerated.value = false;
+        closeRequest();
         center.value?.scrollTo({ top: 0 });
         right.value?.scrollTo({ top: 0 });
     },
@@ -153,25 +153,28 @@ function toggle(decision: Decision): void {
     void decide(props.step.decision === decision ? 'pending' : decision);
 }
 
+// The text of a request is written in a panel docked under the diff, so the code stays in view while typing...
 const requestKind = ref<'change' | 'revert' | null>(null);
 const requestText = ref('');
-const isRequestOpen = computed({
-    get: () => requestKind.value !== null,
-    set: (open) => {
-        if (!open) {
-            requestKind.value = null;
-        }
-    },
-});
+const requestField = ref<InstanceType<typeof BaseTextarea>>();
 
-function openRequest(kind: 'change' | 'revert'): void {
+async function openRequest(kind: 'change' | 'revert'): Promise<void> {
     if (!isOpen.value) {
         return;
     }
 
-    requestText.value = props.change_request?.kind === kind ? (props.change_request.body ?? '') : '';
-    bodyError.value = '';
-    requestKind.value = kind;
+    if (requestKind.value !== kind) {
+        requestText.value = props.change_request?.kind === kind ? (props.change_request.body ?? '') : '';
+        bodyError.value = '';
+        requestKind.value = kind;
+    }
+
+    await nextTick();
+    (requestField.value?.$el as HTMLTextAreaElement | undefined)?.focus();
+}
+
+function closeRequest(): void {
+    requestKind.value = null;
 }
 
 async function submitRequest(): Promise<void> {
@@ -184,7 +187,7 @@ async function submitRequest(): Promise<void> {
     const decision = requestKind.value === 'change' ? 'change_requested' : 'revert_requested';
 
     if (await decide(decision, requestText.value)) {
-        requestKind.value = null;
+        closeRequest();
     }
 }
 
@@ -298,95 +301,142 @@ useShortcuts([
                 </div>
             </section>
 
-            <section ref="center" aria-labelledby="step-title" class="flex min-h-0 flex-col overflow-y-auto">
-                <div class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-6">
-                    <div class="flex flex-col gap-3">
-                        <div class="flex flex-wrap items-center gap-3">
-                            <span
-                                class="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-sm font-medium"
-                                :class="changeTypes[step.change_type].badge"
+            <section aria-labelledby="step-title" class="flex min-h-0 flex-col">
+                <div ref="center" class="min-h-0 flex-1 overflow-y-auto">
+                    <div class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-6">
+                        <div class="flex flex-col gap-3">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <span
+                                    class="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-sm font-medium"
+                                    :class="changeTypes[step.change_type].badge"
+                                >
+                                    <component
+                                        :is="changeTypes[step.change_type].icon"
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />
+                                    {{ changeTypes[step.change_type].label }}
+                                </span>
+                                <span class="rounded-md border border-border px-2 py-0.5 text-sm text-fg-muted">
+                                    {{ kindLabel(step) }}
+                                </span>
+                                <span class="text-fg-muted tabular-nums">
+                                    {{ plural(step.lines_changed, 'linha alterada', 'linhas alteradas') }}
+                                </span>
+                            </div>
+                            <h2 id="step-title" class="font-mono text-xl font-semibold break-all text-fg">
+                                {{ step.symbol_name ?? step.file_path }}
+                            </h2>
+                            <p v-if="step.symbol_name" class="font-mono text-code break-all text-fg-muted">
+                                {{ step.file_path }}
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Decisão sobre o passo">
+                            <button
+                                v-for="action in actions"
+                                :key="action.decision"
+                                type="button"
+                                :aria-pressed="step.decision === action.decision"
+                                :disabled="!isOpen"
+                                class="inline-flex h-8 items-center gap-2 rounded-md border px-3 font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50"
+                                :class="
+                                    step.decision === action.decision
+                                        ? [decisions[action.decision].active, 'text-fg']
+                                        : 'border-border-strong bg-raised text-fg hover:bg-selected'
+                                "
+                                @click="action.run"
                             >
-                                <component :is="changeTypes[step.change_type].icon" class="size-4" aria-hidden="true" />
-                                {{ changeTypes[step.change_type].label }}
-                            </span>
-                            <span class="rounded-md border border-border px-2 py-0.5 text-sm text-fg-muted">
-                                {{ kindLabel(step) }}
-                            </span>
-                            <span class="text-fg-muted tabular-nums">
-                                {{ plural(step.lines_changed, 'linha alterada', 'linhas alteradas') }}
-                            </span>
+                                <component
+                                    :is="decisions[action.decision].icon"
+                                    :class="decisions[action.decision].text"
+                                    aria-hidden="true"
+                                />
+                                {{ action.label }}
+                                <KeyboardKey>{{ action.key }}</KeyboardKey>
+                            </button>
+                            <BaseButton
+                                v-if="step.decision !== 'pending'"
+                                variant="ghost"
+                                :disabled="!isOpen"
+                                title="Voltar o passo para pendente"
+                                @click="decide('pending')"
+                            >
+                                <Undo2 aria-hidden="true" />
+                                Desfazer
+                            </BaseButton>
                         </div>
-                        <h2 id="step-title" class="font-mono text-xl font-semibold break-all text-fg">
-                            {{ step.symbol_name ?? step.file_path }}
-                        </h2>
-                        <p v-if="step.symbol_name" class="font-mono text-code break-all text-fg-muted">
-                            {{ step.file_path }}
-                        </p>
-                    </div>
 
-                    <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Decisão sobre o passo">
-                        <button
-                            v-for="action in actions"
-                            :key="action.decision"
-                            type="button"
-                            :aria-pressed="step.decision === action.decision"
-                            :disabled="!isOpen"
-                            class="inline-flex h-8 items-center gap-2 rounded-md border px-3 font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50"
-                            :class="
-                                step.decision === action.decision
-                                    ? [decisions[action.decision].active, 'text-fg']
-                                    : 'border-border-strong bg-raised text-fg hover:bg-selected'
-                            "
-                            @click="action.run"
+                        <div
+                            v-if="change_request"
+                            class="flex gap-3 rounded-xl border px-5 py-4"
+                            :class="decisions[step.decision].active"
                         >
-                            <component
-                                :is="decisions[action.decision].icon"
-                                :class="decisions[action.decision].text"
-                                aria-hidden="true"
-                            />
-                            {{ action.label }}
-                            <KeyboardKey>{{ action.key }}</KeyboardKey>
-                        </button>
-                        <BaseButton
-                            v-if="step.decision !== 'pending'"
-                            variant="ghost"
-                            :disabled="!isOpen"
-                            title="Voltar o passo para pendente"
-                            @click="decide('pending')"
-                        >
-                            <Undo2 aria-hidden="true" />
-                            Desfazer
-                        </BaseButton>
-                    </div>
-
-                    <div
-                        v-if="change_request"
-                        class="flex gap-3 rounded-xl border px-5 py-4"
-                        :class="decisions[step.decision].active"
-                    >
-                        <MessageSquareText class="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
-                        <div class="flex min-w-0 flex-1 flex-col gap-1">
-                            <p class="font-medium text-fg">
-                                {{ change_request.kind === 'change' ? 'Alteração pedida' : 'Reversão pedida' }}
-                            </p>
-                            <p v-if="change_request.body" class="break-words whitespace-pre-wrap text-fg">
-                                {{ change_request.body }}
-                            </p>
-                            <p v-else class="text-fg-muted">Sem observações.</p>
+                            <MessageSquareText class="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
+                            <div class="flex min-w-0 flex-1 flex-col gap-1">
+                                <p class="font-medium text-fg">
+                                    {{ change_request.kind === 'change' ? 'Alteração pedida' : 'Reversão pedida' }}
+                                </p>
+                                <p v-if="change_request.body" class="break-words whitespace-pre-wrap text-fg">
+                                    {{ change_request.body }}
+                                </p>
+                                <p v-else class="text-fg-muted">Sem observações.</p>
+                            </div>
                         </div>
-                    </div>
 
-                    <div
-                        v-if="step.kind === 'generated' && !showGenerated"
-                        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong px-5 py-4"
-                    >
-                        <p class="text-fg-muted">
-                            Arquivo gerado, com {{ plural(step.lines_changed, 'linha alterada', 'linhas alteradas') }}.
-                        </p>
-                        <BaseButton @click="showGenerated = true">Mostrar o diff</BaseButton>
+                        <div
+                            v-if="step.kind === 'generated' && !showGenerated"
+                            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong px-5 py-4"
+                        >
+                            <p class="text-fg-muted">
+                                Arquivo gerado, com
+                                {{ plural(step.lines_changed, 'linha alterada', 'linhas alteradas') }}.
+                            </p>
+                            <BaseButton @click="showGenerated = true">Mostrar o diff</BaseButton>
+                        </div>
+                        <DiffView v-else :diff="diff" :file-path="step.file_path" :language="step.language" />
                     </div>
-                    <DiffView v-else :diff="diff" :file-path="step.file_path" :language="step.language" />
                 </div>
+
+                <form
+                    v-if="requestKind"
+                    class="flex shrink-0 flex-col gap-3 border-t border-border-strong bg-raised px-8 py-4"
+                    @submit.prevent="submitRequest"
+                    @keydown.esc.prevent="closeRequest"
+                    @keydown.ctrl.enter.prevent="submitRequest"
+                    @keydown.meta.enter.prevent="submitRequest"
+                >
+                    <div class="mx-auto flex w-full max-w-5xl flex-col gap-3">
+                        <BaseField
+                            :label="requestKind === 'revert' ? 'Pedir reversão (motivo opcional)' : 'Pedir alteração'"
+                            :error="bodyError || undefined"
+                        >
+                            <template #default="{ id, describedBy, invalid }">
+                                <BaseTextarea
+                                    :id="id"
+                                    ref="requestField"
+                                    v-model="requestText"
+                                    :rows="3"
+                                    :aria-describedby="describedBy"
+                                    :aria-invalid="invalid"
+                                    :placeholder="
+                                        requestKind === 'revert'
+                                            ? 'Por exemplo: esta função não é necessária.'
+                                            : 'Por exemplo: devolva um Result em vez de usar unwrap.'
+                                    "
+                                />
+                            </template>
+                        </BaseField>
+                        <div class="flex items-center justify-end gap-2">
+                            <span class="mr-auto flex items-center gap-1.5 text-fg-subtle">
+                                <KeyboardKey>Ctrl</KeyboardKey><KeyboardKey>Enter</KeyboardKey> salva
+                                <KeyboardKey>Esc</KeyboardKey> cancela
+                            </span>
+                            <BaseButton @click="closeRequest">Cancelar</BaseButton>
+                            <BaseButton type="submit" variant="primary" :disabled="saving">Salvar pedido</BaseButton>
+                        </div>
+                    </div>
+                </form>
             </section>
 
             <section
@@ -398,43 +448,4 @@ useShortcuts([
             </section>
         </div>
     </div>
-
-    <BaseModal
-        v-model:open="isRequestOpen"
-        :title="requestKind === 'revert' ? 'Pedir reversão' : 'Pedir alteração'"
-        :description="
-            requestKind === 'revert'
-                ? 'Se quiser, explique por que este passo deve ser revertido.'
-                : 'Descreva a alteração que você quer neste passo.'
-        "
-        @keydown.ctrl.enter.prevent="submitRequest"
-        @keydown.meta.enter.prevent="submitRequest"
-    >
-        <form class="flex flex-col gap-4" @submit.prevent="submitRequest">
-            <BaseField
-                :label="requestKind === 'revert' ? 'Motivo (opcional)' : 'O que deve mudar'"
-                :error="bodyError || undefined"
-            >
-                <template #default="{ id, describedBy, invalid }">
-                    <BaseTextarea
-                        :id="id"
-                        v-model="requestText"
-                        autofocus
-                        :aria-describedby="describedBy"
-                        :aria-invalid="invalid"
-                        :placeholder="
-                            requestKind === 'revert'
-                                ? 'Por exemplo: esta função não é necessária.'
-                                : 'Por exemplo: devolva um Result em vez de usar unwrap.'
-                        "
-                    />
-                </template>
-            </BaseField>
-            <div class="flex items-center justify-end gap-2">
-                <span class="mr-auto text-fg-subtle">Ctrl+Enter para salvar</span>
-                <BaseButton @click="isRequestOpen = false">Cancelar</BaseButton>
-                <BaseButton type="submit" variant="primary" :disabled="saving">Salvar pedido</BaseButton>
-            </div>
-        </form>
-    </BaseModal>
 </template>
