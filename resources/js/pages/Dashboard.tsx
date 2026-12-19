@@ -1,6 +1,9 @@
 import { Head, Link } from '@inertiajs/react';
 import { ArrowRight, FolderGit2, ListChecks } from 'lucide-react';
 
+import { cx } from '@/classes';
+import { pressable } from '@/components/GroupedList';
+import IconTile from '@/components/IconTile';
 import KeyboardKey from '@/components/KeyboardKey';
 import PageHeader from '@/components/PageHeader';
 
@@ -30,21 +33,22 @@ export default function Dashboard() {
             />
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-8 py-8">
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                     {sections.map((section) => (
                         <Link
                             key={section.href}
                             href={section.href}
-                            className="group flex items-start gap-4 rounded-2xl border border-border bg-raised p-5 transition-colors duration-150 hover:border-border-strong"
+                            className={cx(
+                                'group flex items-start gap-4 rounded-[20px] bg-fill p-5 focus-visible:outline-offset-0',
+                                pressable,
+                            )}
                         >
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-selected text-fg-muted">
-                                <section.icon className="size-4.5" />
-                            </span>
-                            <span className="flex flex-1 flex-col gap-1">
+                            <IconTile icon={section.icon} size="lg" />
+                            <span className="flex flex-1 flex-col gap-1 pt-0.5">
                                 <span className="font-semibold text-fg">{section.title}</span>
-                                <span className="text-sm text-fg-muted">{section.description}</span>
+                                <span className="text-fg-muted">{section.description}</span>
                             </span>
-                            <ArrowRight className="mt-0.5 text-fg-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-fg-muted" />
+                            <ArrowRight className="mt-1 text-fg-subtle transition-transform duration-200 ease-out group-hover:translate-x-1 group-hover:text-fg-muted" />
                         </Link>
                     ))}
                 </div>

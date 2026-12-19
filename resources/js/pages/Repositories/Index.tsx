@@ -4,6 +4,9 @@ import { useState } from 'react';
 
 import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
+import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
+import IconTile from '@/components/IconTile';
+import Pill from '@/components/Pill';
 import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass';
 import {
     GlassDialog,
@@ -73,25 +76,20 @@ export default function Index({ repositories }: Props) {
                         {createButton}
                     </EmptyState>
                 ) : (
-                    <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-raised">
+                    <GroupedList>
                         {repositories.map((repository) => (
-                            <li key={repository.id} className="flex items-center gap-4 px-5 py-4">
-                                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-selected text-fg-muted">
-                                    <FolderGit2 className="size-4.5" />
-                                </span>
+                            <GroupedListItem key={repository.id} inset="icon" className={rowClasses}>
+                                <IconTile icon={FolderGit2} />
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                     <span className="truncate font-medium text-fg">{repository.name}</span>
                                     <span className="truncate font-mono text-sm text-fg-muted" title={repository.path}>
                                         {repository.path}
                                     </span>
                                 </div>
-                                <span
-                                    className="hidden shrink-0 items-center gap-1.5 rounded-md border border-border px-2 py-0.5 font-mono text-sm text-fg-muted sm:flex"
-                                    title="Branch padrão"
-                                >
-                                    <GitBranch className="size-3.5 text-fg-subtle" />
+                                <Pill className="hidden font-mono font-normal sm:inline-flex" title="Branch padrão">
+                                    <GitBranch aria-hidden="true" />
                                     {repository.default_branch}
-                                </span>
+                                </Pill>
                                 <GlassButtonGroup
                                     size="sm"
                                     className="shrink-0 bg-raised text-fg-muted"
@@ -123,9 +121,9 @@ export default function Index({ repositories }: Props) {
                                         <Trash2 />
                                     </GlassButtonGroupItem>
                                 </GlassButtonGroup>
-                            </li>
+                            </GroupedListItem>
                         ))}
-                    </ul>
+                    </GroupedList>
                 )}
 
                 <GlassDialog alert open={isRemoveOpen} onOpenChange={(open) => setRemoveOpen(open)}>

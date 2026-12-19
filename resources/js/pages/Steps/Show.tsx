@@ -9,6 +9,7 @@ import BaseTextarea from '@/components/BaseTextarea';
 import DiffView from '@/components/DiffView';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
+import Pill from '@/components/Pill';
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupText } from '@/components/liquid-glass';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import StepList from '@/components/StepList';
@@ -306,18 +307,11 @@ export default function Show({ review, round, steps, step, diff, change_request 
                             <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-6">
                                 <div className="flex flex-col gap-3">
                                     <div className="flex flex-wrap items-center gap-3">
-                                        <span
-                                            className={cx(
-                                                'inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-sm font-medium',
-                                                change.badge,
-                                            )}
-                                        >
-                                            <change.icon className="size-4" aria-hidden="true" />
+                                        <Pill tone={change.tone}>
+                                            <change.icon aria-hidden="true" />
                                             {change.label}
-                                        </span>
-                                        <span className="rounded-md border border-border px-2 py-0.5 text-sm text-fg-muted">
-                                            {kindLabel(step)}
-                                        </span>
+                                        </Pill>
+                                        <Pill className="font-normal">{kindLabel(step)}</Pill>
                                         <span className="text-fg-muted tabular-nums">
                                             {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}
                                         </span>
@@ -370,7 +364,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
                                 {change_request && (
                                     <div
                                         className={cx(
-                                            'flex gap-3 rounded-2xl border px-5 py-4',
+                                            'flex gap-3 rounded-[20px] px-5 py-4',
                                             decisions[step.decision].active,
                                         )}
                                     >
@@ -396,7 +390,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
                                 )}
 
                                 {step.kind === 'generated' && !showGenerated ? (
-                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-border-strong px-5 py-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
                                         <p className="text-fg-muted">
                                             Arquivo gerado, com{' '}
                                             {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}.

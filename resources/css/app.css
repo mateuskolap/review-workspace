@@ -124,6 +124,15 @@
 
     /* A panel floats over the ambient light and lets a little of it through. */
     --panel: light-dark(oklch(0.985 0.004 80 / 0.8), oklch(0.205 0.006 70 / 0.78));
+    /*
+     * Fills group content inside a panel without borders, as Apple's grouped lists do: a list, a card, a pill. Hover
+     * and press darken the same fill. Separators are hairlines inset from the row's start.
+     */
+    --fill: light-dark(oklch(0.3 0.01 70 / 0.045), oklch(1 0 0 / 0.05));
+    --fill-hover: light-dark(oklch(0.3 0.01 70 / 0.075), oklch(1 0 0 / 0.085));
+    --fill-strong: light-dark(oklch(0.3 0.01 70 / 0.1), oklch(1 0 0 / 0.11));
+    --separator: light-dark(oklch(0.3 0.01 70 / 0.1), oklch(1 0 0 / 0.08));
+
     /* The sidebar lets more of the light through than the content, as a Mac's sidebar does. */
     --sidebar: light-dark(oklch(0.985 0.004 80 / 0.55), oklch(0.205 0.006 70 / 0.5));
     --panel-border: light-dark(oklch(0.3 0.01 70 / 0.08), oklch(1 0 0 / 0.08));
@@ -168,6 +177,10 @@
     --color-panel: var(--panel);
     --color-panel-border: var(--panel-border);
     --color-sidebar: var(--sidebar);
+    --color-fill: var(--fill);
+    --color-fill-hover: var(--fill-hover);
+    --color-fill-strong: var(--fill-strong);
+    --color-separator: var(--separator);
 }
 
 /*

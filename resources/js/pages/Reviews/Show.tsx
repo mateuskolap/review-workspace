@@ -2,8 +2,9 @@ import { Head, usePoll } from '@inertiajs/react';
 import { CalendarClock, ChevronRight, FolderGit2, GitCommitHorizontal, Layers, TriangleAlert } from 'lucide-react';
 import { useEffect } from 'react';
 
-import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
+import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
+import Pill, { type PillTone } from '@/components/Pill';
 import PageHeader from '@/components/PageHeader';
 import ReviewScript from '@/components/ReviewScript';
 import { formatDateTime } from '@/format';
@@ -17,11 +18,11 @@ interface Props {
     steps: Step[];
 }
 
-const statuses: Record<FileChange['status'], { label: string; className: string }> = {
-    added: { label: 'Novo', className: 'border-success/40 text-success' },
-    modified: { label: 'Alterado', className: 'border-border-strong text-fg-muted' },
-    deleted: { label: 'Removido', className: 'border-danger/40 text-danger' },
-    renamed: { label: 'Renomeado', className: 'border-accent/40 text-accent' },
+const statuses: Record<FileChange['status'], { label: string; tone: PillTone }> = {
+    added: { label: 'Novo', tone: 'success' },
+    modified: { label: 'Alterado', tone: 'neutral' },
+    deleted: { label: 'Removido', tone: 'danger' },
+    renamed: { label: 'Renomeado', tone: 'accent' },
 };
 
 function short(sha: string | null): string {
@@ -112,26 +113,16 @@ export default function Show({ review, round, files, steps }: Props) {
                                 {resume.label}
                             </BaseButton>
                         )}
-                        <span
-                            className={cx(
-                                'rounded-full border px-3 py-1 font-medium',
-                                review.status === 'open'
-                                    ? 'border-accent/40 text-accent'
-                                    : 'border-border text-fg-muted',
-                            )}
-                        >
+                        <Pill tone={review.status === 'open' ? 'accent' : 'neutral'} className="px-3 py-1 text-base">
                             {review.status === 'open' ? 'Aberta' : 'Concluída'}
-                        </span>
+                        </Pill>
                     </>
                 }
             />
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-8 py-8">
                 {uncommitted > 0 && (
-                    <div
-                        role="note"
-                        className="flex gap-3 rounded-2xl border border-warning/40 bg-warning-soft px-5 py-4"
-                    >
+                    <div role="note" className="flex gap-3 rounded-[20px] bg-warning-soft px-5 py-4">
                         <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
                         <div className="flex min-w-0 flex-1 flex-col gap-1">
                             <p className="font-medium text-fg">{uncommittedWarning}</p>
@@ -183,17 +174,12 @@ export default function Show({ review, round, files, steps }: Props) {
                                 </p>
                             </div>
                         </summary>
-                        <ul className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-raised">
+                        <GroupedList className="mt-4">
                             {files.map((file) => (
-                                <li key={file.path} className="flex items-center gap-4 px-5 py-3.5">
-                                    <span
-                                        className={cx(
-                                            'w-24 shrink-0 rounded-md border px-2 py-0.5 text-center text-sm font-medium',
-                                            statuses[file.status].className,
-                                        )}
-                                    >
+                                <GroupedListItem key={file.path} className={rowClasses}>
+                                    <Pill tone={statuses[file.status].tone} className="w-24 justify-center">
                                         {statuses[file.status].label}
-                                    </span>
+                                    </Pill>
                                     <span className="min-w-0 flex-1 font-mono text-code break-all">
                                         {file.old_path && file.old_path !== file.path && (
                                             <>
@@ -222,9 +208,9 @@ export default function Show({ review, round, files, steps }: Props) {
                                             </span>
                                         </span>
                                     )}
-                                </li>
+                                </GroupedListItem>
                             ))}
-                        </ul>
+                        </GroupedList>
                     </details>
                 </section>
 

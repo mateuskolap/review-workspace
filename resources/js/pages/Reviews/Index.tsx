@@ -1,8 +1,10 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { ChevronRight, CircleCheck, FolderGit2, GitBranch, ListChecks, Plus } from 'lucide-react';
 
 import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
+import { GroupedList, GroupedListItem, GroupedListLink } from '@/components/GroupedList';
+import IconTile from '@/components/IconTile';
 import { GlassTabs } from '@/components/liquid-glass';
 import PageHeader from '@/components/PageHeader';
 import { formatDateTime } from '@/format';
@@ -111,21 +113,18 @@ export default function Index({ reviews, filter, open, completed }: Props) {
                     >
                         <h2
                             id={`repository-${group.repository.id}`}
-                            className="flex min-w-0 items-center gap-2"
+                            className="flex min-w-0 items-center gap-2 px-[22px]"
                             title={group.repository.path}
                         >
                             <FolderGit2 className="shrink-0 text-fg-subtle" aria-hidden="true" />
                             <span className="truncate font-medium text-fg">{group.repository.name}</span>
                         </h2>
 
-                        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-raised">
+                        <GroupedList>
                             {group.reviews.map((review) => (
-                                <li key={review.id}>
-                                    <Link
-                                        href={`/reviews/${review.id}`}
-                                        className="group flex items-center gap-4 px-5 py-3.5 transition-colors duration-150 hover:bg-selected/60 focus-visible:-outline-offset-2"
-                                    >
-                                        <GitBranch className="shrink-0 text-fg-subtle" />
+                                <GroupedListItem key={review.id} inset="icon">
+                                    <GroupedListLink href={`/reviews/${review.id}`} className="group">
+                                        <IconTile icon={GitBranch} />
                                         <span className="flex min-w-0 flex-1 items-center gap-2 font-mono text-code text-fg">
                                             <span className="truncate" title={review.source.head}>
                                                 {review.source.head}
@@ -150,10 +149,10 @@ export default function Index({ reviews, filter, open, completed }: Props) {
                                             {formatDateTime(review.created_at)}
                                         </time>
                                         <ChevronRight className="shrink-0 text-fg-subtle transition-transform duration-150 group-hover:translate-x-0.5" />
-                                    </Link>
-                                </li>
+                                    </GroupedListLink>
+                                </GroupedListItem>
                             ))}
-                        </ul>
+                        </GroupedList>
                     </section>
                 ))}
             </div>

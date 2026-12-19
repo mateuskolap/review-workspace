@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 
 import { cx } from '@/classes';
+import { pressable } from '@/components/GroupedList';
 import { decisions } from '@/decisions';
 import type { Step } from '@/types/models';
 
@@ -35,7 +36,7 @@ export default function StepList({ reviewId, steps, currentId }: Props) {
     }, [currentId]);
 
     return (
-        <ol className="flex flex-col">
+        <ol className="flex flex-col gap-0.5 p-1.5">
             {steps.map((step) => {
                 const decision = decisions[step.decision];
                 const isCurrent = step.id === currentId;
@@ -51,8 +52,9 @@ export default function StepList({ reviewId, steps, currentId }: Props) {
                                 (clicked.current = !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey))
                             }
                             className={cx(
-                                'flex items-start gap-3 border-l-[3px] px-3 py-2.5 transition-colors duration-150 hover:bg-selected/60 focus-visible:-outline-offset-2',
-                                isCurrent ? 'border-l-accent bg-selected' : 'border-l-transparent',
+                                'flex items-start gap-2.5 rounded-[14px] py-2.5 pr-2.5 pl-1.5 focus-visible:outline-offset-0',
+                                pressable,
+                                isCurrent && 'bg-fill-strong hover:bg-fill-strong',
                             )}
                             aria-current={isCurrent ? 'step' : undefined}
                             data-current-step={isCurrent ? '' : undefined}
