@@ -61,12 +61,30 @@ export function useAppearance() {
 
 function update(changes: Partial<Appearance>): void {
     appearance = { ...load(), ...changes };
-    Object.assign(document.documentElement.dataset, appearance);
+
+    const { theme, ...rest } = appearance;
+
+    Object.assign(document.documentElement.dataset, rest);
+    applyTheme(theme);
     localStorage.setItem(storageKey, JSON.stringify(appearance));
     listeners.forEach((listener) => listener());
 }
 
+/** data-theme holds the theme in use, never "system": the glass components read it as light or dark. */
+function applyTheme(theme: Theme): void {
+    const resolved = theme === 'system' ? (systemScheme.matches ? 'dark' : 'light') : theme;
+
+    document.documentElement.dataset.theme = resolved;
+}
+
+let systemScheme: MediaQueryList;
+
 function subscribe(listener: () => void): () => void {
+    if (!systemScheme) {
+        systemScheme = matchMedia('(prefers-color-scheme: dark)');
+        systemScheme.addEventListener('change', () => applyTheme(load().theme));
+    }
+
     listeners.add(listener);
 
     return () => listeners.delete(listener);

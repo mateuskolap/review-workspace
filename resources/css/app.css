@@ -13,6 +13,9 @@
 /* Styles for a closed sidebar; data-sidebar is set on <html> before the first paint (see useSidebar). */
 @custom-variant sidebar-closed (&:where([data-sidebar='closed'] *));
 
+/* The theme in use, resolved from the preference before the first paint (see useAppearance). */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /*
  * Appearance preferences live as data attributes on <html> (see useAppearance).
  * They work on any element, so a preview can render a font other than the chosen one.
@@ -81,7 +84,7 @@
 
 /*
  * Warm neutral palette. Each token holds both themes through light-dark(), which follows
- * color-scheme: the system by default, or the theme forced by data-theme.
+ * color-scheme, which data-theme sets to the theme in use.
  * Text tokens keep at least 4.5:1 over canvas, surface and raised in both themes.
  */
 :root {
