@@ -1,10 +1,18 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { FolderGit2, GitBranch, GitPullRequestCreateArrow, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import BaseButton from '@/components/BaseButton';
-import BaseModal from '@/components/BaseModal';
 import EmptyState from '@/components/EmptyState';
+import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass';
+import {
+    GlassDialog,
+    GlassDialogClose,
+    GlassDialogContent,
+    GlassDialogDescription,
+    GlassDialogFooter,
+    GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog';
 import PageHeader from '@/components/PageHeader';
 import type { Repository } from '@/types/models';
 
@@ -15,29 +23,32 @@ interface Props {
 export default function Index({ repositories }: Props) {
     const [removing, setRemoving] = useState<Repository | null>(null);
     const [isRemoveOpen, setRemoveOpen] = useState(false);
-    const [isRemoveProcessing, setRemoveProcessing] = useState(false);
 
     function confirmRemoval(repository: Repository): void {
         setRemoving(repository);
         setRemoveOpen(true);
     }
 
-    function remove(): void {
-        if (!removing) {
-            return;
-        }
+    /** Resolves once the server answers, so the dialog's button stays pending until then. */
+    function remove(): Promise<void> {
+        return new Promise((resolve, reject) => {
+            if (!removing) {
+                resolve();
 
-        router.delete(`/repositories/${removing.id}`, {
-            preserveScroll: true,
-            onStart: () => setRemoveProcessing(true),
-            onSuccess: () => setRemoveOpen(false),
-            onFinish: () => setRemoveProcessing(false),
+                return;
+            }
+
+            router.delete(`/repositories/${removing.id}`, {
+                preserveScroll: true,
+                onSuccess: () => resolve(),
+                onError: () => reject(new Error('remove failed')),
+                onCancel: () => reject(new Error('remove canceled')),
+            });
         });
     }
 
     const createButton = (
-        <BaseButton href="/repositories/create" variant="primary">
-            <Plus />
+        <BaseButton href="/repositories/create" variant="primary" icon={<Plus />}>
             Cadastrar repositório
         </BaseButton>
     );
@@ -81,69 +92,61 @@ export default function Index({ repositories }: Props) {
                                     <GitBranch className="size-3.5 text-fg-subtle" />
                                     {repository.default_branch}
                                 </span>
-                                <div className="flex shrink-0 items-center gap-1">
-                                    <BaseButton
-                                        href={`/reviews/create?repository=${repository.id}`}
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={`Nova revisão em ${repository.name}`}
-                                        title="Nova revisão"
-                                    >
-                                        <GitPullRequestCreateArrow />
-                                    </BaseButton>
-                                    <BaseButton
-                                        href={`/repositories/${repository.id}/edit`}
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={`Editar ${repository.name}`}
-                                        title="Editar"
-                                    >
-                                        <Pencil />
-                                    </BaseButton>
-                                    <BaseButton
-                                        variant="ghost"
-                                        size="icon"
+                                <GlassButtonGroup
+                                    size="sm"
+                                    className="shrink-0 bg-raised text-fg-muted"
+                                    aria-label={`Ações de ${repository.name}`}
+                                >
+                                    <GlassButtonGroupItem asChild>
+                                        <Link
+                                            href={`/reviews/create?repository=${repository.id}`}
+                                            aria-label={`Nova revisão em ${repository.name}`}
+                                            title="Nova revisão"
+                                        >
+                                            <GitPullRequestCreateArrow />
+                                        </Link>
+                                    </GlassButtonGroupItem>
+                                    <GlassButtonGroupItem asChild>
+                                        <Link
+                                            href={`/repositories/${repository.id}/edit`}
+                                            aria-label={`Editar ${repository.name}`}
+                                            title="Editar"
+                                        >
+                                            <Pencil />
+                                        </Link>
+                                    </GlassButtonGroupItem>
+                                    <GlassButtonGroupItem
                                         aria-label={`Remover ${repository.name}`}
                                         title="Remover"
                                         onClick={() => confirmRemoval(repository)}
                                     >
                                         <Trash2 />
-                                    </BaseButton>
-                                </div>
+                                    </GlassButtonGroupItem>
+                                </GlassButtonGroup>
                             </li>
                         ))}
                     </ul>
                 )}
 
-                <BaseModal open={isRemoveOpen} onOpenChange={setRemoveOpen} title="Remover repositório">
-                    {removing && (
-                        <div className="flex flex-col gap-6">
-                            <div className="flex flex-col gap-2">
-                                <p className="text-fg-muted">
-                                    <span className="font-medium text-fg">{removing.name}</span> sai do painel. Nenhum
-                                    arquivo em{' '}
-                                    <code className="font-mono text-code break-all text-fg">{removing.path}</code> é
-                                    alterado ou apagado.
-                                </p>
-                                {!!removing.reviews_count && (
-                                    <p className="text-fg-muted">
-                                        {removing.reviews_count === 1
-                                            ? 'A revisão dele também é removida do painel.'
-                                            : `As ${removing.reviews_count} revisões dele também são removidas do painel.`}
-                                    </p>
-                                )}
-                            </div>
-                            <div className="flex justify-end gap-2">
-                                <BaseButton variant="ghost" onClick={() => setRemoveOpen(false)}>
-                                    Cancelar
-                                </BaseButton>
-                                <BaseButton variant="danger" disabled={isRemoveProcessing} onClick={remove}>
-                                    Remover
-                                </BaseButton>
-                            </div>
-                        </div>
-                    )}
-                </BaseModal>
+                <GlassDialog alert open={isRemoveOpen} onOpenChange={(open) => setRemoveOpen(open)}>
+                    <GlassDialogContent>
+                        <GlassDialogTitle>Remover “{removing?.name}”?</GlassDialogTitle>
+                        <GlassDialogDescription>
+                            O repositório sai do painel, sem alterar nem apagar nenhum arquivo em{' '}
+                            <code className="font-mono break-all">{removing?.path}</code>.
+                            {!!removing?.reviews_count &&
+                                (removing.reviews_count === 1
+                                    ? ' A revisão dele também é removida do painel.'
+                                    : ` As ${removing.reviews_count} revisões dele também são removidas do painel.`)}
+                        </GlassDialogDescription>
+                        <GlassDialogFooter>
+                            <GlassDialogClose>Cancelar</GlassDialogClose>
+                            <GlassDialogClose variant="solid" action={remove}>
+                                Remover
+                            </GlassDialogClose>
+                        </GlassDialogFooter>
+                    </GlassDialogContent>
+                </GlassDialog>
             </div>
         </>
     );

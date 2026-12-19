@@ -1,50 +1,68 @@
 import { Link } from '@inertiajs/react';
-import type { ButtonHTMLAttributes, Ref } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { cx } from '@/classes';
+import { GlassButton } from '@/components/liquid-glass';
 
-interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface Props extends Omit<
+    ComponentProps<typeof GlassButton>,
+    'material' | 'size' | 'icon' | 'iconPosition' | 'tint' | 'asChild'
+> {
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-    size?: 'md' | 'icon';
-    /** Renders an Inertia link that looks like a button. */
+    /** 32 px for compact rows, 40 px for the actions of a page or a form. */
+    size?: 'sm' | 'md';
+    /** An icon before the label, or the whole button when it has no label (give it an aria-label). */
+    icon?: ReactNode;
+    /** Renders an Inertia link wearing the button's glass. */
     href?: string;
-    ref?: Ref<HTMLButtonElement>;
 }
 
+// Over the panel's flat surfaces clear glass would read as a grey pill, so every variant but the quiet one is tinted.
 const variants = {
-    primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
-    secondary: 'border border-border-strong bg-raised text-fg hover:bg-selected',
-    ghost: 'text-fg-muted hover:bg-selected hover:text-fg',
-    danger: 'bg-danger text-danger-fg hover:bg-danger-hover',
-};
+    primary: { material: 'tinted', className: 'bg-accent text-accent-fg' },
+    secondary: { material: 'tinted', className: 'bg-raised text-fg' },
+    ghost: { material: 'clear', className: 'text-fg-muted' },
+    danger: { material: 'tinted', className: 'bg-danger text-danger-fg' },
+} as const;
 
-const sizes = {
-    md: 'h-8 gap-2 px-3 text-base',
-    icon: 'size-8',
-};
+const iconOnly = { sm: 'w-8 !px-0', md: 'w-10 !px-0' };
 
+/** The panel's button, drawn by Liquid Glass. */
 export default function BaseButton({
     variant = 'secondary',
     size = 'md',
     type = 'button',
+    icon,
     href,
     className,
+    children,
     ...props
 }: Props) {
-    const classes = cx(
-        'inline-flex shrink-0 items-center justify-center rounded-md font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50',
-        variants[variant],
-        sizes[size],
-        className,
-    );
+    const { material, className: colors } = variants[variant];
+    const classes = cx(colors, !children && iconOnly[size], className);
+    const content = children ?? icon;
+    const glass = {
+        material,
+        size,
+        icon: children ? icon : undefined,
+        iconPosition: 'start' as const,
+        tint: variant === 'ghost' ? 0 : undefined,
+        className: classes,
+    };
 
     if (href) {
         return (
-            <Link href={href} className={classes} aria-label={props['aria-label']} title={props.title}>
-                {props.children}
-            </Link>
+            <GlassButton {...glass} asChild>
+                <Link href={href} aria-label={props['aria-label']} title={props.title}>
+                    {content}
+                </Link>
+            </GlassButton>
         );
     }
 
-    return <button type={type} className={classes} {...props} />;
+    return (
+        <GlassButton {...glass} {...props} type={type}>
+            {content}
+        </GlassButton>
+    );
 }

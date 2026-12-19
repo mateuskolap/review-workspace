@@ -1,25 +1,25 @@
-import type { InputHTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 
 import { cx } from '@/classes';
+import { GlassInput } from '@/components/liquid-glass/glass-input';
 
-interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
+interface Props extends Omit<ComponentProps<typeof GlassInput>, 'value' | 'onChange' | 'onValueChange'> {
     value: string;
     onChange: (value: string) => void;
     /** Required so every field shows a short example or hint before it is filled in. */
     placeholder: string;
-    ref?: React.Ref<HTMLInputElement>;
 }
 
+/** A short text field of Liquid Glass, with a clear button while it holds text. */
 export default function BaseInput({ value, onChange, className, ...props }: Props) {
     return (
-        <input
+        <GlassInput
             {...props}
+            size="lg"
+            clearLabel="Limpar"
+            className={cx('w-full', className)}
             value={value}
-            onChange={(event) => onChange(event.target.value)}
-            className={cx(
-                'h-9 w-full rounded-md border border-border-strong bg-canvas px-3 text-fg transition-colors duration-150 placeholder:text-fg-subtle hover:border-fg-subtle aria-invalid:border-danger disabled:opacity-60',
-                className,
-            )}
+            onValueChange={(next: string) => onChange(next)}
         />
     );
 }

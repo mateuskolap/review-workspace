@@ -1,32 +1,43 @@
-import { Check, ChevronDown, Search } from 'lucide-react';
 import {
-    type ButtonHTMLAttributes,
-    type FocusEvent,
-    type KeyboardEvent,
-    type ReactNode,
-    type Ref,
-    useEffect,
-    useId,
-    useRef,
-    useState,
-} from 'react';
+    Combobox,
+    ComboboxContent,
+    ComboboxEmpty,
+    ComboboxInput,
+    ComboboxItem,
+    ComboboxItemIndicator,
+    ComboboxList,
+    ComboboxTrigger,
+    ComboboxValue,
+} from '@ui-sdk/react/combobox';
+import { Check, ChevronDown, Search } from 'lucide-react';
+import { type CSSProperties, type ReactNode, type Ref, useState } from 'react';
 
 import { cx } from '@/classes';
+import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from '@/components/liquid-glass';
 import { search } from '@/search';
 
-interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'value' | 'onChange'> {
+interface Props {
     options: string[];
     value: string;
     onChange: (value: string) => void;
     placeholder: string;
-    /** Submits the value with a native form post, through a hidden input. */
+    /** Submits the value with a form post under this name. */
     name?: string;
     disabled?: boolean;
     searchPlaceholder?: string;
     renderOption?: (option: string) => ReactNode;
+    id?: string;
+    'aria-describedby'?: string;
+    'aria-invalid'?: boolean;
+    className?: string;
     ref?: Ref<HTMLButtonElement>;
 }
 
+/**
+ * Picks one option from a list that may be long, such as a repository's branches: the list swells out of the button
+ * as one body of Liquid Glass (the kit's GlassPopup, as on GlassSelect), with a search field on top that ranks by
+ * prefix, then substring, then letters in order. UI SDK's Combobox owns the keyboard, focus and ARIA.
+ */
 export default function BaseSelect({
     options,
     value,
@@ -36,102 +47,33 @@ export default function BaseSelect({
     disabled = false,
     searchPlaceholder = 'Buscar…',
     renderOption = (option) => option,
-    ref,
     className,
+    ref,
     ...attributes
 }: Props) {
-    const [open, setOpen] = useState(false);
+    const popup = useGlassPopup({ matchWidth: true });
     const [query, setQuery] = useState('');
-    const [activeIndex, setActiveIndex] = useState(0);
-    const trigger = useRef<HTMLButtonElement | null>(null);
-    const list = useRef<HTMLUListElement>(null);
-    const listId = useId();
+    const [button, setButton] = useState<HTMLButtonElement | null>(null);
 
     const results = search(options, query, (option) => option);
-    const optionId = (index: number) => `${listId}-${index}`;
-
-    useEffect(() => {
-        list.current?.querySelector(`#${CSS.escape(optionId(activeIndex))}`)?.scrollIntoView({ block: 'nearest' });
-    });
-
-    function show(initialQuery = ''): void {
-        if (disabled) {
-            return;
-        }
-
-        setQuery(initialQuery);
-        setActiveIndex(Math.max(search(options, initialQuery, (option) => option).indexOf(value), 0));
-        setOpen(true);
-    }
-
-    function close(returnFocus = false): void {
-        setOpen(false);
-
-        if (returnFocus) {
-            trigger.current?.focus();
-        }
-    }
-
-    function choose(option: string | undefined): void {
-        if (option !== undefined) {
-            onChange(option);
-        }
-
-        close(true);
-    }
-
-    function move(step: number): void {
-        const count = results.length;
-
-        if (count > 0) {
-            setActiveIndex((activeIndex + step + count) % count);
-        }
-    }
-
-    function onTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
-        if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
-            show();
-        } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-            show(event.key);
-        } else {
-            return;
-        }
-
-        event.preventDefault();
-    }
-
-    function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-        if (event.key === 'ArrowDown') {
-            move(1);
-        } else if (event.key === 'ArrowUp') {
-            move(-1);
-        } else if (event.key === 'Enter') {
-            choose(results[activeIndex]);
-        } else if (event.key === 'Escape') {
-            // Stops a surrounding dialog from closing along with the list.
-            event.stopPropagation();
-            close(true);
-        } else {
-            return;
-        }
-
-        event.preventDefault();
-    }
-
-    /** Closes when focus leaves the open list, whether by Tab, Shift+Tab or a click outside. */
-    function onBlur(event: FocusEvent<HTMLDivElement>): void {
-        // The search field takes focus before the list's ref is set, so ask the wrapper, which holds both...
-        if (open && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            close();
-        }
-    }
 
     return (
-        <div className="relative" onBlur={onBlur}>
-            <button
+        <Combobox
+            value={value === '' ? null : value}
+            onValueChange={(next: unknown) => typeof next === 'string' && onChange(next)}
+            query={query}
+            onQueryChange={setQuery}
+            filter={false}
+            autoHighlight="always"
+            onOpenChange={(open) => open && setQuery('')}
+            onOpenChangeComplete={(open) => !open && button?.focus()}
+            disabled={disabled}
+            name={name}
+        >
+            <ComboboxTrigger
                 {...attributes}
-                ref={(element) => {
-                    trigger.current = element;
+                ref={(element: HTMLButtonElement | null) => {
+                    setButton(element);
 
                     if (typeof ref === 'function') {
                         ref(element);
@@ -139,100 +81,65 @@ export default function BaseSelect({
                         ref.current = element;
                     }
                 }}
-                type="button"
-                role="combobox"
-                aria-haspopup="listbox"
-                aria-expanded={open}
-                aria-controls={open ? listId : undefined}
-                disabled={disabled}
+                data-glass-host=""
                 className={cx(
-                    'flex h-9 w-full items-center rounded-md border border-border-strong bg-canvas pr-9 pl-3 text-left text-fg transition-colors duration-150 hover:border-fg-subtle aria-invalid:border-danger disabled:opacity-60 disabled:hover:border-border-strong',
+                    'flex h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-full border border-black/10 bg-white/60 pr-4 pl-5 text-left text-fg outline-none select-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger dark:border-white/15 dark:bg-white/10',
                     className,
                 )}
-                onMouseDown={(event) => open && event.preventDefault()}
-                onClick={() => (open ? close(true) : show())}
-                onKeyDown={onTriggerKeyDown}
             >
-                {value !== '' ? (
-                    <span className="truncate">{value}</span>
-                ) : (
-                    <span className="truncate font-sans text-base text-fg-subtle">{placeholder}</span>
-                )}
-            </button>
-            <ChevronDown
-                className={cx(
-                    'pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-subtle transition-transform duration-150',
-                    open && 'rotate-180',
-                )}
-                aria-hidden="true"
-            />
-            {name && <input type="hidden" name={name} value={value} />}
+                <GlassPopupAnchor popup={popup} />
+                <ComboboxValue>
+                    {(state: { label: string }) =>
+                        state.label ? (
+                            <span className="truncate">{state.label}</span>
+                        ) : (
+                            <span className="truncate font-sans text-base text-fg-subtle">{placeholder}</span>
+                        )
+                    }
+                </ComboboxValue>
+                <ChevronDown className="shrink-0 opacity-60" aria-hidden="true" />
+            </ComboboxTrigger>
 
-            {open && (
-                <div className="absolute top-full left-0 z-20 mt-1 flex w-full origin-top animate-dialog-in flex-col overflow-hidden rounded-lg border border-border bg-raised shadow-lg shadow-black/10">
-                    <div className="flex items-center gap-2 border-b border-border px-3">
-                        <Search className="shrink-0 text-fg-subtle" aria-hidden="true" />
-                        <input
-                            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the list opens to be searched
-                            autoFocus
-                            value={query}
-                            onChange={(event) => {
-                                setQuery(event.target.value);
-                                setActiveIndex(0);
-                            }}
-                            type="text"
-                            role="combobox"
-                            aria-autocomplete="list"
-                            aria-expanded="true"
-                            aria-label={searchPlaceholder}
-                            aria-controls={listId}
-                            aria-activedescendant={results.length ? optionId(activeIndex) : undefined}
-                            placeholder={searchPlaceholder}
-                            autoComplete="off"
-                            spellCheck="false"
-                            className="h-9 min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-subtle"
-                            onKeyDown={onSearchKeyDown}
-                        />
-                    </div>
-
-                    {/* mousedown would move focus off the search field and close the list before the click lands. */}
-                    <ul
-                        hidden={!results.length}
-                        id={listId}
-                        ref={list}
-                        role="listbox"
-                        tabIndex={-1}
-                        className="flex max-h-60 flex-col gap-0.5 overflow-y-auto p-1"
-                        onMouseDown={(event) => event.preventDefault()}
-                    >
-                        {results.map((option, index) => (
-                            <li
-                                id={optionId(index)}
-                                key={option}
-                                role="option"
-                                aria-selected={option === value}
-                                className={cx(
-                                    'flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 transition-colors duration-100',
-                                    index === activeIndex ? 'bg-selected text-fg' : 'text-fg-muted',
-                                )}
-                                onMouseMove={() => setActiveIndex(index)}
-                                onClick={() => choose(option)}
-                            >
-                                <span className="min-w-0 flex-1 truncate">{renderOption(option)}</span>
-                                {option === value && <Check className="shrink-0 text-accent" aria-hidden="true" />}
-                            </li>
-                        ))}
-                    </ul>
-                    {!results.length && (
-                        <p
-                            className="px-3 py-6 text-center text-sm text-fg-muted"
-                            onMouseDown={(event) => event.preventDefault()}
-                        >
-                            Nenhum resultado
-                        </p>
-                    )}
+            <ComboboxContent
+                anchor={button}
+                data-glass-popup=""
+                data-glass-skip=""
+                sideOffset={12}
+                className="rounded-3xl p-1.5 text-fg outline-none"
+            >
+                <GlassPopupSurface popup={popup} />
+                <div className="flex items-center gap-2 px-3.5">
+                    <Search className="shrink-0 text-fg-subtle" aria-hidden="true" />
+                    <ComboboxInput
+                        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the list opens to be searched
+                        autoFocus
+                        aria-label={searchPlaceholder}
+                        placeholder={searchPlaceholder}
+                        autoComplete="off"
+                        spellCheck="false"
+                        className="h-10 min-w-0 flex-1 bg-transparent font-sans text-base text-fg outline-none placeholder:text-fg-subtle"
+                    />
                 </div>
-            )}
-        </div>
+                <ComboboxEmpty className="px-3.5 py-6 text-center text-sm text-fg-muted">
+                    Nenhum resultado
+                </ComboboxEmpty>
+                <ComboboxList className="max-h-72 overflow-y-auto rounded-[18px] outline-none">
+                    {results.map((option, index) => (
+                        <ComboboxItem
+                            key={option}
+                            value={option}
+                            label={option}
+                            style={{ '--glass-i': index } as CSSProperties}
+                            className="relative flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-3.5 py-1 outline-none select-none data-[highlighted]:bg-black/8 dark:data-[highlighted]:bg-white/12"
+                        >
+                            <span className="min-w-0 flex-1 truncate">{renderOption(option)}</span>
+                            <ComboboxItemIndicator>
+                                <Check className="shrink-0 text-accent" aria-hidden="true" />
+                            </ComboboxItemIndicator>
+                        </ComboboxItem>
+                    ))}
+                </ComboboxList>
+            </ComboboxContent>
+        </Combobox>
     );
 }

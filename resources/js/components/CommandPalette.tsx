@@ -16,7 +16,7 @@ interface Props {
 
 export default function CommandPalette({ open, onOpenChange }: Props) {
     return (
-        <BaseModal open={open} onOpenChange={onOpenChange} title="Ir para uma página" placement="top" bare>
+        <BaseModal open={open} onOpenChange={onOpenChange} title="Ir para uma página" bare>
             <Palette close={() => onOpenChange(false)} />
         </BaseModal>
     );
@@ -72,7 +72,6 @@ function Palette({ close }: { close: () => void }) {
             <div className="flex items-center gap-3 border-b border-border px-4">
                 <Search className="shrink-0 text-fg-subtle" />
                 <input
-                    data-autofocus
                     value={query}
                     onChange={(event) => {
                         setQuery(event.target.value);

@@ -9,6 +9,8 @@ import BaseTextarea from '@/components/BaseTextarea';
 import DiffView from '@/components/DiffView';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupText } from '@/components/liquid-glass';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import StepList from '@/components/StepList';
 import { decisions } from '@/decisions';
 import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
@@ -59,9 +61,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
     const [requestText, setRequestText] = useState('');
     const [bodyError, setBodyError] = useState('');
     const [saving, setSaving] = useState(false);
-    const [notice, setNotice] = useState('');
     const requestField = useRef<HTMLTextAreaElement>(null);
-    const noticeTimer = useRef<number | undefined>(undefined);
 
     useEffect(() => {
         setShowGenerated(false);
@@ -116,9 +116,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
             return;
         }
 
-        setNotice('Não há passos pendentes.');
-        window.clearTimeout(noticeTimer.current);
-        noticeTimer.current = window.setTimeout(() => setNotice(''), 3000);
+        toast.info('Não há passos pendentes.', { id: 'no-pending-steps' });
     }
 
     function decide(decision: Decision, body?: string): Promise<boolean> {
@@ -237,38 +235,27 @@ export default function Show({ review, round, steps, step, diff, change_request 
                     </h1>
                     <span className="shrink-0 text-fg-muted">Rodada {round.number}</span>
 
-                    <div className="ml-auto flex shrink-0 items-center gap-3">
-                        {notice && (
-                            <p role="status" className="text-fg-muted">
-                                {notice}
-                            </p>
-                        )}
-                        <div className="flex items-center gap-1">
-                            <BaseButton
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Passo anterior"
-                                title="Passo anterior (k)"
-                                disabled={index <= 0}
-                                onClick={() => go(steps[index - 1])}
-                            >
-                                <ChevronUp />
-                            </BaseButton>
-                            <span className="min-w-20 text-center text-fg-muted tabular-nums">
-                                Passo {step.position} de {steps.length}
-                            </span>
-                            <BaseButton
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Próximo passo"
-                                title="Próximo passo (j)"
-                                disabled={index >= steps.length - 1}
-                                onClick={() => go(steps[index + 1])}
-                            >
-                                <ChevronDown />
-                            </BaseButton>
-                        </div>
-                    </div>
+                    <GlassButtonGroup size="sm" className="ml-auto shrink-0 bg-raised text-fg" aria-label="Passos">
+                        <GlassButtonGroupItem
+                            aria-label="Passo anterior"
+                            title="Passo anterior (k)"
+                            disabled={index <= 0}
+                            onClick={() => go(steps[index - 1])}
+                        >
+                            <ChevronUp />
+                        </GlassButtonGroupItem>
+                        <GlassButtonGroupText className="min-w-24 text-center text-fg-muted tabular-nums">
+                            Passo {step.position} de {steps.length}
+                        </GlassButtonGroupText>
+                        <GlassButtonGroupItem
+                            aria-label="Próximo passo"
+                            title="Próximo passo (j)"
+                            disabled={index >= steps.length - 1}
+                            onClick={() => go(steps[index + 1])}
+                        >
+                            <ChevronDown />
+                        </GlassButtonGroupItem>
+                    </GlassButtonGroup>
                 </header>
 
                 <div className="grid min-h-0 flex-1 grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)_minmax(16rem,22rem)] divide-x divide-border">
@@ -343,43 +330,38 @@ export default function Show({ review, round, steps, step, diff, change_request 
                                     )}
                                 </div>
 
-                                <div
-                                    className="flex flex-wrap items-center gap-2"
-                                    role="group"
-                                    aria-label="Decisão sobre o passo"
-                                >
-                                    {actions.map((action) => {
-                                        const style = decisions[action.decision];
-                                        const isPicked = step.decision === action.decision;
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <GlassButtonGroup
+                                        className="bg-raised text-fg"
+                                        aria-label="Decisão sobre o passo"
+                                        disabled={!isOpen}
+                                    >
+                                        {actions.map((action) => {
+                                            const style = decisions[action.decision];
+                                            const isPicked = step.decision === action.decision;
 
-                                        return (
-                                            <button
-                                                key={action.decision}
-                                                type="button"
-                                                aria-pressed={isPicked}
-                                                disabled={!isOpen}
-                                                className={cx(
-                                                    'inline-flex h-8 items-center gap-2 rounded-md border px-3 font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50',
-                                                    isPicked
-                                                        ? `${style.active} text-fg`
-                                                        : 'border-border-strong bg-raised text-fg hover:bg-selected',
-                                                )}
-                                                onClick={action.run}
-                                            >
-                                                <style.icon className={style.text} aria-hidden="true" />
-                                                {action.label}
-                                                <KeyboardKey>{action.key}</KeyboardKey>
-                                            </button>
-                                        );
-                                    })}
+                                            return (
+                                                <GlassButtonGroupItem
+                                                    key={action.decision}
+                                                    aria-pressed={isPicked}
+                                                    className={cx('gap-2', isPicked && `rounded-full ${style.active}`)}
+                                                    onClick={action.run}
+                                                >
+                                                    <style.icon className={style.text} aria-hidden="true" />
+                                                    {action.label}
+                                                    <KeyboardKey>{action.key}</KeyboardKey>
+                                                </GlassButtonGroupItem>
+                                            );
+                                        })}
+                                    </GlassButtonGroup>
                                     {step.decision !== 'pending' && (
                                         <BaseButton
                                             variant="ghost"
+                                            icon={<Undo2 />}
                                             disabled={!isOpen}
                                             title="Voltar o passo para pendente"
                                             onClick={() => void decide('pending')}
                                         >
-                                            <Undo2 aria-hidden="true" />
                                             Desfazer
                                         </BaseButton>
                                     )}

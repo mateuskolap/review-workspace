@@ -111,10 +111,7 @@ function dispatch(event: KeyboardEvent): void {
     }
 
     // An open modal owns the keyboard: it handles its own keys, and page shortcuts wait until it closes...
-    if (
-        (!mod && isTypingTarget(event.target)) ||
-        document.querySelector('dialog:modal, [role="dialog"][aria-modal="true"]')
-    ) {
+    if ((!mod && isTypingTarget(event.target)) || document.querySelector('dialog:modal, [aria-modal="true"]')) {
         return;
     }
 

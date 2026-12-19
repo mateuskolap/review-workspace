@@ -1,6 +1,7 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 
 import BaseModal from '@/components/BaseModal';
+import { GlassDialogClose } from '@/components/liquid-glass/glass-dialog';
 import BaseSwitch from '@/components/BaseSwitch';
 import RadioCard from '@/components/RadioCard';
 import SegmentedControl from '@/components/SegmentedControl';
@@ -26,6 +27,7 @@ export default function AppearanceDialog({ open, onOpenChange }: Props) {
             title="Aparência"
             description="As preferências ficam salvas neste navegador."
             width="lg"
+            footer={<GlassDialogClose variant="solid">Concluído</GlassDialogClose>}
         >
             <div className="flex flex-col gap-6">
                 <section className="flex flex-col gap-2.5">
@@ -104,15 +106,9 @@ export default function AppearanceDialog({ open, onOpenChange }: Props) {
                     <BaseSwitch
                         checked={appearance.ligatures === 'on'}
                         onChange={(checked) => update({ ligatures: checked ? 'on' : 'off' })}
-                    >
-                        <span className="text-base font-medium text-fg">Ligaduras no código</span>
-                        <span className="text-sm text-fg-muted">
-                            Combina sequências como{' '}
-                            <code className="font-mono [font-variant-ligatures:none]">{'=>'}</code> e{' '}
-                            <code className="font-mono [font-variant-ligatures:none]">!=</code> em um único símbolo,
-                            quando a fonte permite.
-                        </span>
-                    </BaseSwitch>
+                        label="Ligaduras no código"
+                        description="Combina sequências como => e != em um único símbolo, quando a fonte permite."
+                    />
                 </section>
             </div>
         </BaseModal>

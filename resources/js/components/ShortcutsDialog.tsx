@@ -1,5 +1,6 @@
 import BaseModal from '@/components/BaseModal';
 import KeyboardKey from '@/components/KeyboardKey';
+import { GlassDialogClose } from '@/components/liquid-glass/glass-dialog';
 import { shortcutKeys, useRegisteredShortcuts } from '@/hooks/useShortcuts';
 
 interface Props {
@@ -15,6 +16,8 @@ export default function ShortcutsDialog({ open, onOpenChange }: Props) {
             open={open}
             onOpenChange={onOpenChange}
             title="Atalhos de teclado"
+            description="Os atalhos de uma tecla ficam pausados enquanto você digita em um campo de texto."
+            footer={<GlassDialogClose variant="solid">Fechar</GlassDialogClose>}
             onKeyDown={(event) => {
                 if (event.key === '?') {
                     event.preventDefault();
@@ -34,9 +37,6 @@ export default function ShortcutsDialog({ open, onOpenChange }: Props) {
                     </li>
                 ))}
             </ul>
-            <p className="mt-4 text-xs text-fg-subtle">
-                Os atalhos de uma tecla ficam pausados enquanto você digita em um campo de texto.
-            </p>
         </BaseModal>
     );
 }

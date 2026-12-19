@@ -1,5 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
+
+import BaseButton from '@/components/BaseButton';
 
 interface Props {
     error: {
@@ -28,10 +30,9 @@ export default function ErrorPage({ error }: Props) {
                     </span>
                     <p className="text-sm">{messages[error.status] ?? error.message}</p>
                 </main>
-                <Link href="/" className="flex items-center gap-1.5 text-sm text-accent hover:text-accent-hover">
-                    <ArrowLeft className="size-3.5" />
+                <BaseButton href="/" variant="secondary" icon={<ArrowLeft />}>
                     Voltar ao início
-                </Link>
+                </BaseButton>
             </div>
         </>
     );

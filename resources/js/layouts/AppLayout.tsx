@@ -7,6 +7,7 @@ import AppearanceDialog from '@/components/AppearanceDialog';
 import BaseButton from '@/components/BaseButton';
 import CommandPalette from '@/components/CommandPalette';
 import KeyboardKey from '@/components/KeyboardKey';
+import { GlassToaster } from '@/components/liquid-glass/glass-toast';
 import ShortcutsDialog from '@/components/ShortcutsDialog';
 import { useShortcutKeys, useShortcuts } from '@/hooks/useShortcuts';
 import { useSidebar } from '@/hooks/useSidebar';
@@ -62,31 +63,31 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         <BaseButton
                             ref={closeButton}
                             variant="ghost"
-                            size="icon"
+                            size="sm"
+                            icon={<PanelLeftClose />}
                             aria-label="Fechar a barra lateral"
                             aria-controls="sidebar"
                             aria-expanded={sidebar.isOpen}
                             title={`Fechar a barra lateral (${sidebarHint})`}
                             onClick={toggleSidebarFromButton}
-                        >
-                            <PanelLeftClose />
-                        </BaseButton>
+                        />
                     </div>
 
                     <div className="px-3 pb-2">
-                        <button
-                            type="button"
-                            className="flex h-8 w-full items-center gap-2.5 rounded-md border border-border bg-canvas px-2.5 text-fg-subtle transition-colors duration-150 hover:border-border-strong hover:text-fg-muted"
+                        <BaseButton
+                            variant="secondary"
+                            size="sm"
+                            icon={<Search />}
+                            className="w-full justify-start text-fg-muted"
                             onClick={() => setPaletteOpen(true)}
                         >
-                            <Search />
                             Ir para…
                             <span className="ml-auto flex items-center gap-0.5">
                                 {paletteKeys.map((key) => (
                                     <KeyboardKey key={key}>{key}</KeyboardKey>
                                 ))}
                             </span>
-                        </button>
+                        </BaseButton>
                     </div>
 
                     <nav aria-label="Navegação principal" className="flex flex-col gap-0.5 px-3 py-2">
@@ -141,16 +142,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 <BaseButton
                     ref={openButton}
                     variant="secondary"
-                    size="icon"
-                    className="shadow-sm"
+                    size="sm"
+                    icon={<PanelLeftOpen />}
                     aria-label="Abrir a barra lateral"
                     aria-controls="sidebar"
                     aria-expanded={sidebar.isOpen}
                     title={`Abrir a barra lateral (${sidebarHint})`}
                     onClick={toggleSidebarFromButton}
-                >
-                    <PanelLeftOpen />
-                </BaseButton>
+                />
             </div>
 
             <main className="min-w-0 flex-1 transition-[padding] duration-200 ease-out sidebar-closed:pl-12">
@@ -160,6 +159,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <ShortcutsDialog open={isHelpOpen} onOpenChange={setHelpOpen} />
             <AppearanceDialog open={isAppearanceOpen} onOpenChange={setAppearanceOpen} />
             <CommandPalette open={isPaletteOpen} onOpenChange={setPaletteOpen} />
+            <GlassToaster
+                side="bottom"
+                align="center"
+                aria-label="Avisos"
+                title="Avisos"
+                labels={{ less: 'Mostrar menos', clear: 'Limpar' }}
+            />
         </div>
     );
 }

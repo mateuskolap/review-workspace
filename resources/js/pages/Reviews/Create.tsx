@@ -132,8 +132,7 @@ export default function Create(props: Props) {
                         title="Nenhum repositório cadastrado"
                         description="Cadastre a pasta de um repositório git local para abrir uma revisão das mudanças feitas nele."
                     >
-                        <BaseButton href="/repositories/create" variant="primary">
-                            <Plus />
+                        <BaseButton href="/repositories/create" variant="primary" icon={<Plus />}>
                             Cadastrar repositório
                         </BaseButton>
                     </EmptyState>
@@ -213,8 +212,13 @@ export default function Create(props: Props) {
                                 type="submit"
                                 variant="primary"
                                 disabled={form.processing || areBranchesDisabled}
+
+                                icon={
+                                    form.processing ? (
+                                        <LoaderCircle className="animate-spin" aria-hidden="true" />
+                                    ) : undefined
+                                }
                             >
-                                {form.processing && <LoaderCircle className="animate-spin" aria-hidden="true" />}
                                 {form.processing ? 'Abrindo…' : 'Abrir revisão'}
                             </BaseButton>
                             <BaseButton href={back} variant="ghost">

@@ -3,6 +3,7 @@ import { ChevronRight, CircleCheck, FolderGit2, GitBranch, ListChecks, Plus } fr
 
 import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
+import { GlassTabs } from '@/components/liquid-glass';
 import PageHeader from '@/components/PageHeader';
 import { formatDateTime } from '@/format';
 import { useShortcuts } from '@/hooks/useShortcuts';
@@ -41,16 +42,15 @@ function groupByRepository(reviews: Review[]): Group[] {
 
 export default function Index({ reviews, filter, open, completed }: Props) {
     const tabs = [
-        { status: 'open', label: 'Abertas', count: open, href: '/reviews' },
-        { status: 'completed', label: 'Concluídas', count: completed, href: '/reviews?status=completed' },
+        { status: 'open' as const, label: 'Abertas', count: open, href: '/reviews' },
+        { status: 'completed' as const, label: 'Concluídas', count: completed, href: '/reviews?status=completed' },
     ];
     const groups = groupByRepository(reviews);
 
     useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => router.visit('/reviews/create') }]);
 
     const createButton = (
-        <BaseButton href="/reviews/create" variant="primary">
-            <Plus />
+        <BaseButton href="/reviews/create" variant="primary" icon={<Plus />}>
             Nova revisão
         </BaseButton>
     );
@@ -66,24 +66,25 @@ export default function Index({ reviews, filter, open, completed }: Props) {
             />
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-8 py-8">
-                <nav
+                <GlassTabs
                     aria-label="Situação das revisões"
-                    className="flex w-fit rounded-lg border border-border bg-canvas p-0.5"
-                >
-                    {tabs.map((tab) => (
-                        <Link
-                            key={tab.status}
-                            href={tab.href}
-                            aria-current={tab.status === filter ? 'page' : undefined}
-                            className="flex h-8 items-center gap-2 rounded-md px-3 text-sm text-fg-muted transition-colors duration-150 hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:text-fg aria-[current=page]:shadow-sm aria-[current=page]:ring-1 aria-[current=page]:ring-border-strong"
-                        >
-                            {tab.label}
-                            <span className="rounded-full bg-selected px-1.5 text-xs text-fg-muted tabular-nums">
-                                {tab.count}
-                            </span>
-                        </Link>
-                    ))}
-                </nav>
+                    value={filter}
+                    onValueChange={(status) =>
+                        router.visit(tabs.find((tab) => tab.status === status)?.href ?? '/reviews')
+                    }
+                    className="w-fit"
+                    options={tabs.map((tab) => ({
+                        value: tab.status,
+                        label: (
+                            <>
+                                {tab.label}
+                                <span className="rounded-full bg-selected px-1.5 text-xs text-fg-muted tabular-nums">
+                                    {tab.count}
+                                </span>
+                            </>
+                        ),
+                    }))}
+                />
 
                 {groups.length === 0 &&
                     (filter === 'open' ? (

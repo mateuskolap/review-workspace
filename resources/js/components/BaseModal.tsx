@@ -1,87 +1,52 @@
-import { X } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 
 import { cx } from '@/classes';
-import BaseButton from '@/components/BaseButton';
+import {
+    GlassDialog,
+    GlassDialogContent,
+    GlassDialogDescription,
+    GlassDialogFooter,
+    GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog';
 
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title: string;
     description?: string;
+    /** The pane's width: the kit's 28rem for a short form, wider for settings and lists. */
     width?: 'md' | 'lg';
-    placement?: 'center' | 'top';
-    /** Drops the title bar, for dialogs that lay out their own top, such as the command palette. */
+    /** Keeps the title for screen readers only, for panes that lay out their own top, such as the command palette. */
     bare?: boolean;
-    onKeyDown?: (event: KeyboardEvent<HTMLDialogElement>) => void;
-    children: ReactNode;
+    /** The answers, written Cancel first: GlassDialogClose parts. */
+    footer?: ReactNode;
+    onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
+    children?: ReactNode;
 }
 
-const widths = { md: 'max-w-lg', lg: 'max-w-2xl' };
-const placements = { center: 'm-auto', top: 'mx-auto mt-[12vh]' };
+// The kit's own width class comes first in the pane, so a wider one has to win outright.
+const widths = { md: '', lg: 'w-[min(40rem,calc(100%-2rem))]!' };
 
+/** The panel's dialog: a Liquid Glass pane over the dimmed page, which scrolls its content, never itself. */
 export default function BaseModal({
     open,
     onOpenChange,
     title,
     description,
     width = 'md',
-    placement = 'center',
     bare = false,
+    footer,
     onKeyDown,
     children,
 }: Props) {
-    const dialog = useRef<HTMLDialogElement>(null);
-
-    useEffect(() => {
-        const element = dialog.current;
-
-        if (!element || element.open === open) {
-            return;
-        }
-
-        if (open) {
-            element.showModal();
-            // Chrome would focus the first button and paint its focus ring, so focus the dialog unless a field asks for it with data-autofocus (React's autoFocus runs before the dialog opens)...
-            (element.querySelector<HTMLElement>('[data-autofocus]') ?? element).focus();
-        } else {
-            element.close();
-        }
-    }, [open]);
-
     return (
-        <dialog
-            ref={dialog}
-            tabIndex={-1}
-            className={cx(
-                'max-h-[85vh] w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-raised p-0 text-fg shadow-2xl shadow-black/10 outline-none open:flex open:animate-dialog-in backdrop:bg-backdrop open:backdrop:animate-fade-in',
-                widths[width],
-                placements[placement],
-            )}
-            aria-label={title}
-            onClose={() => onOpenChange(false)}
-            onClick={(event) => event.target === dialog.current && onOpenChange(false)}
-            onKeyDown={onKeyDown}
-        >
-            {!bare && (
-                <header className="flex shrink-0 items-start justify-between gap-4 px-6 pt-5 pb-4">
-                    <div className="flex flex-col gap-1">
-                        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-                        {description && <p className="text-sm text-fg-muted">{description}</p>}
-                    </div>
-                    <BaseButton
-                        variant="ghost"
-                        size="icon"
-                        className="-mt-1 -mr-2"
-                        aria-label="Fechar"
-                        title="Fechar (Esc)"
-                        onClick={() => onOpenChange(false)}
-                    >
-                        <X />
-                    </BaseButton>
-                </header>
-            )}
-            <div className={cx('min-h-0 overflow-y-auto', !bare && 'px-6 pb-6')}>{open && children}</div>
-        </dialog>
+        <GlassDialog open={open} onOpenChange={(next) => onOpenChange(next)}>
+            <GlassDialogContent className={widths[width]} onKeyDown={onKeyDown}>
+                <GlassDialogTitle className={cx(bare && 'sr-only')}>{title}</GlassDialogTitle>
+                {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
+                {children && <div className="-mx-[22px] min-h-0 overflow-y-auto px-[22px]">{children}</div>}
+                {footer && <GlassDialogFooter>{footer}</GlassDialogFooter>}
+            </GlassDialogContent>
+        </GlassDialog>
     );
 }
