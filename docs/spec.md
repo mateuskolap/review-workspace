@@ -332,6 +332,12 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 19 | Mudar só linhas em branco entre símbolos gera passo? | Não, salvo quando é a única mudança do arquivo, que então vira um bloco para não sumir do roteiro (seção 8.1). |
 | 20 | O que acontece quando a análise de uma rodada falha? | A rodada passa para o status `failed` e a página da revisão avisa que não foi possível analisar a mudança. A análise é refeita ao abrir uma nova revisão (seção 13). |
 | 21 | Como se reconhece um arquivo gerado? | Por uma lista de lockfiles conhecidos, por `public/build/` e pelo atributo `linguist-generated` no `.gitattributes` lido do commit revisado; o atributo explícito vale mais que a lista (seção 8.1). |
+| 22 | Onde fica a tela de três colunas? | Em uma página própria por passo, `/reviews/{revisão}/steps/{passo}`, o que faz a URL refletir o passo atual. A página da revisão continua como visão geral (metadados, aviso de não commitados, arquivos alterados e roteiro) e leva à tela com "Começar a revisão" ou "Continuar a revisão", que abre o primeiro passo pendente (seção 9). |
+| 23 | Passos gerados também recebem decisão? | Sim, como qualquer passo, e contam no progresso da rodada. Só o diff vem recolhido, com um botão para mostrá-lo (seção 9). |
+| 24 | Como se desfaz ou troca uma decisão? | Enquanto a rodada está em revisão, basta decidir de novo. Escolher de novo a decisão já marcada (`a` ou `d`, ou o botão) ou usar "Desfazer" volta o passo para pendente. Cada passo tem no máximo um pedido pendente: trocar ou desfazer a decisão apaga o pedido, e pedir de novo substitui o texto. Pedir alteração exige texto; pedir reversão aceita texto vazio. |
+| 25 | `u` vai para onde? | Para o próximo passo pendente depois do atual, voltando ao início do roteiro se não houver nenhum adiante. Passos com dúvida não contam como pendentes (seção 9.1). |
+| 26 | Como se conta o tempo por passo? | O navegador soma só os segundos com a aba visível e envia ao servidor ao trocar de passo, ao esconder ou fechar a aba e a cada 30 segundos. O servidor só aceita tempo de rodadas em revisão (seção 12.1). |
+| 27 | Onde se escreve o texto de um pedido de alteração ou reversão? | Em um painel fixo na base da coluna central, e não em um modal: o diff continua visível e rolável enquanto o revisor escreve. `Ctrl+Enter` salva e `Esc` cancela; trocar de passo fecha o painel (seção 9.1). |
 
 ## 16. Questões em aberto
 

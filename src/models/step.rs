@@ -1,9 +1,9 @@
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::ReviewRound;
+use crate::models::{ChangeRequest, ReviewRound};
 
 /// One unit of a round's review script: usually a changed symbol, otherwise a block of changed lines.
 #[model]
@@ -23,11 +23,18 @@ pub struct Step {
     #[serde(skip)]
     pub diff: String,
     pub lines_changed: u32,
+    #[default]
+    pub decision: Decision,
+    /// The time the reviewer spent on the step, counted only while the tab was visible.
+    #[default]
+    pub time_spent_seconds: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
     #[belongs_to]
     pub round: BelongsTo<ReviewRound>,
+    #[has_many]
+    pub change_requests: HasMany<ChangeRequest>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -67,6 +74,18 @@ pub enum ChangeType {
     Modified,
     Deleted,
     Renamed,
+}
+
+/// What the reviewer decided about a step; it can be changed or undone while the round is open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    #[default]
+    Pending,
+    Approved,
+    ChangeRequested,
+    Doubt,
+    RevertRequested,
 }
 
 #[factory(Step)]

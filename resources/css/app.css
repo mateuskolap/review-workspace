@@ -200,6 +200,15 @@
         font-variant-ligatures: var(--code-ligatures);
     }
 
+    /*
+     * Shiki leaves each token's colors for both themes in variables; light-dark() picks the one in use. The light
+     * theme is darkened a little so comments keep 4.5:1 over the tinted lines of added and removed code.
+     */
+    .token {
+        color: light-dark(color-mix(in oklab, var(--shiki-light, var(--fg)) 82%, black), var(--shiki-dark, var(--fg)));
+        font-style: light-dark(var(--shiki-light-font-style, normal), var(--shiki-dark-font-style, normal));
+    }
+
     ::selection {
         background-color: var(--selection);
     }
