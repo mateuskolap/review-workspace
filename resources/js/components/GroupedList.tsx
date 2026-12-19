@@ -26,7 +26,9 @@ export function GroupedListItem({ inset = 'text', className, ...props }: ItemPro
     return (
         <li
             className={cx(
-                'relative not-first:before:absolute not-first:before:top-0 not-first:before:right-4 not-first:before:h-px not-first:before:bg-separator not-first:before:transition-opacity',
+                // The separator stays out of the row's flow in every state: hover adds the pseudo-element even on the
+                // first row, and as a flex item it would push the row's content aside.
+                'relative before:pointer-events-none before:absolute not-first:before:top-0 not-first:before:right-4 not-first:before:h-px not-first:before:bg-separator not-first:before:transition-opacity',
                 inset === 'icon' ? 'not-first:before:left-[68px]' : 'not-first:before:left-4',
                 // The hairlines around a highlighted row step aside, so the pill reads as one shape.
                 'hover:before:opacity-0 focus-within:before:opacity-0 [&:focus-within+li]:before:opacity-0 [&:hover+li]:before:opacity-0',
