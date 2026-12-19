@@ -7,7 +7,8 @@ import EmptyState from '@/components/EmptyState';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import IconTile from '@/components/IconTile';
 import Pill from '@/components/Pill';
-import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass';
+import { GlassButtonGroup } from '@/components/liquid-glass';
+import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
 import {
     GlassDialog,
     GlassDialogClose,
@@ -104,7 +105,7 @@ export default function Index({ repositories }: Props) {
                                     className="shrink-0 bg-raised text-fg-muted"
                                     aria-label={`Ações de ${repository.name}`}
                                 >
-                                    <GlassButtonGroupItem asChild>
+                                    <BaseButtonGroupItem asChild>
                                         <Link
                                             href={`/reviews/create?repository=${repository.id}`}
                                             aria-label={`Nova revisão em ${repository.name}`}
@@ -112,21 +113,21 @@ export default function Index({ repositories }: Props) {
                                         >
                                             <GitPullRequestCreateArrow />
                                         </Link>
-                                    </GlassButtonGroupItem>
-                                    <GlassButtonGroupItem
+                                    </BaseButtonGroupItem>
+                                    <BaseButtonGroupItem
                                         aria-label={`Editar ${repository.name}`}
                                         title="Editar"
                                         onClick={() => openForm(repository)}
                                     >
                                         <Pencil />
-                                    </GlassButtonGroupItem>
-                                    <GlassButtonGroupItem
+                                    </BaseButtonGroupItem>
+                                    <BaseButtonGroupItem
                                         aria-label={`Remover ${repository.name}`}
                                         title="Remover"
                                         onClick={() => confirmRemoval(repository)}
                                     >
                                         <Trash2 />
-                                    </GlassButtonGroupItem>
+                                    </BaseButtonGroupItem>
                                 </GlassButtonGroup>
                             </GroupedListItem>
                         ))}

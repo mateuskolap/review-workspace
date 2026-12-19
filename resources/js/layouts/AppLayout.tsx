@@ -6,7 +6,8 @@ import AppearanceDialog from '@/components/AppearanceDialog';
 import BaseButton from '@/components/BaseButton';
 import CommandPalette from '@/components/CommandPalette';
 import KeyboardKey from '@/components/KeyboardKey';
-import { GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass';
+import { GlassButtonGroup, GlassTabs } from '@/components/liquid-glass';
+import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
 import { GlassToaster } from '@/components/liquid-glass/glass-toast';
 import ShortcutsDialog from '@/components/ShortcutsDialog';
 import { useShortcutKeys, useShortcuts } from '@/hooks/useShortcuts';
@@ -121,18 +122,18 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             className="w-full text-fg-muted"
                             aria-label="Preferências"
                         >
-                            <GlassButtonGroupItem className="flex-1 gap-2" onClick={() => setAppearanceOpen(true)}>
+                            <BaseButtonGroupItem className="flex-1 gap-2" onClick={() => setAppearanceOpen(true)}>
                                 <Palette />
                                 Aparência
-                            </GlassButtonGroupItem>
-                            <GlassButtonGroupItem
+                            </BaseButtonGroupItem>
+                            <BaseButtonGroupItem
                                 className="flex-1 gap-2"
                                 title="Atalhos de teclado (?)"
                                 onClick={() => setHelpOpen((open) => !open)}
                             >
                                 <Keyboard />
                                 Atalhos
-                            </GlassButtonGroupItem>
+                            </BaseButtonGroupItem>
                         </GlassButtonGroup>
                     </div>
                 </div>

@@ -10,7 +10,8 @@ import DiffView from '@/components/DiffView';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
 import Pill from '@/components/Pill';
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupText } from '@/components/liquid-glass';
+import { GlassButtonGroup, GlassButtonGroupText } from '@/components/liquid-glass';
+import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import StepList from '@/components/StepList';
 import { decisions } from '@/decisions';
@@ -237,25 +238,25 @@ export default function Show({ review, round, steps, step, diff, change_request 
                     <span className="shrink-0 text-fg-muted">Rodada {round.number}</span>
 
                     <GlassButtonGroup size="sm" className="ml-auto shrink-0 bg-raised text-fg" aria-label="Passos">
-                        <GlassButtonGroupItem
+                        <BaseButtonGroupItem
                             aria-label="Passo anterior"
                             title="Passo anterior (k)"
                             disabled={index <= 0}
                             onClick={() => go(steps[index - 1])}
                         >
                             <ChevronUp />
-                        </GlassButtonGroupItem>
+                        </BaseButtonGroupItem>
                         <GlassButtonGroupText className="min-w-24 text-center text-fg-muted tabular-nums">
                             Passo {step.position} de {steps.length}
                         </GlassButtonGroupText>
-                        <GlassButtonGroupItem
+                        <BaseButtonGroupItem
                             aria-label="Próximo passo"
                             title="Próximo passo (j)"
                             disabled={index >= steps.length - 1}
                             onClick={() => go(steps[index + 1])}
                         >
                             <ChevronDown />
-                        </GlassButtonGroupItem>
+                        </BaseButtonGroupItem>
                     </GlassButtonGroup>
                 </header>
 
@@ -335,7 +336,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
                                             const isPicked = step.decision === action.decision;
 
                                             return (
-                                                <GlassButtonGroupItem
+                                                <BaseButtonGroupItem
                                                     key={action.decision}
                                                     aria-pressed={isPicked}
                                                     className={cx('gap-2', isPicked && `rounded-full ${style.active}`)}
@@ -344,7 +345,7 @@ export default function Show({ review, round, steps, step, diff, change_request 
                                                     <style.icon className={style.text} aria-hidden="true" />
                                                     {action.label}
                                                     <KeyboardKey>{action.key}</KeyboardKey>
-                                                </GlassButtonGroupItem>
+                                                </BaseButtonGroupItem>
                                             );
                                         })}
                                     </GlassButtonGroup>

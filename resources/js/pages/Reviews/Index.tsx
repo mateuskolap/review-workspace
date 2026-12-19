@@ -1,11 +1,13 @@
 import { Head, router } from '@inertiajs/react';
 import { ChevronRight, CircleCheck, FolderGit2, GitBranch, ListChecks, Plus } from 'lucide-react';
 
+import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
 import { GroupedList, GroupedListItem, GroupedListLink } from '@/components/GroupedList';
 import IconTile from '@/components/IconTile';
-import { GlassTabs } from '@/components/liquid-glass';
+import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
+import { GlassButtonGroup } from '@/components/liquid-glass';
 import PageHeader from '@/components/PageHeader';
 import { formatDateTime } from '@/format';
 import { useShortcuts } from '@/hooks/useShortcuts';
@@ -68,25 +70,25 @@ export default function Index({ reviews, filter, open, completed }: Props) {
             />
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-8 py-8">
-                <GlassTabs
-                    aria-label="Situação das revisões"
-                    value={filter}
-                    onValueChange={(status) =>
-                        router.visit(tabs.find((tab) => tab.status === status)?.href ?? '/reviews')
-                    }
-                    className="w-fit"
-                    options={tabs.map((tab) => ({
-                        value: tab.status,
-                        label: (
-                            <>
+                <GlassButtonGroup className="w-fit bg-raised text-fg" aria-label="Situação das revisões">
+                    {tabs.map((tab) => {
+                        const isPicked = tab.status === filter;
+
+                        return (
+                            <BaseButtonGroupItem
+                                key={tab.status}
+                                aria-pressed={isPicked}
+                                className={cx('gap-2', isPicked ? 'bg-selected' : 'text-fg-muted')}
+                                onClick={() => !isPicked && router.visit(tab.href)}
+                            >
                                 {tab.label}
-                                <span className="rounded-full bg-selected px-1.5 text-xs text-fg-muted tabular-nums">
+                                <span className="rounded-full bg-fill-strong px-1.5 text-xs text-fg-muted tabular-nums">
                                     {tab.count}
                                 </span>
-                            </>
-                        ),
-                    }))}
-                />
+                            </BaseButtonGroupItem>
+                        );
+                    })}
+                </GlassButtonGroup>
 
                 {groups.length === 0 &&
                     (filter === 'open' ? (
