@@ -3,8 +3,11 @@
 mod generated;
 mod language;
 mod order;
+mod php;
 mod resolve;
 mod rust;
+mod syntax;
+mod typescript;
 
 use std::collections::HashMap;
 
@@ -134,8 +137,8 @@ fn file_steps(file: &FileDiff, sources: &dyn Sources) -> Vec<Candidate> {
         return hunk_steps(file, Some(language.name()));
     };
 
-    let before = Outline::new(language, &before);
-    let after = Outline::new(language, &after);
+    let before = Outline::new(language, file.before_path(), &before);
+    let after = Outline::new(language, &file.path, &after);
 
     let mut groups = group_lines(file, &before, &after);
     let changed_owners: Vec<String> = groups
@@ -250,7 +253,13 @@ fn symbol_step(
             .any(|other| other != key && (before.is_inside(other, key) || after.is_inside(other, key)));
 
         // A new or removed `impl` is just the wrapper of its methods, which have steps of their own...
-        if framing_only && (!wholly || has_nested_change) {
+        // ...but a class keeps one, as its header says what it extends.
+        let stands_alone = symbol
+            .container
+            .as_ref()
+            .is_some_and(|container| container.stands_alone);
+
+        if framing_only && (!wholly || (has_nested_change && !stands_alone)) {
             return None;
         }
     }
@@ -260,7 +269,7 @@ fn symbol_step(
     let lines_changed = changed(&group.entries);
 
     // What a symbol uses is read from the version that is shown: the old one for a symbol that was removed...
-    let imports = if new.is_some() { &after.imports } else { &before.imports };
+    let shown = if new.is_some() { after } else { before };
 
     let draft = StepDraft {
         kind: StepKind::Symbol,
@@ -276,12 +285,16 @@ fn symbol_step(
     };
     let node = Node {
         file: file.path.clone(),
-        module: language.module_path(&file.path),
+        family: language.family(),
+        module: shown
+            .namespace
+            .clone()
+            .unwrap_or_else(|| language.module_path(&file.path)),
         path: symbol.path.clone(),
         kind: symbol.kind,
         is_test: symbol.is_test || language.is_test_file(&file.path),
         references: symbol.references.clone(),
-        imports: imports.clone(),
+        imports: shown.imports.clone(),
     };
 
     Some(Candidate {
@@ -313,6 +326,7 @@ fn is_framing(file: &FileDiff, entry: &Entry, old: Option<&Symbol>, new: Option<
 struct Outline {
     symbols: Vec<Symbol>,
     imports: Vec<Import>,
+    namespace: Option<Vec<String>>,
     /// A name for each symbol that is the same in the old and the new version, even among symbols with the same name.
     keys: Vec<String>,
     /// For each line, counting from 0, the innermost symbol that contains it.
@@ -320,8 +334,12 @@ struct Outline {
 }
 
 impl Outline {
-    fn new(language: &dyn Language, source: &str) -> Self {
-        let Parsed { symbols, imports } = language.parse(source);
+    fn new(language: &dyn Language, path: &str, source: &str) -> Self {
+        let Parsed {
+            symbols,
+            imports,
+            namespace,
+        } = language.parse(path, source);
         let mut seen: HashMap<String, usize> = HashMap::new();
 
         let keys = symbols
@@ -349,6 +367,7 @@ impl Outline {
         Self {
             symbols,
             imports,
+            namespace,
             keys,
             owners,
         }

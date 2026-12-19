@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use laravel::process::Process;
 use tempfile::TempDir;
 
+pub mod script;
+
 /// A git repository in a temporary folder, removed when dropped.
 pub struct GitRepository {
     _dir: TempDir,

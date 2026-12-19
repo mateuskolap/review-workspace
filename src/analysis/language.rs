@@ -1,17 +1,26 @@
 use std::ops::RangeInclusive;
 
+use crate::analysis::php::Php;
 use crate::analysis::rust::Rust;
+use crate::analysis::typescript::{JAVASCRIPT, TSX, TYPESCRIPT};
 use crate::models::SymbolKind;
 
 /// What the analysis needs from a programming language, so each one plugs in without touching the core.
 pub trait Language: Sync {
-    /// The name stored on steps (`rust`).
+    /// The name stored on steps (`rust`), which is also the grammar the diff is highlighted with.
     fn name(&self) -> &'static str;
+
+    /// The languages whose code can use each other's symbols share a family (TypeScript imports JavaScript), and
+    /// a dependency never crosses families.
+    fn family(&self) -> &'static str {
+        self.name()
+    }
 
     fn handles(&self, path: &str) -> bool;
 
-    /// What `source` declares and what it imports, with the symbols' outer ones before the ones nested in them.
-    fn parse(&self, source: &str) -> Parsed;
+    /// What the file at `path` declares and what it imports, with the symbols' outer ones before the ones nested
+    /// in them.
+    fn parse(&self, path: &str, source: &str) -> Parsed;
 
     /// Where a file sits in the language's module tree (`src/cart/mod.rs` is `cart`), to tell apart symbols that
     /// share a name.
@@ -26,6 +35,8 @@ pub trait Language: Sync {
 pub struct Parsed {
     pub symbols: Vec<Symbol>,
     pub imports: Vec<Import>,
+    /// The module the file says it belongs to (a PHP `namespace`), which wins over the one its path gives.
+    pub namespace: Option<Vec<String>>,
 }
 
 /// A name brought into a file from another module: `use crate::cart::total;`.
@@ -58,7 +69,8 @@ pub struct Symbol {
     pub lines: RangeInclusive<u32>,
     /// The index of the symbol this one is nested in.
     pub parent: Option<usize>,
-    /// Set for symbols that hold others (`impl`, `trait`, `mod`), the only ones with a header and a closing line.
+    /// Set for symbols that hold others (`impl`, `trait`, `mod`, a class), the only ones with a header and a
+    /// closing line.
     pub container: Option<Container>,
     /// The modules and the type the symbol sits in, then its own name: what other code writes to reach it.
     pub path: Vec<String>,
@@ -75,9 +87,12 @@ pub struct Container {
     pub header: RangeInclusive<u32>,
     /// The line that closes its body.
     pub closing: u32,
+    /// Whether the container has a step of its own whenever it is created or removed, as a class does: its
+    /// header says what it extends, which none of its methods show. A Rust `impl` is only the wrapper of its items.
+    pub stands_alone: bool,
 }
 
-static LANGUAGES: [&dyn Language; 1] = [&Rust];
+static LANGUAGES: [&dyn Language; 5] = [&Rust, &Php, &TYPESCRIPT, &TSX, &JAVASCRIPT];
 
 /// The language a file is analyzed as, when one is supported.
 pub fn for_path(path: &str) -> Option<&'static dyn Language> {
