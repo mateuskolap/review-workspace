@@ -19,10 +19,24 @@ function kindLabel(step: Step): string {
     return step.symbol_name ?? 'Bloco';
 }
 
-// Keeps the current step in view when the keyboard moves through a long script...
+// A click picks something already in view, so the list must stay exactly where it is; only the keyboard
+// and a freshly loaded page bring the current step into view...
+let clicked = false;
+
+function rememberClick(event: MouseEvent): void {
+    // A click with a modifier opens another tab instead of navigating...
+    clicked = !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+}
+
 watch(
     () => props.currentId,
     async () => {
+        if (clicked) {
+            clicked = false;
+
+            return;
+        }
+
         await nextTick();
         document.querySelector('[data-current-step]')?.scrollIntoView({ block: 'nearest' });
     },
@@ -36,6 +50,8 @@ watch(
             <Link
                 :href="`/reviews/${reviewId}/steps/${step.id}`"
                 preserve-scroll
+                preserve-state
+                @click="rememberClick"
                 class="flex items-start gap-3 border-l-[3px] px-3 py-2.5 transition-colors duration-150 hover:bg-selected/60 focus-visible:-outline-offset-2"
                 :class="step.id === currentId ? 'border-l-accent bg-selected' : 'border-l-transparent'"
                 :aria-current="step.id === currentId ? 'step' : undefined"
