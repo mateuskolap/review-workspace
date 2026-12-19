@@ -133,7 +133,7 @@ function optionId(index: number): string {
             :aria-expanded="open"
             :aria-controls="open ? listId : undefined"
             :disabled="disabled"
-            class="flex h-9 w-full items-center rounded-md border border-border-strong bg-canvas pr-9 pl-3 text-left text-fg transition-colors duration-150 hover:border-fg-subtle aria-invalid:border-danger disabled:opacity-60 disabled:hover:border-border-strong"
+            class="flex h-9 w-full items-center rounded-md border border-border-strong bg-canvas pr-9 pl-3 text-left text-fg transition-colors duration-100 hover:border-fg-subtle aria-invalid:border-danger disabled:opacity-60 disabled:hover:border-border-strong"
             @mousedown="open && $event.preventDefault()"
             @click="open ? close(true) : show()"
             @keydown="onTriggerKeydown"
@@ -142,7 +142,7 @@ function optionId(index: number): string {
             <span v-else class="truncate font-sans text-base text-fg-subtle">{{ placeholder }}</span>
         </button>
         <ChevronDown
-            class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-subtle transition-transform duration-150"
+            class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-subtle transition-transform spring-snappy"
             :class="{ 'rotate-180': open }"
             aria-hidden="true"
         />
@@ -151,7 +151,7 @@ function optionId(index: number): string {
         <div
             v-if="open"
             ref="popover"
-            class="absolute top-full left-0 z-20 mt-1 flex w-full origin-top animate-dialog-in flex-col overflow-hidden rounded-lg border border-border bg-raised shadow-lg shadow-black/10"
+            class="material absolute top-full left-0 z-20 mt-1 flex w-full origin-top animate-pop-in flex-col overflow-hidden rounded-lg border border-border/60 shadow-lg"
         >
             <div class="flex items-center gap-2 border-b border-border px-3">
                 <Search class="shrink-0 text-fg-subtle" aria-hidden="true" />
@@ -189,7 +189,7 @@ function optionId(index: number): string {
                     :key="option"
                     role="option"
                     :aria-selected="option === model"
-                    class="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 transition-colors duration-100"
+                    class="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 transition-colors duration-100 active:bg-selected"
                     :class="index === activeIndex ? 'bg-selected text-fg' : 'text-fg-muted'"
                     @mousemove="activeIndex = index"
                     @click="choose(option)"

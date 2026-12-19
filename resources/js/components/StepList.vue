@@ -52,7 +52,7 @@ watch(
                 preserve-scroll
                 preserve-state
                 @click="rememberClick"
-                class="flex items-start gap-3 border-l-[3px] px-3 py-2.5 transition-colors duration-150 hover:bg-selected/60 focus-visible:-outline-offset-2"
+                class="flex items-start gap-3 border-l-[3px] px-3 py-2.5 transition-colors duration-100 hover:bg-selected/60 active:bg-selected focus-visible:-outline-offset-2"
                 :class="step.id === currentId ? 'border-l-accent bg-selected' : 'border-l-transparent'"
                 :aria-current="step.id === currentId ? 'step' : undefined"
                 :data-current-step="step.id === currentId ? '' : undefined"

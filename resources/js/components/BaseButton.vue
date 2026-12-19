@@ -13,10 +13,10 @@ withDefaults(
 );
 
 const variants = {
-    primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
-    secondary: 'border border-border-strong bg-raised text-fg hover:bg-selected',
-    ghost: 'text-fg-muted hover:bg-selected hover:text-fg',
-    danger: 'bg-danger text-danger-fg hover:bg-danger-hover',
+    primary: 'bg-accent text-accent-fg hover:bg-accent-hover active:bg-accent-hover',
+    secondary: 'border border-border-strong bg-raised text-fg shadow-sm hover:bg-selected',
+    ghost: 'text-fg-muted hover:bg-selected hover:text-fg active:bg-selected',
+    danger: 'bg-danger text-danger-fg hover:bg-danger-hover active:bg-danger-hover',
 };
 
 const sizes = {
@@ -30,7 +30,7 @@ const sizes = {
         :is="href ? Link : 'button'"
         :href="href"
         :type="href ? undefined : type"
-        class="inline-flex shrink-0 items-center justify-center rounded-md font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50"
+        class="press inline-flex shrink-0 items-center justify-center rounded-md font-medium disabled:pointer-events-none disabled:opacity-50"
         :class="[variants[variant], sizes[size]]"
     >
         <slot />

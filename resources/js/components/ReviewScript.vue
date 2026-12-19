@@ -49,7 +49,7 @@ defineProps<{
         >
             <Link
                 :href="`/reviews/${reviewId}/steps/${step.id}`"
-                class="flex items-center gap-4 py-3.5 pr-5 pl-[17px] focus-visible:-outline-offset-2"
+                class="flex items-center gap-4 py-3.5 pr-5 pl-[17px] active:bg-selected/60 focus-visible:-outline-offset-2"
             >
                 <span class="w-8 shrink-0 text-right font-mono text-code text-fg-muted tabular-nums">
                     {{ step.position }}

@@ -12,7 +12,7 @@ const model = defineModel<T>({ required: true });
 
 <template>
     <label
-        class="group relative flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-canvas p-3 transition-colors duration-150 hover:border-border-strong has-checked:border-accent has-checked:bg-accent-soft/40 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+        class="group press relative flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-canvas p-3 [--press-scale:0.98] hover:border-border-strong has-checked:border-accent has-checked:bg-accent-soft/40 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
     >
         <input v-model="model" type="radio" class="sr-only" :name="name" :value="value" />
         <span class="flex items-center justify-between gap-2 text-sm font-medium text-fg">

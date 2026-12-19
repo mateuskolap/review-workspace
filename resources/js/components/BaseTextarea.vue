@@ -15,6 +15,6 @@ const model = defineModel<string>({ required: true });
         v-model="model"
         :placeholder="placeholder"
         :rows="rows"
-        class="w-full resize-y rounded-md border border-border-strong bg-canvas px-3 py-2 text-fg transition-colors duration-150 placeholder:text-fg-subtle hover:border-fg-subtle aria-invalid:border-danger disabled:opacity-60"
+        class="w-full resize-y rounded-md border border-border-strong bg-canvas px-3 py-2 text-fg transition-colors duration-100 placeholder:text-fg-subtle hover:border-fg-subtle aria-invalid:border-danger disabled:opacity-60"
     />
 </template>

@@ -96,7 +96,7 @@ function select(destination: Destination | undefined): void {
                 :key="destination.href"
                 role="option"
                 :aria-selected="index === activeIndex"
-                class="flex h-9 cursor-pointer items-center gap-3 rounded-md px-3 transition-colors duration-100"
+                class="flex h-9 cursor-pointer items-center gap-3 rounded-md px-3 transition-colors duration-100 active:bg-selected"
                 :class="index === activeIndex ? 'bg-selected text-fg' : 'text-fg-muted'"
                 @mousemove="activeIndex = index"
                 @click="select(destination)"

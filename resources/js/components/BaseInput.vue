@@ -11,6 +11,6 @@ const model = defineModel<string>({ required: true });
     <input
         v-model="model"
         :placeholder="placeholder"
-        class="h-9 w-full rounded-md border border-border-strong bg-canvas px-3 text-fg transition-colors duration-150 placeholder:text-fg-subtle hover:border-fg-subtle aria-invalid:border-danger disabled:opacity-60"
+        class="h-9 w-full rounded-md border border-border-strong bg-canvas px-3 text-fg transition-colors duration-100 placeholder:text-fg-subtle hover:border-fg-subtle aria-invalid:border-danger disabled:opacity-60"
     />
 </template>
