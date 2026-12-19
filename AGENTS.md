@@ -18,6 +18,7 @@ It is a full-stack Laravel for Rust application with an Inertia + Vue 3 + TypeSc
 - `resources/js/pages/` — Inertia Vue page components.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 - `docs/spec.md` — Product specification: scope, flows, data model, and the decision log. Update it whenever a decision changes.
+- `docs/roadmap.md` — Implementation roadmap: v1 split into sequential tasks (T00–T19), the protocol every task agent follows, and the status table. When asked to execute a task, follow its protocol and do only that task.
 
 ## Commands
 
