@@ -9,13 +9,19 @@
             // Applies the saved appearance and sidebar state before the first paint, so neither flashes on reload.
             try {
                 const saved = JSON.parse(localStorage.getItem('appearance') || 'null') || {};
-                const keys = ['theme', 'fontUi', 'fontCode', 'codeSize', 'ligatures'];
+                const keys = ['fontUi', 'fontCode', 'codeSize', 'ligatures'];
 
                 for (const key of keys) {
                     if (typeof saved[key] === 'string') {
                         document.documentElement.dataset[key] = saved[key];
                     }
                 }
+
+                // data-theme holds the theme in use, never "system": the glass components read it as light or dark.
+                const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches;
+                const theme = saved.theme === 'light' || saved.theme === 'dark' ? saved.theme : prefersDark ? 'dark' : 'light';
+
+                document.documentElement.dataset.theme = theme;
 
                 if (localStorage.getItem('sidebar') === 'closed') {
                     document.documentElement.dataset.sidebar = 'closed';
@@ -25,7 +31,8 @@
             }
         </script>
 
-        {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
+        {{ vite_react_refresh() }}
+        {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
         {{ inertia_head }}
     </head>
     <body class="antialiased">

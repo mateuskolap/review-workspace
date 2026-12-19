@@ -1,0 +1,217 @@
+import { useForm, useHttp } from '@inertiajs/react';
+import { LoaderCircle } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+
+import { cx } from '@/classes';
+import BaseField from '@/components/BaseField';
+import BaseInput from '@/components/BaseInput';
+import BaseModal from '@/components/BaseModal';
+import BaseSelect from '@/components/BaseSelect';
+import { GlassDialogClose } from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import type { Repository } from '@/types/models';
+
+interface Inspection {
+    path: string;
+    name: string;
+    default_branch: string | null;
+    branches: string[];
+}
+
+interface Props {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** The repository being edited; without it, the dialog registers a new one. */
+    repository?: Repository | null;
+}
+
+/**
+ * Registers or edits a repository in a dialog over the page it was opened from. The path is read on blur to suggest the
+ * name and to list the branches; when editing, it is read as the dialog opens, so the branch list is ready.
+ */
+export default function RepositoryDialog({ open, onOpenChange, repository = null }: Props) {
+    const formId = useId();
+
+    const form = useForm({ path: '', name: '', default_branch: '' });
+    const inspection = useHttp<{ path: string; repository: number | null }, Inspection>({
+        path: '',
+        repository: null,
+    });
+
+    const [branches, setBranches] = useState<string[]>([]);
+    const [inspectedPath, setInspectedPath] = useState('');
+    const [suggestedName, setSuggestedName] = useState<string | null>(null);
+
+    const pathError = form.errors.path ?? inspection.errors.path;
+    const pathHint = inspection.processing ? 'Lendo o repositório…' : 'O caminho absoluto da raiz do repositório git.';
+    const branchPlaceholder =
+        branches.length === 0 ? 'Informe o caminho para listar as branches' : 'Escolha uma branch';
+
+    // Each opening starts from the repository as it is, or from an empty form.
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        form.setData({
+            path: repository?.path ?? '',
+            name: repository?.name ?? '',
+            default_branch: repository?.default_branch ?? '',
+        });
+        form.clearErrors();
+        inspection.clearErrors();
+        setBranches([]);
+        setInspectedPath('');
+        setSuggestedName(null);
+
+        if (repository) {
+            void inspect(repository.path);
+        }
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- resets only when the dialog opens
+    }, [open, repository]);
+
+    /** Reads the repository at the path and fills in the suggestions, without overwriting a name the reviewer typed. */
+    async function inspect(path: string): Promise<void> {
+        setInspectedPath(path);
+        form.clearErrors('path');
+        inspection.cancel();
+        inspection.clearErrors();
+        // The repository being edited may keep its own path, so the inspection leaves it out of the duplicate check.
+        inspection.transform(() => ({ path, repository: repository?.id ?? null }));
+
+        const result = await inspection.get('/repository-inspection').catch(() => undefined);
+
+        if (!result) {
+            setBranches([]);
+
+            return;
+        }
+
+        setBranches(result.branches);
+        setSuggestedName(result.name);
+        form.setData((data) => ({
+            ...data,
+            name: data.name === '' || data.name === suggestedName ? result.name : data.name,
+            default_branch: result.branches.includes(data.default_branch)
+                ? data.default_branch
+                : (result.default_branch ?? ''),
+        }));
+    }
+
+    function inspectTypedPath(): void {
+        const path = form.data.path.trim();
+
+        if (path !== '' && path !== inspectedPath) {
+            void inspect(path);
+        }
+    }
+
+    function submit(): void {
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => {
+                onOpenChange(false);
+                toast.success(repository ? 'Alterações salvas.' : 'Repositório cadastrado.');
+            },
+        };
+
+        if (repository) {
+            form.put(`/repositories/${repository.id}`, options);
+        } else {
+            form.post('/repositories', options);
+        }
+    }
+
+    return (
+        <BaseModal
+            open={open}
+            onOpenChange={onOpenChange}
+            scrollable={false}
+            title={repository ? `Editar ${repository.name}` : 'Cadastrar repositório'}
+            description={
+                repository
+                    ? 'Se a pasta mudou de lugar, informe o novo caminho.'
+                    : 'Informe a pasta de um repositório git local. O nome e a branch padrão são sugeridos a partir dela.'
+            }
+            footer={
+                <>
+                    <GlassDialogClose>Cancelar</GlassDialogClose>
+                    <GlassDialogClose variant="solid" type="submit" {...{ form: formId }} disabled={form.processing}>
+                        {repository ? 'Salvar' : 'Cadastrar'}
+                    </GlassDialogClose>
+                </>
+            }
+        >
+            <form
+                id={formId}
+                className="flex flex-col gap-5 py-1"
+                noValidate
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    submit();
+                }}
+            >
+                <BaseField label="Caminho" hint={pathHint} error={pathError}>
+                    {(control) => (
+                        <BaseInput
+                            {...control}
+                            // oxlint-disable-next-line jsx-a11y/no-autofocus -- registering starts with the path
+                            autoFocus={!repository}
+                            value={form.data.path}
+                            onChange={(path) => form.setData('path', path)}
+                            onBlur={inspectTypedPath}
+                            name="path"
+                            className="font-mono text-code"
+                            end={
+                                inspection.processing ? (
+                                    <LoaderCircle className="animate-spin text-fg-subtle" aria-hidden="true" />
+                                ) : undefined
+                            }
+                            placeholder="/home/você/projetos/meu-app"
+                            autoComplete="off"
+                            spellCheck="false"
+                        />
+                    )}
+                </BaseField>
+
+                <BaseField
+                    label="Nome"
+                    hint="Como o repositório aparece no painel. Sugerido a partir do nome da pasta."
+                    error={form.errors.name}
+                >
+                    {(control) => (
+                        <BaseInput
+                            {...control}
+                            value={form.data.name}
+                            onChange={(name) => form.setData('name', name)}
+                            name="name"
+                            placeholder="Ex.: meu-app"
+                            autoComplete="off"
+                        />
+                    )}
+                </BaseField>
+
+                <BaseField
+                    label="Branch padrão"
+                    hint="A branch base sugerida ao abrir uma revisão. Sugerida pelo origin/HEAD, ou main/master."
+                    error={form.errors.default_branch}
+                >
+                    {(control) => (
+                        <BaseSelect
+                            {...control}
+                            value={form.data.default_branch}
+                            onChange={(branch) => form.setData('default_branch', branch)}
+                            name="default_branch"
+                            className={cx(form.data.default_branch !== '' && 'font-mono text-code')}
+                            disabled={branches.length === 0}
+                            options={branches}
+                            placeholder={branchPlaceholder}
+                            searchPlaceholder="Buscar branch…"
+                            renderOption={(option) => <span className="font-mono text-code">{option}</span>}
+                        />
+                    )}
+                </BaseField>
+            </form>
+        </BaseModal>
+    );
+}

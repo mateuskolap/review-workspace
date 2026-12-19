@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -40,10 +38,6 @@ pub async fn index() -> laravel::Result<Page> {
     Ok(inertia::render("Repositories/Index", props! { repositories }))
 }
 
-pub async fn create() -> Page {
-    inertia::render("Repositories/Create", props! {})
-}
-
 pub async fn store(Valid(form): Valid<RepositoryForm>) -> laravel::Result<Redirect> {
     let local = actions::repositories::locate(&form.path, None).await?;
     ensure_branch(&local, &form.default_branch)?;
@@ -54,15 +48,8 @@ pub async fn store(Valid(form): Valid<RepositoryForm>) -> laravel::Result<Redire
     })
     .await?;
 
-    Ok(redirect!(index))
-}
-
-pub async fn edit(repository: Repository) -> Page {
-    let branches = LocalRepository::open(Path::new(&repository.path))
-        .map(|local| local.branches)
-        .unwrap_or_default();
-
-    inertia::render("Repositories/Edit", props! { repository, branches })
+    // Back to the page the dialog was opened on, such as the new review form when there was no repository yet.
+    Ok(Redirect::back())
 }
 
 pub async fn update(mut repository: Repository, Valid(form): Valid<RepositoryForm>) -> laravel::Result<Redirect> {
@@ -75,7 +62,7 @@ pub async fn update(mut repository: Repository, Valid(form): Valid<RepositoryFor
     })
     .await?;
 
-    Ok(redirect!(index))
+    Ok(Redirect::back())
 }
 
 /// Removes the repository and its reviews from the panel; its folder on disk is never touched.

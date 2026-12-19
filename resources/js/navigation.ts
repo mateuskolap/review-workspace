@@ -1,10 +1,9 @@
-import { FolderGit2, House, ListChecks, Plus } from '@lucide/vue';
-import type { Component } from 'vue';
+import { FolderGit2, House, ListChecks, Plus, type LucideIcon } from 'lucide-react';
 
 export interface Destination {
     label: string;
     href: string;
-    icon: Component;
+    icon: LucideIcon;
 }
 
 /** The panel's pages, listed by the sidebar and by the Ctrl+K palette. */

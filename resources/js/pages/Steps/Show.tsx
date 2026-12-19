@@ -1,0 +1,470 @@
+import { Head, Link, router } from '@inertiajs/react';
+import { ArrowLeft, ChevronDown, ChevronUp, MessageSquareText, Undo2 } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+
+import { cx } from '@/classes';
+import BaseButton from '@/components/BaseButton';
+import BaseField from '@/components/BaseField';
+import BaseTextarea from '@/components/BaseTextarea';
+import DiffView from '@/components/DiffView';
+import EmptyState from '@/components/EmptyState';
+import KeyboardKey from '@/components/KeyboardKey';
+import Pill from '@/components/Pill';
+import { GlassButtonGroup, GlassButtonGroupText } from '@/components/liquid-glass';
+import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import StepList from '@/components/StepList';
+import { decisions } from '@/decisions';
+import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
+import { useTimeSpent } from '@/hooks/useTimeSpent';
+import { changeTypes, kindLabel, plural } from '@/steps';
+import type { ChangeRequest, Decision, Review, ReviewRound, Step } from '@/types/models';
+
+interface Props {
+    review: Review;
+    round: ReviewRound;
+    steps: Step[];
+    step: Step;
+    diff: string;
+    change_request: ChangeRequest | null;
+}
+
+type RequestKind = 'change' | 'revert';
+
+// Visits and decisions go out one at a time: a visit that starts before a decision is saved would show stale data...
+let queue: Promise<void> = Promise.resolve();
+
+function enqueue(work: () => Promise<void>): Promise<void> {
+    queue = queue.then(work, work);
+
+    return queue;
+}
+
+export default function Show({ review, round, steps, step, diff, change_request }: Props) {
+    const isOpen = round.status === 'in_review';
+    const index = steps.findIndex((candidate) => candidate.id === step.id);
+    const title = `${review.source.head} → ${review.source.base}`;
+    const stepUrl = (target: Step) => `/reviews/${review.id}/steps/${target.id}`;
+
+    const decided = steps.filter((candidate) => candidate.decision !== 'pending').length;
+    const percent = steps.length ? Math.round((decided / steps.length) * 100) : 0;
+    const tally = (['approved', 'change_requested', 'doubt', 'revert_requested'] as const).map((decision) => ({
+        decision,
+        count: steps.filter((candidate) => candidate.decision === decision).length,
+    }));
+
+    useTimeSpent(isOpen ? `${stepUrl(step)}/time` : null);
+
+    // The columns scroll on their own, so each new step starts at the top of its diff and explanation...
+    const center = useRef<HTMLDivElement>(null);
+    const right = useRef<HTMLElement>(null);
+    const [showGenerated, setShowGenerated] = useState(false);
+    const [requestKind, setRequestKind] = useState<RequestKind | null>(null);
+    const [requestText, setRequestText] = useState('');
+    const [bodyError, setBodyError] = useState('');
+    const [saving, setSaving] = useState(false);
+    const requestField = useRef<HTMLTextAreaElement>(null);
+
+    useEffect(() => {
+        setShowGenerated(false);
+        setRequestKind(null);
+        center.current?.scrollTo({ top: 0 });
+        right.current?.scrollTo({ top: 0 });
+    }, [step.id]);
+
+    useEffect(() => {
+        if (requestKind) {
+            requestField.current?.focus();
+        }
+    }, [requestKind]);
+
+    // Keys can come faster than the page loads, so moving by one counts from the step already asked for...
+    const destination = useRef<number | null>(null);
+
+    function stepFrom(offset: number): Step | undefined {
+        return steps[steps.findIndex((candidate) => candidate.id === (destination.current ?? step.id)) + offset];
+    }
+
+    function go(target: Step | undefined): void {
+        if (!target || target.id === (destination.current ?? step.id)) {
+            return;
+        }
+
+        destination.current = target.id;
+
+        void enqueue(
+            () =>
+                new Promise((resolve) =>
+                    router.visit(stepUrl(target), {
+                        preserveScroll: true,
+                        preserveState: true,
+                        onFinish: () => {
+                            destination.current = destination.current === target.id ? null : destination.current;
+                            resolve();
+                        },
+                    }),
+                ),
+        );
+    }
+
+    function goToNextPending(): void {
+        const after = steps.slice(index + 1);
+        const before = steps.slice(0, Math.max(index, 0));
+        const next = [...after, ...before].find((candidate) => candidate.decision === 'pending');
+
+        if (next) {
+            go(next);
+
+            return;
+        }
+
+        toast.info('Não há passos pendentes.', { id: 'no-pending-steps' });
+    }
+
+    function decide(decision: Decision, body?: string): Promise<boolean> {
+        if (!isOpen) {
+            return Promise.resolve(false);
+        }
+
+        return new Promise((resolve) => {
+            void enqueue(
+                () =>
+                    new Promise<void>((done) => {
+                        setSaving(true);
+                        router.put(
+                            `${stepUrl(step)}/decision`,
+                            body === undefined ? { decision } : { decision, body },
+                            {
+                                preserveScroll: true,
+                                preserveState: true,
+                                onSuccess: () => resolve(true),
+                                onError: (errors) => {
+                                    setBodyError(errors.body ?? '');
+                                    resolve(false);
+                                },
+                                onFinish: () => {
+                                    setSaving(false);
+                                    done();
+                                },
+                            },
+                        );
+                    }),
+            );
+        });
+    }
+
+    /** Picking the decision that is already set takes it back. */
+    function toggle(decision: Decision): void {
+        void decide(step.decision === decision ? 'pending' : decision);
+    }
+
+    // The text of a request is written in a panel docked under the diff, so the code stays in view while typing...
+    function openRequest(kind: RequestKind): void {
+        if (!isOpen) {
+            return;
+        }
+
+        if (requestKind !== kind) {
+            setRequestText(change_request?.kind === kind ? (change_request.body ?? '') : '');
+            setBodyError('');
+            setRequestKind(kind);
+        } else {
+            requestField.current?.focus();
+        }
+    }
+
+    async function submitRequest(): Promise<void> {
+        if (requestKind === 'change' && requestText.trim() === '') {
+            setBodyError('Descreva a alteração que você quer.');
+
+            return;
+        }
+
+        const decision = requestKind === 'change' ? 'change_requested' : 'revert_requested';
+
+        if (await decide(decision, requestText)) {
+            setRequestKind(null);
+        }
+    }
+
+    function onRequestKeyDown(event: KeyboardEvent<HTMLFormElement>): void {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            setRequestKind(null);
+        } else if (event.key === 'Enter' && hasModifier(event)) {
+            event.preventDefault();
+            void submitRequest();
+        }
+    }
+
+    const actions = [
+        { decision: 'approved' as const, key: 'a', label: 'Aprovar', run: () => toggle('approved') },
+        { decision: 'change_requested' as const, key: 'c', label: 'Pedir alteração', run: () => openRequest('change') },
+        { decision: 'doubt' as const, key: 'd', label: 'Dúvida', run: () => toggle('doubt') },
+        { decision: 'revert_requested' as const, key: 'r', label: 'Pedir reversão', run: () => openRequest('revert') },
+    ];
+
+    useShortcuts([
+        { key: 'j', description: 'Ir para o próximo passo', handler: () => go(stepFrom(1)) },
+        { key: 'k', description: 'Voltar ao passo anterior', handler: () => go(stepFrom(-1)) },
+        { key: 'u', description: 'Ir para o próximo passo pendente', handler: goToNextPending },
+        { key: 'a', description: 'Aprovar o passo', handler: () => toggle('approved') },
+        { key: 'c', description: 'Pedir uma alteração', handler: () => openRequest('change') },
+        { key: 'd', description: 'Marcar dúvida ou adiar', handler: () => toggle('doubt') },
+        { key: 'r', description: 'Pedir a reversão', handler: () => openRequest('revert') },
+    ]);
+
+    const change = changeTypes[step.change_type];
+
+    return (
+        <>
+            <Head title={`${step.symbol_name ?? step.file_path} · ${title}`} />
+
+            {/* Positioned and clipped on purpose: the screen-reader-only texts are absolutely positioned, and without a
+                positioned ancestor each one stretches the page to where it sits in its scrolling column... */}
+            <div className="relative flex h-full min-w-0 flex-col overflow-hidden transition-[margin] duration-200 ease-out sidebar-closed:-ml-12">
+                <header className="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 transition-[padding] duration-200 ease-out sidebar-closed:pl-16">
+                    <Link
+                        href={`/reviews/${review.id}`}
+                        className="flex shrink-0 items-center gap-1.5 rounded-md text-fg-muted hover:text-fg"
+                        title="Voltar à visão geral da revisão"
+                    >
+                        <ArrowLeft aria-hidden="true" />
+                        Visão geral
+                    </Link>
+                    <h1 className="min-w-0 truncate font-semibold tracking-tight text-fg" title={title}>
+                        {title}
+                    </h1>
+                    <span className="shrink-0 text-fg-muted">Rodada {round.number}</span>
+
+                    <GlassButtonGroup size="sm" className="ml-auto shrink-0 bg-raised text-fg" aria-label="Passos">
+                        <BaseButtonGroupItem
+                            aria-label="Passo anterior"
+                            title="Passo anterior (k)"
+                            disabled={index <= 0}
+                            onClick={() => go(steps[index - 1])}
+                        >
+                            <ChevronUp />
+                        </BaseButtonGroupItem>
+                        <GlassButtonGroupText className="min-w-24 text-center text-fg-muted tabular-nums">
+                            Passo {step.position} de {steps.length}
+                        </GlassButtonGroupText>
+                        <BaseButtonGroupItem
+                            aria-label="Próximo passo"
+                            title="Próximo passo (j)"
+                            disabled={index >= steps.length - 1}
+                            onClick={() => go(steps[index + 1])}
+                        >
+                            <ChevronDown />
+                        </BaseButtonGroupItem>
+                    </GlassButtonGroup>
+                </header>
+
+                <div className="grid min-h-0 flex-1 grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)_minmax(16rem,22rem)] divide-x divide-border">
+                    <section aria-labelledby="script-title" className="flex min-h-0 flex-col">
+                        <div className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-4">
+                            <div className="flex items-baseline justify-between gap-3">
+                                <h2 id="script-title" className="font-semibold text-fg">
+                                    Roteiro
+                                </h2>
+                                <p className="text-fg-muted tabular-nums">
+                                    {decided} de {steps.length} decididos
+                                </p>
+                            </div>
+                            <div
+                                role="progressbar"
+                                aria-label="Progresso da rodada"
+                                aria-valuenow={percent}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                className="h-1.5 overflow-hidden rounded-full bg-selected"
+                            >
+                                <div
+                                    className="h-full rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none"
+                                    style={{ width: `${percent}%` }}
+                                />
+                            </div>
+                            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-fg-muted">
+                                {tally.map(({ decision, count }) => {
+                                    const style = decisions[decision];
+
+                                    return (
+                                        <li key={decision} className="flex items-center gap-1.5" title={style.label}>
+                                            <style.icon className={style.text} aria-hidden="true" />
+                                            <span className="tabular-nums">{count}</span>
+                                            <span className="sr-only">{style.label}</span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto">
+                            <StepList reviewId={review.id} steps={steps} currentId={step.id} />
+                        </div>
+                    </section>
+
+                    <section aria-labelledby="step-title" className="flex min-h-0 flex-col">
+                        <div ref={center} className="min-h-0 flex-1 overflow-y-auto">
+                            <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-6">
+                                <div className="flex flex-col gap-3">
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <Pill tone={change.tone}>
+                                            <change.icon aria-hidden="true" />
+                                            {change.label}
+                                        </Pill>
+                                        <Pill className="font-normal">{kindLabel(step)}</Pill>
+                                        <span className="text-fg-muted tabular-nums">
+                                            {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}
+                                        </span>
+                                    </div>
+                                    <h2 id="step-title" className="font-mono text-xl font-semibold break-all text-fg">
+                                        {step.symbol_name ?? step.file_path}
+                                    </h2>
+                                    {step.symbol_name && (
+                                        <p className="font-mono text-code break-all text-fg-muted">{step.file_path}</p>
+                                    )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <GlassButtonGroup
+                                        className="bg-raised text-fg"
+                                        aria-label="Decisão sobre o passo"
+                                        disabled={!isOpen}
+                                    >
+                                        {actions.map((action) => {
+                                            const style = decisions[action.decision];
+                                            const isPicked = step.decision === action.decision;
+
+                                            return (
+                                                <BaseButtonGroupItem
+                                                    key={action.decision}
+                                                    aria-pressed={isPicked}
+                                                    className={cx('gap-2', isPicked && `rounded-full ${style.active}`)}
+                                                    onClick={action.run}
+                                                >
+                                                    <style.icon className={style.text} aria-hidden="true" />
+                                                    {action.label}
+                                                    <KeyboardKey>{action.key}</KeyboardKey>
+                                                </BaseButtonGroupItem>
+                                            );
+                                        })}
+                                    </GlassButtonGroup>
+                                    {step.decision !== 'pending' && (
+                                        <BaseButton
+                                            variant="ghost"
+                                            icon={<Undo2 />}
+                                            disabled={!isOpen}
+                                            title="Voltar o passo para pendente"
+                                            onClick={() => void decide('pending')}
+                                        >
+                                            Desfazer
+                                        </BaseButton>
+                                    )}
+                                </div>
+
+                                {change_request && (
+                                    <div
+                                        className={cx(
+                                            'flex gap-3 rounded-[20px] px-5 py-4',
+                                            decisions[step.decision].active,
+                                        )}
+                                    >
+                                        <MessageSquareText
+                                            className="mt-0.5 shrink-0 text-fg-muted"
+                                            aria-hidden="true"
+                                        />
+                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                            <p className="font-medium text-fg">
+                                                {change_request.kind === 'change'
+                                                    ? 'Alteração pedida'
+                                                    : 'Reversão pedida'}
+                                            </p>
+                                            {change_request.body ? (
+                                                <p className="break-words whitespace-pre-wrap text-fg">
+                                                    {change_request.body}
+                                                </p>
+                                            ) : (
+                                                <p className="text-fg-muted">Sem observações.</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {step.kind === 'generated' && !showGenerated ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
+                                        <p className="text-fg-muted">
+                                            Arquivo gerado, com{' '}
+                                            {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}.
+                                        </p>
+                                        <BaseButton onClick={() => setShowGenerated(true)}>Mostrar o diff</BaseButton>
+                                    </div>
+                                ) : (
+                                    <DiffView diff={diff} filePath={step.file_path} language={step.language} />
+                                )}
+                            </div>
+                        </div>
+
+                        {requestKind && (
+                            <form
+                                className="flex shrink-0 flex-col gap-3 border-t border-border-strong bg-raised px-8 py-4"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    void submitRequest();
+                                }}
+                                onKeyDown={onRequestKeyDown}
+                            >
+                                <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
+                                    <BaseField
+                                        label={
+                                            requestKind === 'revert'
+                                                ? 'Pedir reversão (motivo opcional)'
+                                                : 'Pedir alteração'
+                                        }
+                                        error={bodyError || undefined}
+                                    >
+                                        {(control) => (
+                                            <BaseTextarea
+                                                {...control}
+                                                ref={requestField}
+                                                value={requestText}
+                                                onChange={setRequestText}
+                                                rows={3}
+                                                placeholder={
+                                                    requestKind === 'revert'
+                                                        ? 'Por exemplo: esta função não é necessária.'
+                                                        : 'Por exemplo: devolva um Result em vez de usar unwrap.'
+                                                }
+                                            />
+                                        )}
+                                    </BaseField>
+                                    <div className="flex items-center justify-end gap-2">
+                                        <span className="mr-auto flex items-center gap-1.5 text-fg-subtle">
+                                            <KeyboardKey>Ctrl</KeyboardKey>
+                                            <KeyboardKey>Enter</KeyboardKey> salva <KeyboardKey>Esc</KeyboardKey>{' '}
+                                            cancela
+                                        </span>
+                                        <BaseButton onClick={() => setRequestKind(null)}>Cancelar</BaseButton>
+                                        <BaseButton type="submit" variant="primary" disabled={saving}>
+                                            Salvar pedido
+                                        </BaseButton>
+                                    </div>
+                                </div>
+                            </form>
+                        )}
+                    </section>
+
+                    <section
+                        ref={right}
+                        aria-label="Explicação do passo"
+                        className="flex min-h-0 flex-col overflow-y-auto p-4"
+                    >
+                        <EmptyState
+                            title="Sem explicação disponível"
+                            description="Este passo ainda não tem uma explicação."
+                        />
+                    </section>
+                </div>
+            </div>
+        </>
+    );
+}

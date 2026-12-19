@@ -1,11 +1,10 @@
-import { CircleCheck, CircleDashed, CircleHelp, Pencil, Undo2 } from '@lucide/vue';
-import type { Component } from 'vue';
+import { CircleCheck, CircleDashed, CircleHelp, Pencil, Undo2, type LucideIcon } from 'lucide-react';
 
 import type { Decision } from '@/types/models';
 
 export interface DecisionStyle {
     label: string;
-    icon: Component;
+    icon: LucideIcon;
     /** Text color for the icon and the label. */
     text: string;
     /** Border and tint of the toolbar button once the decision is picked. */
