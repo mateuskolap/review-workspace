@@ -4,11 +4,13 @@ import { useEffect, useRef } from 'react';
 import { cx } from '@/classes';
 import { pressable } from '@/components/GroupedList';
 import { decisions } from '@/decisions';
-import type { Step } from '@/types/models';
+import { dependenciesOf, dependsOnLabel } from '@/steps';
+import type { Dependencies, Step } from '@/types/models';
 
 interface Props {
     reviewId: number;
     steps: Step[];
+    dependencies: Dependencies;
     currentId: number;
 }
 
@@ -20,7 +22,7 @@ function stepLabel(step: Step): string {
     return step.symbol_name ?? 'Bloco';
 }
 
-export default function StepList({ reviewId, steps, currentId }: Props) {
+export default function StepList({ reviewId, steps, dependencies, currentId }: Props) {
     // A click picks something already in view, so the list must stay exactly where it is; only the keyboard
     // and a freshly loaded page bring the current step into view...
     const clicked = useRef(false);
@@ -40,6 +42,7 @@ export default function StepList({ reviewId, steps, currentId }: Props) {
             {steps.map((step) => {
                 const decision = decisions[step.decision];
                 const isCurrent = step.id === currentId;
+                const used = dependenciesOf(step, steps, dependencies);
 
                 return (
                     <li key={step.id}>
@@ -72,6 +75,9 @@ export default function StepList({ reviewId, steps, currentId }: Props) {
                                     {stepLabel(step)}
                                 </span>
                                 <span className="font-mono text-code break-all text-fg-muted">{step.file_path}</span>
+                                {used.length > 0 && (
+                                    <span className="text-fg-muted tabular-nums">{dependsOnLabel(used)}</span>
+                                )}
                             </span>
                             <span className={cx('flex shrink-0 pt-0.5', decision.text)}>
                                 <decision.icon aria-hidden="true" />

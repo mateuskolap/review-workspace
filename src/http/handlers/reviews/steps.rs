@@ -1,5 +1,6 @@
 use laravel::inertia::{self, Page, props};
 
+use crate::actions;
 use crate::models::{ChangeRequest, Review, ReviewRound, RoundStatus, Step};
 
 pub mod decision;
@@ -15,11 +16,12 @@ pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
         .order_by(ChangeRequest::id.desc())
         .first()
         .await?;
+    let dependencies = actions::steps::dependencies(&steps).await?;
     let diff = step.diff.clone();
 
     Ok(inertia::render(
         "Steps/Show",
-        props! { review, round, steps, step, diff, change_request },
+        props! { review, round, steps, dependencies, step, diff, change_request },
     ))
 }
 
