@@ -16,6 +16,12 @@ const symbols: Record<SymbolKind, string> = {
     type_alias: 'Tipo',
     test: 'Teste',
     test_group: 'Grupo de testes',
+    computed: 'Computed',
+    watcher: 'Watch',
+    props: 'Props',
+    emits: 'Emits',
+    composable: 'Composable',
+    vue_template: 'Template',
 };
 
 // Each change type pairs an icon with the tone of its pill.

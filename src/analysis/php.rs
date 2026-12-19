@@ -3,7 +3,7 @@
 use tree_sitter::{Node, Parser};
 
 use crate::analysis::language::{Container, Import, Language, Parsed, Reference, Symbol};
-use crate::analysis::syntax::{self, last_line, on_own_line, start_line, text};
+use crate::analysis::syntax::{self, child_of_kind, last_line, on_own_line, start_line, text};
 use crate::models::SymbolKind;
 
 pub struct Php;
@@ -465,12 +465,6 @@ fn segments(node: Node, source: &str) -> Vec<String> {
     }
 
     found
-}
-
-fn child_of_kind<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
-    let mut cursor = node.walk();
-
-    node.named_children(&mut cursor).find(|child| child.kind() == kind)
 }
 
 /// The text of a test's description, without its quotes.

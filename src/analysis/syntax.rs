@@ -54,3 +54,10 @@ pub fn text<'a>(node: Node, source: &'a str) -> &'a str {
 pub fn start_line(node: Node) -> u32 {
     node.start_position().row as u32 + 1
 }
+
+/// The first named child of a node that is of the given kind.
+pub fn child_of_kind<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
+    let mut cursor = node.walk();
+
+    node.named_children(&mut cursor).find(|child| child.kind() == kind)
+}
