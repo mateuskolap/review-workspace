@@ -108,6 +108,10 @@ pub async fn show(mut review: Review) -> laravel::Result<Page> {
 
     let files = diff::files(&round.diff_snapshot);
     let steps = round.steps().order_by(Step::position).get().await?;
+    let dependencies = actions::steps::dependencies(&steps).await?;
 
-    Ok(inertia::render("Reviews/Show", props! { review, round, files, steps }))
+    Ok(inertia::render(
+        "Reviews/Show",
+        props! { review, round, files, steps, dependencies },
+    ))
 }

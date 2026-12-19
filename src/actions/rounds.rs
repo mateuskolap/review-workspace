@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use laravel::db;
+use laravel::db::{self, values};
 use laravel::model::{create, update};
 use laravel::task;
 
@@ -33,8 +33,11 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
     db::transaction(async |_| {
         Step::query().filter(Step::round_id.eq(round.id)).delete().await?;
 
+        // A step only points at steps before it, so each one's id is known by the time it is needed...
+        let mut ids: Vec<u64> = Vec::with_capacity(drafts.len());
+
         for (index, draft) in drafts.iter().enumerate() {
-            create!(Step {
+            let step = create!(Step {
                 round: &round,
                 position: index as u32 + 1,
                 kind: draft.kind,
@@ -45,8 +48,17 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
                 change_type: draft.change_type,
                 diff: &draft.diff,
                 lines_changed: draft.lines_changed,
+                tests_step_id: draft.tests.map(|tested| ids[tested]),
             })
             .await?;
+
+            for &used in &draft.depends_on {
+                db::table("step_dependencies")
+                    .insert(values! { step_id: step.id, depends_on_step_id: ids[used] })
+                    .await?;
+            }
+
+            ids.push(step.id);
         }
 
         update!(round {

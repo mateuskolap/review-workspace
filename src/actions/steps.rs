@@ -1,4 +1,6 @@
-use laravel::db;
+use std::collections::HashMap;
+
+use laravel::db::{self, col};
 use laravel::model::{create, update};
 
 use crate::models::{ChangeRequest, Decision, RequestKind, Step};
@@ -41,4 +43,26 @@ pub async fn add_time(mut step: Step, seconds: u32) -> laravel::Result<()> {
     step.increment(Step::time_spent_seconds, seconds).await?;
 
     Ok(())
+}
+
+/// What each step uses among the steps of its round: the ids of the steps before it, in script order.
+pub async fn dependencies(steps: &[Step]) -> laravel::Result<HashMap<u64, Vec<u64>>> {
+    let ids: Vec<u64> = steps.iter().map(|step| step.id).collect();
+    let links: Vec<(u64, u64)> = db::table("step_dependencies")
+        .filter(col("step_id").is_in(&ids))
+        .get()
+        .await?;
+
+    let mut dependencies: HashMap<u64, Vec<u64>> = HashMap::new();
+
+    for (step, used) in links {
+        dependencies.entry(step).or_default().push(used);
+    }
+
+    // Steps are saved in script order, so their ids are too...
+    for used in dependencies.values_mut() {
+        used.sort_unstable();
+    }
+
+    Ok(dependencies)
 }
