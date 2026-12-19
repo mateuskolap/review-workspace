@@ -1,6 +1,6 @@
 import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
-import vue from '@vitejs/plugin-vue';
+import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
@@ -17,13 +17,13 @@ export default defineConfig(({ isSsrBuild }) => ({
     },
     plugins: lazyPlugins(() => [
         laravel({
-            input: 'resources/js/app.ts',
+            input: 'resources/js/app.tsx',
             refresh: ['resources/views/**'],
             // The Rust server uses HTTP by default.
             detectTls: false,
         }),
         inertia(),
-        vue(),
+        react(),
         tailwindcss(),
     ]),
     ssr: isSsrBuild ? { noExternal: true } : undefined,

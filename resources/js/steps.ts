@@ -1,5 +1,4 @@
-import { ArrowRightLeft, FileMinusCorner, FilePen, FilePlusCorner } from '@lucide/vue';
-import type { Component } from 'vue';
+import { ArrowRightLeft, FileMinusCorner, FilePen, FilePlusCorner, type LucideIcon } from 'lucide-react';
 
 import type { ChangeType, Step, SymbolKind } from '@/types/models';
 
@@ -14,7 +13,7 @@ const symbols: Record<SymbolKind, string> = {
 };
 
 // Each change type pairs an icon with a soft tint: the side stripe, the badge, and the row wash share it.
-export const changeTypes: Record<ChangeType, { label: string; icon: Component; row: string; badge: string }> = {
+export const changeTypes: Record<ChangeType, { label: string; icon: LucideIcon; row: string; badge: string }> = {
     added: {
         label: 'Novo',
         icon: FilePlusCorner,
