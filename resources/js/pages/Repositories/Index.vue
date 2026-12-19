@@ -39,7 +39,11 @@ function remove(): void {
 <template>
     <Head title="Repositórios" />
 
-    <PageHeader title="Repositórios" description="Os repositórios git locais cujas mudanças você revisa.">
+    <PageHeader
+        title="Repositórios"
+        description="Os repositórios git locais cujas mudanças você revisa."
+        transition-name="title-repositories"
+    >
         <template v-if="repositories.length > 0" #actions>
             <BaseButton href="/repositories/create" variant="primary">
                 <Plus />

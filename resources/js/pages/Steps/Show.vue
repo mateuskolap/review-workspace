@@ -215,10 +215,10 @@ useShortcuts([
     <!-- Positioned and clipped on purpose: the screen-reader-only texts are absolutely positioned, and without a
          positioned ancestor each one stretches the page to where it sits in its scrolling column... -->
     <div
-        class="relative flex h-screen min-w-0 flex-col overflow-hidden transition-[margin] duration-200 ease-out sidebar-closed:-ml-12"
+        class="relative flex h-screen min-w-0 flex-col overflow-hidden transition-[margin] spring-smooth sidebar-closed:-ml-12"
     >
         <header
-            class="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 transition-[padding] duration-200 ease-out sidebar-closed:pl-16"
+            class="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 transition-[padding] spring-smooth sidebar-closed:pl-16"
         >
             <Link
                 :href="`/reviews/${review.id}`"
@@ -279,7 +279,7 @@ useShortcuts([
                         class="h-1.5 overflow-hidden rounded-full bg-selected"
                     >
                         <div
-                            class="h-full rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none"
+                            class="h-full rounded-full bg-accent transition-[width] spring-smooth"
                             :style="{ width: `${percent}%` }"
                         />
                     </div>
@@ -343,7 +343,7 @@ useShortcuts([
                                 type="button"
                                 :aria-pressed="step.decision === action.decision"
                                 :disabled="!isOpen"
-                                class="inline-flex h-8 items-center gap-2 rounded-md border px-3 font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50"
+                                class="press inline-flex h-8 items-center gap-2 rounded-md border px-3 font-medium disabled:pointer-events-none disabled:opacity-50"
                                 :class="
                                     step.decision === action.decision
                                         ? [decisions[action.decision].active, 'text-fg']

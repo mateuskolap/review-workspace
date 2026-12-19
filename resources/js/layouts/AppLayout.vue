@@ -66,7 +66,7 @@ function focusWhenVisible(element: HTMLElement, frames = 60): void {
     <div class="flex min-h-screen">
         <aside
             id="sidebar"
-            class="sticky top-0 h-screen w-60 shrink-0 overflow-hidden border-r border-border bg-surface transition-[width,visibility] duration-200 ease-out sidebar-closed:invisible sidebar-closed:w-0 sidebar-closed:border-r-0"
+            class="sticky top-0 h-screen w-60 shrink-0 overflow-hidden border-r border-border bg-surface transition-[width,visibility] spring-smooth [view-transition-name:sidebar] sidebar-closed:invisible sidebar-closed:w-0 sidebar-closed:border-r-0"
         >
             <div class="flex h-full w-60 flex-col">
                 <div class="flex items-center justify-between gap-2 pt-4 pr-3 pb-3 pl-5">
@@ -95,7 +95,7 @@ function focusWhenVisible(element: HTMLElement, frames = 60): void {
                 <div class="px-3 pb-2">
                     <button
                         type="button"
-                        class="flex h-8 w-full items-center gap-2.5 rounded-md border border-border bg-canvas px-2.5 text-fg-subtle transition-colors duration-150 hover:border-border-strong hover:text-fg-muted"
+                        class="flex h-8 w-full items-center gap-2.5 rounded-md border border-border bg-canvas px-2.5 text-fg-subtle transition-colors duration-100 hover:border-border-strong hover:text-fg-muted active:bg-selected"
                         @click="isPaletteOpen = true"
                     >
                         <Search />
@@ -112,7 +112,7 @@ function focusWhenVisible(element: HTMLElement, frames = 60): void {
                         :key="item.href"
                         :href="item.href"
                         :aria-current="isCurrent(item.href, page.url) ? 'page' : undefined"
-                        class="group flex h-8 items-center gap-2.5 rounded-md px-2.5 transition-colors duration-150"
+                        class="group flex h-8 items-center gap-2.5 rounded-md px-2.5 transition-colors duration-100 active:bg-selected"
                         :class="
                             isCurrent(item.href, page.url)
                                 ? 'bg-selected font-medium text-fg'
@@ -134,7 +134,7 @@ function focusWhenVisible(element: HTMLElement, frames = 60): void {
                 <div class="mt-auto flex flex-col gap-0.5 border-t border-border p-3">
                     <button
                         type="button"
-                        class="group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-fg-muted transition-colors duration-150 hover:bg-selected/60 hover:text-fg"
+                        class="group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-fg-muted transition-colors duration-100 hover:bg-selected/60 hover:text-fg active:bg-selected"
                         @click="isAppearanceOpen = true"
                     >
                         <Palette class="text-fg-subtle group-hover:text-fg-muted" />
@@ -142,7 +142,7 @@ function focusWhenVisible(element: HTMLElement, frames = 60): void {
                     </button>
                     <button
                         type="button"
-                        class="group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-fg-muted transition-colors duration-150 hover:bg-selected/60 hover:text-fg"
+                        class="group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-fg-muted transition-colors duration-100 hover:bg-selected/60 hover:text-fg active:bg-selected"
                         @click="help.toggle"
                     >
                         <Keyboard class="text-fg-subtle group-hover:text-fg-muted" />
@@ -155,13 +155,13 @@ function focusWhenVisible(element: HTMLElement, frames = 60): void {
 
         <!-- Fades in only after the sidebar finishes closing and hides at once when it reopens, so it never covers it... -->
         <div
-            class="invisible fixed top-3 left-3 z-10 opacity-0 transition-[opacity,visibility] duration-0 sidebar-closed:visible sidebar-closed:opacity-100 sidebar-closed:delay-200 sidebar-closed:duration-150"
+            class="invisible fixed top-3 left-3 z-10 opacity-0 transition-[opacity,visibility] duration-0 sidebar-closed:visible sidebar-closed:opacity-100 sidebar-closed:delay-[calc(var(--spring-smooth-time)*0.8)] sidebar-closed:duration-150"
         >
             <BaseButton
                 ref="openButton"
                 variant="secondary"
                 size="icon"
-                class="shadow-sm"
+                class="bg-raised/75! shadow-md backdrop-blur-xl backdrop-saturate-150"
                 aria-label="Abrir a barra lateral"
                 aria-controls="sidebar"
                 :aria-expanded="sidebar.isOpen.value"
@@ -172,7 +172,7 @@ function focusWhenVisible(element: HTMLElement, frames = 60): void {
             </BaseButton>
         </div>
 
-        <main class="min-w-0 flex-1 transition-[padding] duration-200 ease-out sidebar-closed:pl-12">
+        <main class="min-w-0 flex-1 transition-[padding] spring-smooth sidebar-closed:pl-12">
             <slot />
         </main>
 

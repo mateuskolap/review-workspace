@@ -82,7 +82,7 @@ function split(path: string): { folder: string; name: string } {
 <template>
     <Head :title="title" />
 
-    <PageHeader :title="title">
+    <PageHeader :title="title" :transition-name="`review-${review.id}`">
         <template #meta>
             <ul class="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-fg-muted">
                 <li class="flex items-center gap-2" :title="review.repository?.path">
@@ -143,7 +143,10 @@ function split(path: string): { folder: string; name: string } {
                     <summary
                         class="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden"
                     >
-                        <ChevronRight class="transition-transform group-open:rotate-90" aria-hidden="true" />
+                        <ChevronRight
+                            class="spring-snappy transition-transform group-open:rotate-90"
+                            aria-hidden="true"
+                        />
                         <span class="group-open:hidden">Ver os arquivos</span>
                         <span class="hidden group-open:inline">Ocultar os arquivos</span>
                     </summary>
@@ -163,7 +166,7 @@ function split(path: string): { folder: string; name: string } {
                     class="flex cursor-pointer list-none items-baseline gap-2 rounded-sm [&::-webkit-details-marker]:hidden"
                 >
                     <ChevronRight
-                        class="shrink-0 translate-y-1 text-fg-muted transition-transform group-open:rotate-90"
+                        class="shrink-0 translate-y-1 text-fg-muted spring-snappy transition-transform group-open:rotate-90"
                         aria-hidden="true"
                     />
                     <div class="flex flex-1 flex-wrap items-baseline justify-between gap-x-6 gap-y-1">

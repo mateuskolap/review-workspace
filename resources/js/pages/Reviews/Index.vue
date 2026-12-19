@@ -52,7 +52,11 @@ useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => router.vi
 <template>
     <Head title="Revisões" />
 
-    <PageHeader title="Revisões" description="As revisões abertas e concluídas, por repositório.">
+    <PageHeader
+        title="Revisões"
+        description="As revisões abertas e concluídas, por repositório."
+        transition-name="title-reviews"
+    >
         <template #actions>
             <BaseButton href="/reviews/create" variant="primary">
                 <Plus />
@@ -68,7 +72,7 @@ useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => router.vi
                 :key="tab.status"
                 :href="tab.href"
                 :aria-current="tab.status === filter ? 'page' : undefined"
-                class="flex h-8 items-center gap-2 rounded-md px-3 text-sm text-fg-muted transition-colors duration-150 hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:text-fg aria-[current=page]:shadow-sm aria-[current=page]:ring-1 aria-[current=page]:ring-border-strong"
+                class="press flex h-8 items-center gap-2 rounded-md px-3 text-sm text-fg-muted [--press-scale:0.97] hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:text-fg aria-[current=page]:shadow-md"
             >
                 {{ tab.label }}
                 <span class="rounded-full bg-selected px-1.5 text-xs text-fg-muted tabular-nums">{{ tab.count }}</span>
@@ -114,10 +118,14 @@ useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => router.vi
                 <li v-for="review in group.reviews" :key="review.id">
                     <Link
                         :href="`/reviews/${review.id}`"
-                        class="group flex items-center gap-4 px-5 py-3.5 transition-colors duration-150 hover:bg-selected/60 focus-visible:-outline-offset-2"
+                        view-transition
+                        class="group flex items-center gap-4 px-5 py-3.5 transition-colors duration-100 hover:bg-selected/60 active:bg-selected focus-visible:-outline-offset-2"
                     >
                         <GitBranch class="shrink-0 text-fg-subtle" />
-                        <span class="flex min-w-0 flex-1 items-center gap-2 font-mono text-code text-fg">
+                        <span
+                            class="flex min-w-0 flex-1 items-center gap-2 font-mono text-code text-fg"
+                            :style="{ viewTransitionName: `review-${review.id}` }"
+                        >
                             <span class="truncate" :title="review.source.head">{{ review.source.head }}</span>
                             <span class="shrink-0 text-fg-subtle" aria-hidden="true">→</span>
                             <span class="sr-only">contra</span>
@@ -130,7 +138,7 @@ useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => router.vi
                             {{ formatDateTime(review.created_at) }}
                         </time>
                         <ChevronRight
-                            class="shrink-0 text-fg-subtle transition-transform duration-150 group-hover:translate-x-0.5"
+                            class="spring-snappy shrink-0 text-fg-subtle transition-transform group-hover:translate-x-0.5"
                         />
                     </Link>
                 </li>

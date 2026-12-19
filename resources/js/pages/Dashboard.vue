@@ -11,12 +11,14 @@ const sections = [
         description: 'Os repositórios git locais cujas mudanças você revisa.',
         href: '/repositories',
         icon: FolderGit2,
+        transitionName: 'title-repositories',
     },
     {
         title: 'Revisões',
         description: 'As revisões abertas e concluídas, com o roteiro de cada mudança.',
         href: '/reviews',
         icon: ListChecks,
+        transitionName: 'title-reviews',
     },
 ];
 </script>
@@ -35,17 +37,20 @@ const sections = [
                 v-for="section in sections"
                 :key="section.href"
                 :href="section.href"
-                class="group flex items-start gap-4 rounded-xl border border-border bg-raised p-5 transition-colors duration-150 hover:border-border-strong"
+                view-transition
+                class="group press flex items-start gap-4 rounded-xl border border-border bg-raised p-5 [--press-scale:0.985] hover:border-border-strong hover:shadow-md"
             >
                 <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-selected text-fg-muted">
                     <component :is="section.icon" class="size-4.5" />
                 </span>
                 <span class="flex flex-1 flex-col gap-1">
-                    <span class="font-semibold text-fg">{{ section.title }}</span>
+                    <span class="w-fit font-semibold text-fg" :style="{ viewTransitionName: section.transitionName }">{{
+                        section.title
+                    }}</span>
                     <span class="text-sm text-fg-muted">{{ section.description }}</span>
                 </span>
                 <ArrowRight
-                    class="mt-0.5 text-fg-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-fg-muted"
+                    class="spring-snappy mt-0.5 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-fg-muted"
                 />
             </Link>
         </div>
