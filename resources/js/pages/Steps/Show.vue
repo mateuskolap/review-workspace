@@ -212,7 +212,11 @@ useShortcuts([
 <template>
     <Head :title="`${step.symbol_name ?? step.file_path} · ${title}`" />
 
-    <div class="flex h-screen min-w-0 flex-col transition-[margin] duration-200 ease-out sidebar-closed:-ml-12">
+    <!-- Positioned and clipped on purpose: the screen-reader-only texts are absolutely positioned, and without a
+         positioned ancestor each one stretches the page to where it sits in its scrolling column... -->
+    <div
+        class="relative flex h-screen min-w-0 flex-col overflow-hidden transition-[margin] duration-200 ease-out sidebar-closed:-ml-12"
+    >
         <header
             class="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 transition-[padding] duration-200 ease-out sidebar-closed:pl-16"
         >
