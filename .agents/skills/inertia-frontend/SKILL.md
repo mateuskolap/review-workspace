@@ -56,6 +56,7 @@ Every visual control is built on the [Liquid Glass](https://liquidglass.onemoret
 - Row heights are 32, 40, or 48 px (`sm`, `md`, `lg`); keep at least 8 px between glass buttons.
 - `GlassButtonGroup` needs an `aria-label`, and its items are plain `GlassButtonGroupItem`s, never a `GlassButton`.
 - A dialog follows the kit's Apple-alert layout: a title always, answers in `GlassDialogFooter` with Cancel first and the main action `variant="solid"`, no padding or radius overrides, and scrolling only inside a `min-h-0 overflow-y-auto` child. Use `alert` for confirmations, with `GlassDialogClose action={…}` returning a Promise for the request.
+- A short form (register or edit a record) opens in a dialog over the page it belongs to, never on a page of its own: its resource leaves out `create` and `edit`, and the handler answers with `Redirect::back()`. Turn off `BaseModal`'s `scrollable` for a form that fits the screen.
 - Short notices go through `toast` from `glass-toast`; the single `GlassToaster` lives in `AppLayout`.
 - Write every kit label that defaults to English in Portuguese (`clearLabel`, the toaster's `labels` and `aria-label`).
 - Page shortcuts pause while any element with `aria-modal="true"` is open, which covers the kit's dialogs and alerts.
