@@ -1,10 +1,18 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/vue3';
+import { LUCIDE_CONTEXT } from '@lucide/vue';
+
+import AppLayout from '@/layouts/AppLayout.vue';
 
 void createInertiaApp({
     serverHead: true,
+    title: (title) => (title ? `${title} · review-workspace` : 'review-workspace'),
+    layout: (name) => (name === 'Error' ? null : AppLayout),
+    withApp: (app) => {
+        app.provide(LUCIDE_CONTEXT, { size: 16, strokeWidth: 1.75 });
+    },
     progress: {
-        color: '#F53003',
+        color: 'var(--accent)',
     },
 });
 

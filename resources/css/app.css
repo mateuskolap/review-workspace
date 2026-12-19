@@ -1,4 +1,8 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/fira-code';
 
 @source '../js';
 
@@ -6,9 +10,200 @@
 @source not '../../storage';
 @source not '../../target';
 
+/* Styles for a closed sidebar; data-sidebar is set on <html> before the first paint (see useSidebar). */
+@custom-variant sidebar-closed (&:where([data-sidebar='closed'] *));
+
+/*
+ * Appearance preferences live as data attributes on <html> (see useAppearance).
+ * They work on any element, so a preview can render a font other than the chosen one.
+ */
+:root {
+    --font-system-ui: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-system-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Menlo, Consolas, 'Liberation Mono', monospace;
+
+    --font-ui: 'Inter Variable', var(--font-system-ui);
+    --font-code: 'JetBrains Mono Variable', var(--font-system-mono);
+    --code-ligatures: normal;
+    --code-size: 0.875rem;
+}
+
+[data-font-ui='inter'] {
+    --font-ui: 'Inter Variable', var(--font-system-ui);
+}
+
+[data-font-ui='geist'] {
+    --font-ui: 'Geist Variable', var(--font-system-ui);
+}
+
+[data-font-ui='system'] {
+    --font-ui: var(--font-system-ui);
+}
+
+[data-font-code='jetbrains-mono'] {
+    --font-code: 'JetBrains Mono Variable', var(--font-system-mono);
+}
+
+[data-font-code='fira-code'] {
+    --font-code: 'Fira Code Variable', var(--font-system-mono);
+}
+
+[data-font-code='system'] {
+    --font-code: var(--font-system-mono);
+}
+
+[data-code-size='12'] {
+    --code-size: 0.75rem;
+}
+
+[data-code-size='13'] {
+    --code-size: 0.8125rem;
+}
+
+[data-code-size='14'] {
+    --code-size: 0.875rem;
+}
+
+[data-code-size='15'] {
+    --code-size: 0.9375rem;
+}
+
+[data-code-size='16'] {
+    --code-size: 1rem;
+}
+
+[data-ligatures='on'] {
+    --code-ligatures: normal;
+}
+
+[data-ligatures='off'] {
+    --code-ligatures: none;
+}
+
+/*
+ * Warm neutral palette. Each token holds both themes through light-dark(), which follows
+ * color-scheme: the system by default, or the theme forced by data-theme.
+ * Text tokens keep at least 4.5:1 over canvas, surface and raised in both themes.
+ */
+:root {
+    color-scheme: light dark;
+
+    --canvas: light-dark(oklch(0.972 0.005 80), oklch(0.205 0.006 70));
+    --surface: light-dark(oklch(0.955 0.006 80), oklch(0.185 0.006 70));
+    --raised: light-dark(oklch(0.988 0.004 80), oklch(0.24 0.007 70));
+    --selected: light-dark(oklch(0.915 0.008 80), oklch(0.275 0.008 70));
+    --border: light-dark(oklch(0.9 0.007 80), oklch(0.29 0.008 70));
+    --border-strong: light-dark(oklch(0.83 0.009 80), oklch(0.37 0.009 70));
+    --fg: light-dark(oklch(0.27 0.012 70), oklch(0.91 0.008 80));
+    --fg-muted: light-dark(oklch(0.45 0.012 70), oklch(0.76 0.01 80));
+    --fg-subtle: light-dark(oklch(0.52 0.011 70), oklch(0.67 0.01 80));
+    --accent: light-dark(oklch(0.5 0.12 258), oklch(0.74 0.1 258));
+    --accent-hover: light-dark(oklch(0.44 0.12 258), oklch(0.8 0.09 258));
+    --accent-fg: light-dark(oklch(0.985 0.003 80), oklch(0.2 0.02 258));
+    --accent-soft: light-dark(oklch(0.93 0.03 258), oklch(0.3 0.05 258));
+    --selection: light-dark(oklch(0.88 0.05 258), oklch(0.38 0.07 258));
+    --backdrop: light-dark(oklch(0.3 0.01 70 / 0.35), oklch(0.08 0.005 70 / 0.6));
+}
+
+:root[data-theme='light'] {
+    color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+    color-scheme: dark;
+}
+
+@theme inline {
+    --font-sans: var(--font-ui);
+    --font-mono: var(--font-code);
+
+    /* Code text follows the size chosen in Appearance, with room between lines for long reading. */
+    --text-code: var(--code-size);
+    --text-code--line-height: 1.65;
+
+    --color-canvas: var(--canvas);
+    --color-surface: var(--surface);
+    --color-raised: var(--raised);
+    --color-selected: var(--selected);
+    --color-border: var(--border);
+    --color-border-strong: var(--border-strong);
+    --color-fg: var(--fg);
+    --color-fg-muted: var(--fg-muted);
+    --color-fg-subtle: var(--fg-subtle);
+    --color-accent: var(--accent);
+    --color-accent-hover: var(--accent-hover);
+    --color-accent-fg: var(--accent-fg);
+    --color-accent-soft: var(--accent-soft);
+    --color-backdrop: var(--backdrop);
+}
+
+/* Type scale: 12 / 13 / 14 / 16 / 20 / 24px, with 14px as the body size of the panel. */
 @theme {
-    --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: 1rem;
+    --text-sm: 0.8125rem;
+    --text-sm--line-height: 1.25rem;
+    --text-base: 0.875rem;
+    --text-base--line-height: 1.375rem;
+    --text-lg: 1rem;
+    --text-lg--line-height: 1.5rem;
+    --text-xl: 1.25rem;
+    --text-xl--line-height: 1.75rem;
+    --text-2xl: 1.5rem;
+    --text-2xl--line-height: 2rem;
+
+    --animate-dialog-in: dialog-in 160ms cubic-bezier(0.2, 0, 0, 1);
+    --animate-fade-in: fade-in 160ms ease-out;
+
+    @keyframes dialog-in {
+        from {
+            opacity: 0;
+            transform: translateY(6px) scale(0.98);
+        }
+    }
+
+    @keyframes fade-in {
+        from {
+            opacity: 0;
+        }
+    }
+}
+
+@layer base {
+    html {
+        scrollbar-color: var(--border-strong) transparent;
+        scrollbar-width: thin;
+    }
+
+    body {
+        @apply bg-canvas font-sans text-base text-fg;
+        font-optical-sizing: auto;
+        text-rendering: optimizeLegibility;
+    }
+
+    code,
+    pre,
+    kbd,
+    samp,
+    .font-mono {
+        font-variant-ligatures: var(--code-ligatures);
+    }
+
+    ::selection {
+        background-color: var(--selection);
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-accent;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        transition-delay: 0s !important;
+    }
 }

@@ -3,8 +3,27 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i">
+        <meta name="color-scheme" content="light dark">
+
+        <script>
+            // Applies the saved appearance and sidebar state before the first paint, so neither flashes on reload.
+            try {
+                const saved = JSON.parse(localStorage.getItem('appearance') || 'null') || {};
+                const keys = ['theme', 'fontUi', 'fontCode', 'codeSize', 'ligatures'];
+
+                for (const key of keys) {
+                    if (typeof saved[key] === 'string') {
+                        document.documentElement.dataset[key] = saved[key];
+                    }
+                }
+
+                if (localStorage.getItem('sidebar') === 'closed') {
+                    document.documentElement.dataset.sidebar = 'closed';
+                }
+            } catch (error) {
+                localStorage.removeItem('appearance');
+            }
+        </script>
 
         {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
         {{ inertia_head }}
