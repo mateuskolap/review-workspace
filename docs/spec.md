@@ -38,7 +38,7 @@ A IA usada é a **IA local do usuário** (Claude Code, depois Codex e Gemini CLI
 - **Backend:** Laravel for Rust (beta 0.x; Axum + Tokio), no mesmo molde do projeto Notei.
 - **Frontend:** Inertia + Vue 3 + TypeScript + Tailwind (Vite Plus).
 - **Banco:** SQLite (usuário único, local).
-- **Tempo real:** Reverb (WebSockets) para o texto da IA chegar aos poucos na tela e para o status das explicações. A limitação de processo único do Reverb local não importa aqui.
+- **Tempo real:** Server-Sent Events (event streams de resposta do framework) para o texto da IA chegar aos poucos na tela e para o status das explicações e da análise. O fluxo é só do servidor para o navegador; o que o revisor envia (mensagens, decisões) vai por requisições HTTP comuns. Dispensa rodar um servidor de WebSockets à parte.
 - **Processos:** módulo `process` do framework (`start()`, `chunks()`, `stop()`) para executar o Claude Code e os testes.
 - **Trabalho em segundo plano:** filas e workflows do framework.
 - **Análise de código:** `gix` (git) e `tree-sitter` com as gramáticas de Rust, PHP, TypeScript e Vue.
@@ -306,6 +306,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 3 | A análise de `.vue` cobre o `<template>`? | Sim: o template é um passo próprio, que depende do script e dos componentes filhos (seção 8.3). |
 | 4 | Como analisar um `.patch`? | Só com o conteúdo do patch, com selo "modo só patch" na revisão (seção 8.4). |
 | 5 | O que fazer com mudanças grandes? | Estimativa de tempo, divisão em partes pelo grafo de dependências a partir de 40 passos ou 60 minutos, e aviso no resumo (seção 12). |
+| 6 | Como atualizar a tela em tempo real? | Server-Sent Events, no lugar do Reverb, que exigiria um servidor de WebSockets à parte sem ganho para um usuário só (seção 5). |
 
 ## 16. Questões em aberto
 
