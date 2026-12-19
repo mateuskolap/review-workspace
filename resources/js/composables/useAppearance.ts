@@ -2,7 +2,7 @@ import { onMounted, readonly, ref } from 'vue';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type UiFont = 'inter' | 'geist' | 'system';
-export type CodeFont = 'jetbrains-mono' | 'geist-mono' | 'system';
+export type CodeFont = 'jetbrains-mono' | 'fira-code' | 'system';
 export type CodeSize = '12' | '13' | '14' | '15' | '16';
 
 export interface Appearance {
@@ -27,7 +27,7 @@ export const uiFonts: { value: UiFont; label: string }[] = [
 
 export const codeFonts: { value: CodeFont; label: string; note?: string }[] = [
     { value: 'jetbrains-mono', label: 'JetBrains Mono' },
-    { value: 'geist-mono', label: 'Geist Mono', note: 'Esta fonte não tem ligaduras.' },
+    { value: 'fira-code', label: 'Fira Code' },
     { value: 'system', label: 'Fonte do sistema', note: 'As ligaduras dependem da fonte instalada.' },
 ];
 

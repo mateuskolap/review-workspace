@@ -2,7 +2,7 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/jetbrains-mono';
-@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/fira-code';
 
 @source '../js';
 
@@ -40,8 +40,8 @@
     --font-code: 'JetBrains Mono Variable', var(--font-system-mono);
 }
 
-[data-font-code='geist-mono'] {
-    --font-code: 'Geist Mono Variable', var(--font-system-mono);
+[data-font-code='fira-code'] {
+    --font-code: 'Fira Code Variable', var(--font-system-mono);
 }
 
 [data-font-code='system'] {
