@@ -8,6 +8,7 @@ import BaseField from '@/components/BaseField';
 import BaseSelect from '@/components/BaseSelect';
 import EmptyState from '@/components/EmptyState';
 import PageHeader from '@/components/PageHeader';
+import RepositoryDialog from '@/components/RepositoryDialog';
 import { usePreviousPage } from '@/hooks/usePreviousPage';
 import type { Repository } from '@/types/models';
 
@@ -48,6 +49,7 @@ export default function Create(props: Props) {
     const back = usePreviousPage('/reviews');
 
     const [isLoadingBranches, setLoadingBranches] = useState(false);
+    const [isRegistering, setRegistering] = useState(false);
     const headSelect = useRef<HTMLButtonElement>(null);
 
     const repository = repositories.find((candidate) => candidate.id === repository_id);
@@ -132,7 +134,7 @@ export default function Create(props: Props) {
                         title="Nenhum repositório cadastrado"
                         description="Cadastre a pasta de um repositório git local para abrir uma revisão das mudanças feitas nele."
                     >
-                        <BaseButton href="/repositories/create" variant="primary" icon={<Plus />}>
+                        <BaseButton variant="primary" icon={<Plus />} onClick={() => setRegistering(true)}>
                             Cadastrar repositório
                         </BaseButton>
                     </EmptyState>
@@ -228,6 +230,9 @@ export default function Create(props: Props) {
                     </form>
                 )}
             </div>
+
+            {/* Outside the empty state, which leaves once the first repository is registered: the dialog closes itself. */}
+            <RepositoryDialog open={isRegistering} onOpenChange={setRegistering} />
         </>
     );
 }

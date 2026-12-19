@@ -18,6 +18,11 @@ interface Props {
     width?: 'md' | 'lg';
     /** Keeps the title for screen readers only, for panes that lay out their own top, such as the command palette. */
     bare?: boolean;
+    /**
+     * Scrolls the content when it is taller than the screen. A short form turns it off: the glass of its controls
+     * spreads past them to draw its bend, and a scrolling box would count that spread as overflow.
+     */
+    scrollable?: boolean;
     /** The answers, written Cancel first: GlassDialogClose parts. */
     footer?: ReactNode;
     onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
@@ -35,6 +40,7 @@ export default function BaseModal({
     description,
     width = 'md',
     bare = false,
+    scrollable = true,
     footer,
     onKeyDown,
     children,
@@ -44,7 +50,12 @@ export default function BaseModal({
             <GlassDialogContent className={widths[width]} onKeyDown={onKeyDown}>
                 <GlassDialogTitle className={cx(bare && 'sr-only')}>{title}</GlassDialogTitle>
                 {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
-                {children && <div className="-mx-[22px] min-h-0 overflow-y-auto px-[22px]">{children}</div>}
+                {/* The glass of a control spreads past it to draw its bend, so only the vertical overflow may scroll. */}
+                {children && (
+                    <div className={cx(scrollable && '-mx-[22px] min-h-0 overflow-x-hidden overflow-y-auto px-[22px]')}>
+                        {children}
+                    </div>
+                )}
                 {footer && <GlassDialogFooter>{footer}</GlassDialogFooter>}
             </GlassDialogContent>
         </GlassDialog>

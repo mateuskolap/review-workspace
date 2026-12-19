@@ -1,11 +1,12 @@
 use laravel::prelude::*;
-use laravel::routing::resource;
+use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{dashboard, repositories, repository_inspection, reviews};
 
 pub fn routes(route: &mut Router) {
     route.get("/", dashboard::show);
-    resource!(repositories);
+    // Registering and editing happen in a dialog over the page, so the resource has no form pages.
+    resource!(repositories).except([Action::Create, Action::Edit]);
     route.get("/repository-inspection", repository_inspection::show);
     resource!(reviews::{index, create, store, show});
 

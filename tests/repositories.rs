@@ -30,26 +30,20 @@ async fn the_repositories_page_lists_repositories_by_name(app: Application) -> l
 }
 
 #[laravel::test]
-async fn the_create_page_renders(app: Application) {
-    app.get("/repositories/create")
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .component("Repositories/Create");
-}
-
-#[laravel::test]
-async fn a_valid_path_registers_the_repository(app: Application) -> laravel::Result<()> {
+async fn a_valid_path_registers_the_repository_and_returns_to_the_page_it_came_from(
+    app: Application,
+) -> laravel::Result<()> {
     let repository = GitRepository::new().await;
 
     app.post("/repositories")
+        .from("/reviews/create")
         .form([
             ("path", format!("{}/", repository.path()).as_str()),
             ("name", "project"),
             ("default_branch", "main"),
         ])
         .await
-        .assert_redirect_to_route(repositories::index, ());
+        .assert_redirect_back_without_errors();
 
     let registered = Repository::query().first_or_fail().await?;
 
@@ -77,7 +71,7 @@ async fn paths_that_are_not_a_git_repository_root_are_rejected(app: Application)
 
     for (path, message) in cases {
         app.post("/repositories")
-            .from("/repositories/create")
+            .from("/repositories")
             .form([("path", path.as_str()), ("name", "project"), ("default_branch", "main")])
             .await
             .assert_redirect_back_with_errors(&["path"])
@@ -98,7 +92,7 @@ async fn a_path_is_registered_only_once(app: Application) -> laravel::Result<()>
     .await?;
 
     app.post("/repositories")
-        .from("/repositories/create")
+        .from("/repositories")
         .form([
             ("path", format!("{}/", repository.path()).as_str()),
             ("name", "again"),
@@ -118,7 +112,7 @@ async fn the_default_branch_must_exist_in_the_repository(app: Application) {
     let repository = GitRepository::new().await;
 
     app.post("/repositories")
-        .from("/repositories/create")
+        .from("/repositories")
         .form([
             ("path", repository.path().as_str()),
             ("name", "project"),
@@ -136,7 +130,7 @@ async fn a_name_and_a_default_branch_are_required(app: Application) {
     let repository = GitRepository::new().await;
 
     app.post("/repositories")
-        .from("/repositories/create")
+        .from("/repositories")
         .form([
             ("path", repository.path().as_str()),
             ("name", ""),
@@ -151,41 +145,6 @@ async fn a_name_and_a_default_branch_are_required(app: Application) {
 }
 
 #[laravel::test]
-async fn the_edit_page_lists_the_repositorys_branches(app: Application) -> laravel::Result<()> {
-    let repository = GitRepository::new().await;
-    repository.git(&["branch", "develop"]).await;
-    let registered = create!(Repository {
-        name: "project",
-        path: repository.path(),
-        default_branch: "main",
-    })
-    .await?;
-
-    app.get(format!("/repositories/{}/edit", registered.id))
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .component("Repositories/Edit")
-        .equals("repository.name", "project")
-        .equals("branches", json!(["develop", "main"]));
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn the_edit_page_still_opens_when_the_folder_is_gone(app: Application) -> laravel::Result<()> {
-    let registered = Repository::factory().create().await?;
-
-    app.get(format!("/repositories/{}/edit", registered.id))
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .equals("branches", json!([]));
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn a_repository_can_be_renamed_and_keep_its_path(app: Application) -> laravel::Result<()> {
     let repository = GitRepository::new().await;
     repository.git(&["branch", "develop"]).await;
@@ -197,13 +156,14 @@ async fn a_repository_can_be_renamed_and_keep_its_path(app: Application) -> lara
     .await?;
 
     app.put(format!("/repositories/{}", registered.id))
+        .from("/repositories")
         .form([
             ("path", repository.path().as_str()),
             ("name", "Projeto"),
             ("default_branch", "develop"),
         ])
         .await
-        .assert_redirect_to_route(repositories::index, ());
+        .assert_redirect_back_without_errors();
 
     let updated = Repository::find_or_fail(registered.id).await?;
 
@@ -220,13 +180,14 @@ async fn a_moved_repository_can_point_at_its_new_path(app: Application) -> larav
     let registered = Repository::factory().create().await?;
 
     app.put(format!("/repositories/{}", registered.id))
+        .from("/repositories")
         .form([
             ("path", moved.path().as_str()),
             ("name", registered.name.as_str()),
             ("default_branch", "main"),
         ])
         .await
-        .assert_redirect_to_route(repositories::index, ());
+        .assert_redirect_back_without_errors();
 
     assert_eq!(Repository::find_or_fail(registered.id).await?.path, moved.path());
 
@@ -245,7 +206,7 @@ async fn a_repository_cannot_take_another_ones_path(app: Application) -> laravel
     let other = Repository::factory().create().await?;
 
     app.put(format!("/repositories/{}", other.id))
-        .from(&format!("/repositories/{}/edit", other.id))
+        .from("/repositories")
         .form([
             ("path", repository.path().as_str()),
             ("name", other.name.as_str()),

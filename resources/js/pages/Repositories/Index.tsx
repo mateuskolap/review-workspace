@@ -17,6 +17,7 @@ import {
     GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
 import PageHeader from '@/components/PageHeader';
+import RepositoryDialog from '@/components/RepositoryDialog';
 import type { Repository } from '@/types/models';
 
 interface Props {
@@ -26,6 +27,14 @@ interface Props {
 export default function Index({ repositories }: Props) {
     const [removing, setRemoving] = useState<Repository | null>(null);
     const [isRemoveOpen, setRemoveOpen] = useState(false);
+    // Kept after the dialog closes, so its title doesn't change while it fades out.
+    const [editing, setEditing] = useState<Repository | null>(null);
+    const [isFormOpen, setFormOpen] = useState(false);
+
+    function openForm(repository: Repository | null): void {
+        setEditing(repository);
+        setFormOpen(true);
+    }
 
     function confirmRemoval(repository: Repository): void {
         setRemoving(repository);
@@ -51,7 +60,7 @@ export default function Index({ repositories }: Props) {
     }
 
     const createButton = (
-        <BaseButton href="/repositories/create" variant="primary" icon={<Plus />}>
+        <BaseButton variant="primary" icon={<Plus />} onClick={() => openForm(null)}>
             Cadastrar repositório
         </BaseButton>
     );
@@ -104,14 +113,12 @@ export default function Index({ repositories }: Props) {
                                             <GitPullRequestCreateArrow />
                                         </Link>
                                     </GlassButtonGroupItem>
-                                    <GlassButtonGroupItem asChild>
-                                        <Link
-                                            href={`/repositories/${repository.id}/edit`}
-                                            aria-label={`Editar ${repository.name}`}
-                                            title="Editar"
-                                        >
-                                            <Pencil />
-                                        </Link>
+                                    <GlassButtonGroupItem
+                                        aria-label={`Editar ${repository.name}`}
+                                        title="Editar"
+                                        onClick={() => openForm(repository)}
+                                    >
+                                        <Pencil />
                                     </GlassButtonGroupItem>
                                     <GlassButtonGroupItem
                                         aria-label={`Remover ${repository.name}`}
@@ -125,6 +132,8 @@ export default function Index({ repositories }: Props) {
                         ))}
                     </GroupedList>
                 )}
+
+                <RepositoryDialog open={isFormOpen} onOpenChange={setFormOpen} repository={editing} />
 
                 <GlassDialog alert open={isRemoveOpen} onOpenChange={(open) => setRemoveOpen(open)}>
                     <GlassDialogContent>
