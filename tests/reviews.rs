@@ -243,6 +243,35 @@ async fn branches_that_cannot_be_compared_are_rejected(app: Application) -> lara
 }
 
 #[laravel::test]
+async fn a_branch_already_under_review_against_the_same_base_is_rejected(app: Application) -> laravel::Result<()> {
+    let (git, repository) = repository_with_feature().await;
+    git.git(&["branch", "other", "feature"]).await;
+    git.git(&["switch", "--create", "other-base", "main"]).await;
+    git.commit_files("Diverge", &[("README.md", "Other base\n")]).await;
+
+    open_review(&app, &repository, "main", "feature").await;
+
+    open_review(&app, &repository, "main", "feature")
+        .await
+        .assert_redirect_back_with_errors(&["head"])
+        .assert_invalid_messages(&[(
+            "head",
+            "Já existe uma revisão de feature em relação a main neste repositório.",
+        )]);
+
+    assert_eq!(Review::query().count().await?, 1);
+    assert_eq!(ReviewRound::query().count().await?, 1);
+
+    // Another head or another base is a different review...
+    open_review(&app, &repository, "main", "other").await;
+    open_review(&app, &repository, "other-base", "feature").await;
+
+    assert_eq!(Review::query().count().await?, 3);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_repository_whose_folder_is_gone_is_rejected(app: Application) {
     let repository = Repository::factory().create().await.unwrap();
 
