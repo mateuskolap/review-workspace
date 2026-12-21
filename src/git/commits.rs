@@ -32,6 +32,28 @@ impl CommitFiles {
         self.read(self.head, path)
     }
 
+    /// The path of every file at the head commit.
+    pub fn paths_at_head(&self) -> Vec<String> {
+        let Some(tree) = self
+            .repository
+            .find_commit(self.head)
+            .ok()
+            .and_then(|commit| commit.tree().ok())
+        else {
+            return Vec::new();
+        };
+
+        let Ok(entries) = tree.traverse().breadthfirst.files() else {
+            return Vec::new();
+        };
+
+        entries
+            .into_iter()
+            .filter(|entry| entry.mode.is_blob())
+            .map(|entry| entry.filepath.to_string())
+            .collect()
+    }
+
     fn read(&self, commit: gix::ObjectId, path: &str) -> Option<String> {
         let tree = self.repository.find_commit(commit).ok()?.tree().ok()?;
         let entry = tree.lookup_entry_by_path(path).ok()??;

@@ -17,11 +17,12 @@ pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
         .first()
         .await?;
     let dependencies = actions::steps::dependencies(&steps).await?;
+    let (callers, callees) = actions::steps::links(&step).await?;
     let diff = step.diff.clone();
 
     Ok(inertia::render(
         "Steps/Show",
-        props! { review, round, steps, dependencies, step, diff, change_request },
+        props! { review, round, steps, dependencies, step, diff, change_request, callers, callees },
     ))
 }
 

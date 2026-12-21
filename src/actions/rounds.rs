@@ -6,7 +6,7 @@ use laravel::task;
 
 use crate::analysis::{self, StepDraft};
 use crate::git::CommitFiles;
-use crate::models::{Repository, Review, ReviewRound, RoundStatus, Step};
+use crate::models::{LinkDirection, Repository, Review, ReviewRound, RoundStatus, Step, StepLink};
 
 /// Analyzes a round's diff and saves the steps of its review script, then opens the round for review.
 /// Running it again replaces the steps, so a retried job never leaves duplicates.
@@ -49,6 +49,8 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
                 diff: &draft.diff,
                 lines_changed: draft.lines_changed,
                 tests_step_id: draft.tests.map(|tested| ids[tested]),
+                previous_file_path: draft.previous_file_path.as_deref(),
+                previous_symbol_name: draft.previous_symbol_name.as_deref(),
             })
             .await?;
 
@@ -59,6 +61,29 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
             }
 
             ids.push(step.id);
+        }
+
+        // A caller may come later in the script, so the links wait for every step to have its id...
+        for (draft, &step_id) in drafts.iter().zip(&ids) {
+            let directions = [
+                (LinkDirection::Caller, &draft.callers),
+                (LinkDirection::Callee, &draft.callees),
+            ];
+
+            for (direction, links) in directions {
+                for link in links {
+                    create!(StepLink {
+                        step_id,
+                        direction,
+                        file_path: &link.file_path,
+                        symbol_name: &link.symbol_name,
+                        symbol_kind: link.symbol_kind,
+                        line: link.line,
+                        linked_step_id: link.step.map(|linked| ids[linked]),
+                    })
+                    .await?;
+                }
+            }
         }
 
         update!(round {

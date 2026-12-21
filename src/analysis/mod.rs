@@ -2,6 +2,8 @@
 
 mod generated;
 mod language;
+mod links;
+mod moves;
 mod order;
 mod php;
 mod resolve;
@@ -36,18 +38,58 @@ pub struct StepDraft {
     pub depends_on: Vec<usize>,
     /// For a test, the step of the symbol it tests, as a position in the script.
     pub tests: Option<usize>,
+    /// For a symbol that moved, the file it was in, when it was another one.
+    pub previous_file_path: Option<String>,
+    /// For a symbol that moved, the name it had, when it was another one.
+    pub previous_symbol_name: Option<String>,
+    /// The symbols whose code uses this step's symbols, changed or not, as they are after the change.
+    pub callers: Vec<Link>,
+    /// The symbols this step's symbols use, changed or not.
+    pub callees: Vec<Link>,
 }
 
-/// A step before the script is ordered, with what the ordering needs to know when it stands for a symbol.
+/// A symbol on the other end of a use, for the reviewer to find it: who calls a step, or whom a step calls.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub file_path: String,
+    pub symbol_name: String,
+    pub symbol_kind: SymbolKind,
+    /// The 1-based line the symbol starts on, after the change, or before it for a symbol that was removed.
+    pub line: u32,
+    /// The step of the symbol, as a position in the script, when it changed.
+    pub step: Option<usize>,
+}
+
+/// A step before the script is ordered, with the symbol it stands for, if any.
 struct Candidate {
     draft: StepDraft,
-    node: Option<Node>,
+    symbol: Option<ChangedSymbol>,
 }
 
 impl From<StepDraft> for Candidate {
     fn from(draft: StepDraft) -> Self {
-        Self { draft, node: None }
+        Self { draft, symbol: None }
     }
+}
+
+/// A changed symbol: how the dependency graph sees it, and its code before and after the change.
+#[derive(Clone)]
+struct ChangedSymbol {
+    /// How the symbol is shown (`Cart::total`).
+    name: String,
+    node: Node,
+    /// Its code before the change, unless it is new.
+    before: Option<Code>,
+    /// Its code after the change, unless it was removed.
+    after: Option<Code>,
+}
+
+/// A symbol's code in one version of its file.
+#[derive(Clone, Debug, PartialEq)]
+struct Code {
+    /// The 1-based line the symbol starts on.
+    first_line: u32,
+    lines: Vec<String>,
 }
 
 /// Where the analysis reads the two versions of a file, as they are in the snapshot's commits.
@@ -57,6 +99,12 @@ pub trait Sources {
 
     /// The file after the change, when it exists and is text.
     fn after(&self, path: &str) -> Option<String>;
+
+    /// The path of every file after the change, to look beyond the changed symbols. Without them, the callers and
+    /// callees of a step are found among the changed symbols alone.
+    fn head_files(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 impl Sources for CommitFiles {
@@ -66,6 +114,10 @@ impl Sources for CommitFiles {
 
     fn after(&self, path: &str) -> Option<String> {
         self.at_head(path)
+    }
+
+    fn head_files(&self) -> Vec<String> {
+        self.paths_at_head()
     }
 }
 
@@ -86,7 +138,37 @@ pub fn analyze(diff: &str, sources: &dyn Sources) -> Vec<StepDraft> {
         })
         .collect();
 
-    order::arrange(candidates)
+    let arranged = order::arrange(moves::pair(candidates));
+
+    links::attach(arranged, sources, &generated)
+}
+
+impl StepDraft {
+    /// A step that stands for no symbol: a block of lines or a generated file.
+    fn without_symbol(
+        kind: StepKind,
+        language: Option<&'static str>,
+        file: &FileDiff,
+        diff: String,
+        lines_changed: u32,
+    ) -> Self {
+        Self {
+            kind,
+            language,
+            file_path: file.path.clone(),
+            symbol_name: None,
+            symbol_kind: None,
+            change_type: file_change(file),
+            diff,
+            lines_changed,
+            depends_on: Vec::new(),
+            tests: None,
+            previous_file_path: None,
+            previous_symbol_name: None,
+            callers: Vec::new(),
+            callees: Vec::new(),
+        }
+    }
 }
 
 fn generated_step(file: &FileDiff) -> StepDraft {
@@ -96,18 +178,13 @@ fn generated_step(file: &FileDiff) -> StepDraft {
         file.hunks.iter().map(render_whole).collect()
     };
 
-    StepDraft {
-        kind: StepKind::Generated,
-        language: None,
-        file_path: file.path.clone(),
-        symbol_name: None,
-        symbol_kind: None,
-        change_type: file_change(file),
+    StepDraft::without_symbol(
+        StepKind::Generated,
+        None,
+        file,
         diff,
-        lines_changed: file.additions() + file.deletions(),
-        depends_on: Vec::new(),
-        tests: None,
-    }
+        file.additions() + file.deletions(),
+    )
 }
 
 /// What happened to a whole file, for the steps that stand for it rather than for a symbol in it.
@@ -178,52 +255,21 @@ fn file_steps(file: &FileDiff, sources: &dyn Sources) -> Vec<Candidate> {
 /// A block step per hunk, for files whose language the analysis doesn't cover, and the fallback when a file can't be read.
 fn hunk_steps(file: &FileDiff, language: Option<&'static str>) -> Vec<Candidate> {
     if file.hunks.is_empty() {
-        return vec![Candidate::from(StepDraft {
-            kind: StepKind::Hunk,
-            language,
-            file_path: file.path.clone(),
-            symbol_name: None,
-            symbol_kind: None,
-            change_type: file_change(file),
-            diff: file.header.clone(),
-            lines_changed: 0,
-            depends_on: Vec::new(),
-            tests: None,
-        })];
+        return vec![StepDraft::without_symbol(StepKind::Hunk, language, file, file.header.clone(), 0).into()];
     }
 
     file.hunks
         .iter()
         .map(|hunk| {
-            Candidate::from(StepDraft {
-                kind: StepKind::Hunk,
-                language,
-                file_path: file.path.clone(),
-                symbol_name: None,
-                symbol_kind: None,
-                change_type: file_change(file),
-                diff: render_whole(hunk),
-                lines_changed: hunk.lines.iter().filter(|line| line.kind.is_change()).count() as u32,
-                depends_on: Vec::new(),
-                tests: None,
-            })
+            let lines_changed = hunk.lines.iter().filter(|line| line.kind.is_change()).count() as u32;
+
+            StepDraft::without_symbol(StepKind::Hunk, language, file, render_whole(hunk), lines_changed).into()
         })
         .collect()
 }
 
 fn block_step(file: &FileDiff, run: &[Entry], language: &'static str) -> StepDraft {
-    StepDraft {
-        kind: StepKind::Hunk,
-        language: Some(language),
-        file_path: file.path.clone(),
-        symbol_name: None,
-        symbol_kind: None,
-        change_type: file_change(file),
-        diff: render(file, run),
-        lines_changed: changed(run),
-        depends_on: Vec::new(),
-        tests: None,
-    }
+    StepDraft::without_symbol(StepKind::Hunk, Some(language), file, render(file, run), changed(run))
 }
 
 fn symbol_step(
@@ -271,9 +317,16 @@ fn symbol_step(
 
     // What a symbol uses is read from the version that is shown: the old one for a symbol that was removed...
     let shown = if new.is_some() { after } else { before };
+    let (old_code, new_code) = (old.map(|old| before.code(old)), new.map(|new| after.code(new)));
+
+    // A symbol whose code is the same, line for line, only changed places in its file...
+    let (kind, change_type) = match (&old_code, &new_code) {
+        (Some(old), Some(new)) if old.lines == new.lines => (StepKind::Moved, ChangeType::Moved),
+        _ => (StepKind::Symbol, change_type),
+    };
 
     let draft = StepDraft {
-        kind: StepKind::Symbol,
+        kind,
         language: Some(language.name()),
         file_path: file.path.clone(),
         symbol_name: Some(symbol.name.clone()),
@@ -283,6 +336,10 @@ fn symbol_step(
         lines_changed,
         depends_on: Vec::new(),
         tests: None,
+        previous_file_path: None,
+        previous_symbol_name: None,
+        callers: Vec::new(),
+        callees: Vec::new(),
     };
     let node = Node {
         file: file.path.clone(),
@@ -300,7 +357,12 @@ fn symbol_step(
 
     Some(Candidate {
         draft,
-        node: Some(node),
+        symbol: Some(ChangedSymbol {
+            name: symbol.name.clone(),
+            node,
+            before: old_code,
+            after: new_code,
+        }),
     })
 }
 
@@ -325,6 +387,7 @@ fn is_framing(file: &FileDiff, entry: &Entry, old: Option<&Symbol>, new: Option<
 
 /// The symbols of one version of a file, and which symbol each line belongs to.
 struct Outline {
+    lines: Vec<String>,
     symbols: Vec<Symbol>,
     imports: Vec<Import>,
     namespace: Option<Vec<String>>,
@@ -366,11 +429,25 @@ impl Outline {
         }
 
         Self {
+            lines: source.lines().map(str::to_owned).collect(),
             symbols,
             imports,
             namespace,
             keys,
             owners,
+        }
+    }
+
+    fn code(&self, symbol: &Symbol) -> Code {
+        let (first, last) = (*symbol.lines.start() as usize, *symbol.lines.end() as usize);
+
+        Code {
+            first_line: *symbol.lines.start(),
+            lines: self
+                .lines
+                .get(first - 1..last.min(self.lines.len()))
+                .unwrap_or_default()
+                .to_vec(),
         }
     }
 

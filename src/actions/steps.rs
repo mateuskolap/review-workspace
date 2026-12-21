@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use laravel::db::{self, col};
 use laravel::model::{create, update};
 
-use crate::models::{ChangeRequest, Decision, RequestKind, Step};
+use crate::models::{ChangeRequest, Decision, LinkDirection, RequestKind, Step, StepLink};
 
 /// Records the reviewer's decision about a step, replacing the previous one. A request for a change or a revert
 /// leaves a pending request for the batch; any other decision, including going back to pending, drops it.
@@ -65,4 +65,13 @@ pub async fn dependencies(steps: &[Step]) -> laravel::Result<HashMap<u64, Vec<u6
     }
 
     Ok(dependencies)
+}
+
+/// Who calls the step's symbols and whom they call, each in the order the analysis found them (file and line).
+pub async fn links(step: &Step) -> laravel::Result<(Vec<StepLink>, Vec<StepLink>)> {
+    let links = step.links().order_by(StepLink::id).get().await?;
+
+    Ok(links
+        .into_iter()
+        .partition(|link| link.direction == LinkDirection::Caller))
 }
