@@ -8,17 +8,21 @@ use petgraph::algo::tarjan_scc;
 use petgraph::graph::{DiGraph, NodeIndex};
 
 use crate::analysis::resolve::{Node, resolve};
-use crate::analysis::{Candidate, StepDraft};
+use crate::analysis::{Candidate, ChangedSymbol, StepDraft};
 use crate::models::{ChangeType, StepKind};
 
 /// Orders the candidates and links them: each step in the result lists the steps before it that it uses, and a
 /// test points at the step it tests. Steps without a symbol (blocks and generated files) keep their place in the
-/// file order, so only the symbols that have to move do.
-pub fn arrange(candidates: Vec<Candidate>) -> Vec<StepDraft> {
-    let (drafts, nodes): (Vec<StepDraft>, Vec<Option<Node>>) = candidates
+/// file order, so only the symbols that have to move do. Each step comes with the symbols it stands for.
+pub fn arrange(candidates: Vec<Candidate>) -> Vec<(StepDraft, Vec<ChangedSymbol>)> {
+    let (drafts, mut symbols): (Vec<StepDraft>, Vec<Option<ChangedSymbol>>) = candidates
         .into_iter()
-        .map(|candidate| (candidate.draft, candidate.node))
+        .map(|candidate| (candidate.draft, candidate.symbol))
         .unzip();
+    let nodes: Vec<Option<Node>> = symbols
+        .iter()
+        .map(|symbol| symbol.as_ref().map(|symbol| symbol.node.clone()))
+        .collect();
 
     let uses = resolve(&nodes);
     let is_test: Vec<bool> = nodes
@@ -114,7 +118,9 @@ pub fn arrange(candidates: Vec<Candidate>) -> Vec<StepDraft> {
             draft.depends_on = depends_on;
             draft.tests = tests_step;
 
-            draft
+            let members = members.iter().filter_map(|&member| symbols[member].take()).collect();
+
+            (draft, members)
         })
         .collect()
 }
@@ -323,5 +329,9 @@ fn cycle_group(members: Vec<StepDraft>) -> StepDraft {
         lines_changed: members.iter().map(|member| member.lines_changed).sum(),
         depends_on: Vec::new(),
         tests: None,
+        previous_file_path: None,
+        previous_symbol_name: None,
+        callers: Vec::new(),
+        callees: Vec::new(),
     }
 }

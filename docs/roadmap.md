@@ -78,8 +78,8 @@ Status possíveis: `pendente`, `em andamento`, `em revisão` (PR aberto), `concl
 | T05 | Tela de revisão: três colunas, diff e decisões | T04 | concluída | #6 |
 | T06 | Grafo de dependências e ordenação do roteiro | T05 | concluída | #10 |
 | T07 | Linguagens PHP e TypeScript | T06 | concluída | #13 |
-| T08 | Componentes Vue (`<script>`, `<template>`, `<style>`) | T07 | em revisão | #14 |
-| T09 | Movidos, gerados, deleções e navegação por referências | T06 | pendente | — |
+| T08 | Componentes Vue (`<script>`, `<template>`, `<style>`) | T07 | concluída | #14 |
+| T09 | Movidos, gerados, deleções e navegação por referências | T06 | em revisão | #15 |
 | T10 | Adapter de agente e Claude Code | T05 | pendente | — |
 | T11 | Explicações em segundo plano e tempo real (SSE) | T10 | pendente | — |
 | T12 | Chat do passo e chat global | T11 | pendente | — |

@@ -102,6 +102,9 @@ Como a análise monta os passos de um arquivo (decisões 18 a 21):
 - **Testes como chamada** (Jest, Vitest, Pest): cada `it()`/`test()` é um passo, com a descrição como nome, precedida pelas dos `describe` em que está (`cart › adiciona um item`). O `describe` é só o invólucro, como o `mod tests` do Rust: ganha passo próprio quando muda o seu próprio código, como um `beforeEach` (decisão 39).
 - **Linhas em branco** entre símbolos não geram bloco. Um arquivo cujas únicas mudanças sejam linhas em branco ainda aparece no roteiro, como bloco.
 - **Gerados:** lockfiles conhecidos, `public/build/` e os arquivos com `linguist-generated` no `.gitattributes` do commit revisado (na raiz e nas pastas). Um `-linguist-generated` explícito tira o arquivo da lista.
+- **Movidos e renomeados** (decisões 46 a 48). O diff mostra um símbolo que mudou de lugar como uma remoção e uma criação. Os dois viram um passo só quando são da mesma linguagem e do mesmo tipo de símbolo e nenhum outro par serve:
+  - **Sem alteração:** o código é o mesmo, ignorando a indentação, os espaços, as linhas em branco e o próprio nome. O passo é do tipo movido, recolhido em uma linha ("movido de `src/cart.rs` para `src/money.rs`, sem alteração"), com o diff a um clique. É `renamed` quando o nome mudou e `moved` quando só o lugar mudou (outro arquivo, ou outro tipo, como `Cart::total` → `Order::total`). Um símbolo que só trocou de posição no mesmo arquivo, com o código idêntico linha a linha, também é movido.
+  - **Com alteração:** os dois têm o mesmo nome, nenhum outro símbolo removido ou criado tem esse nome, e pelo menos metade das linhas se mantém. O passo é um símbolo comum (`modified`), no lugar novo, com uma nota de onde estava e o diff da versão antiga para a nova do símbolo. Renomear e alterar ao mesmo tempo não é reconhecido: fica como remoção e criação.
 
 ### 8.2 Ordenação
 
@@ -154,12 +157,14 @@ O tree-sitter faz análise sintática, não semântica: a resolução de "quem c
 
 Além da explicação de por que o código foi removido, o painel procura no repositório referências que ainda apontem para o símbolo removido e avisa caso encontre.
 
+A busca lê todo o código do `head_ref` (nas linguagens analisadas, sem os arquivos gerados) e usa a mesma resolução heurística da ordenação (seção 8.2). Cada local é o símbolo que ainda usa o removido, com o arquivo e a linha em que esse símbolo começa, e leva ao passo dele quando ele também mudou. Código fora de qualquer símbolo, como um `use` ou `import` que sobrou, não entra na busca (decisão 49).
+
 ## 9. A tela de revisão
 
 Três colunas:
 
 - **Esquerda: roteiro.** A lista de passos em ordem, com o estado de cada um (pendente, aprovado, alteração pedida, dúvida, reversão pedida) e da sua explicação (na fila, gerando, pronta). Mostra o progresso da rodada.
-- **Centro: código.** O diff do símbolo, com realce de sintaxe e acesso rápido a quem chama e a quem é chamado, inclusive símbolos que não foram alterados.
+- **Centro: código.** O diff do símbolo, com realce de sintaxe e acesso rápido a quem chama e a quem é chamado, inclusive símbolos que não foram alterados. "Quem chama" e "Quem é chamado" são cápsulas ao lado do "depende de", cada uma com a contagem, que abrem um menu com o nome, o arquivo e a linha de cada símbolo; os que mudaram na rodada levam ao passo deles, e os outros aparecem esmaecidos, só como referência (decisão 50).
 - **Direita: IA.** A explicação do passo, os alertas de convenção (com a skill violada) e o chat do passo. Uma aba alterna para o chat global da revisão.
 
 Outras áreas do painel:
@@ -287,8 +292,9 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 - **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, conteúdo do patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (texto importado), `status` (`open` | `completed`), timestamps.
 - **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed` | `failed`, este quando a análise não consegue ler a mudança), `summary`, timestamps.
 - **round_parts:** `id`, `round_id`, `position`, `title` (gerado pela IA). Existe só quando a divisão em partes é aceita.
-- **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `explanation` (JSON), `explanation_status` (`queued` | `generating` | `ready` | `failed`), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
+- **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `previous_file_path` e `previous_symbol_name` (onde estava e como se chamava um símbolo movido), `explanation` (JSON), `explanation_status` (`queued` | `generating` | `ready` | `failed`), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
 - **step_dependencies:** `step_id`, `depends_on_step_id`.
+- **step_links:** `id`, `step_id`, `direction` (`caller` | `callee`), `file_path`, `symbol_name`, `symbol_kind`, `line`, `linked_step_id` (o passo do símbolo ligado, quando ele mudou na rodada). Quem chama e quem é chamado de cada passo, inclusive símbolos sem alteração; para um símbolo removido, quem chama são as referências restantes (seção 8.6).
 - **convention_findings:** `id`, `step_id`, `skill_path`, `rule`, `message`, `skill_loaded_by_agent` (bool).
 - **change_requests:** `id`, `step_id`, `kind` (`change` | `revert`), `body`, `status` (`pending` | `sent` | `addressed` | `not_addressed`), `addressed_in_round_id`, timestamps.
 - **conversations:** `id`, `review_id`, `step_id` (nulo = chat global), `agent_session_id`.
@@ -373,7 +379,8 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 43 | De que passos do filho depende o template do pai que o renderiza? | Do que mudou entre as props, os emits e o template do filho. Assim o roteiro segue script do filho → template do filho → template do pai (seção 8.3). |
 | 44 | Como se chamam os passos de um componente Vue no roteiro? | Com nomes de código: `CartItem <template>`, `CartItem.props`, `CartItem.emits`, `watch(items)` (pelo que observa) e o nome da variável para `computed` e composables (`total`, `{ items, add }`). As etiquetas são Template, Props, Emits, Computed, Watch e Composable (seção 8.3). |
 | 45 | Componentes da Options API entram na análise? | Não na v1: o `export default { ... }` (ou `defineComponent`) vira bloco, e o `<template>` continua sendo um passo que depende dos filhos importados (seção 8.3). |
-
-## 16. Questões em aberto
-
-Nenhuma no momento.
+| 46 | Como se reconhece um símbolo movido ou renomeado sem alteração? | Um símbolo removido e um criado, da mesma linguagem e do mesmo tipo, com o mesmo código depois de ignorar a indentação, os espaços, as linhas em branco e o próprio nome, viram um passo do tipo movido, se nenhum outro símbolo servir de par. `renamed` quando o nome mudou, `moved` quando só o lugar mudou. O passo vem recolhido em uma linha, com o diff a um clique, e guarda o arquivo e o nome antigos (seção 8.1). |
+| 47 | Quando um símbolo movido com alteração vira um passo só? | Quando o removido e o criado têm o mesmo nome e tipo, nenhum outro símbolo removido ou criado tem esse nome, e pelo menos metade das linhas se mantém. O passo é `modified`, no lugar novo, com uma nota de onde estava e o diff da versão antiga para a nova. Renomear e alterar juntos não é reconhecido, para não juntar símbolos que só se parecem (seção 8.1). |
+| 48 | E um símbolo que só mudou de posição no mesmo arquivo? | É movido, desde que o código seja idêntico linha a linha. O git escolhe o que mostrar como movido: costuma manter o símbolo maior no lugar e mover os menores (seção 8.1). |
+| 49 | Como se mostram as referências que ainda apontam para um símbolo removido? | Num alerta no passo, com cada símbolo do `head_ref` que ainda o usa, o arquivo e a linha em que esse símbolo começa (não a linha exata do uso), e um link para o passo dele quando também mudou. A busca é a mesma resolução heurística da ordenação, sobre todo o código analisável do `head_ref`; `use`/`import` soltos, fora de símbolos, não entram (seção 8.6). |
+| 50 | Como se navega por quem chama e quem é chamado? | Por duas cápsulas no topo da coluna central, ao lado do "depende de", que abrem menus de vidro com nome, arquivo e linha. Os símbolos alterados levam ao passo; os sem alteração ficam esmaecidos, sem navegação. Os métodos de um tipo não contam como quem chama o tipo, nem o tipo como chamado por eles, e um `impl` não conta como quem chama. No passo de um símbolo removido, "quem chama" dá lugar ao alerta de referências restantes (seção 9). |

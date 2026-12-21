@@ -1,4 +1,4 @@
-import { ArrowRightLeft, FileMinusCorner, FilePen, FilePlusCorner, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, FileMinusCorner, FilePen, FilePlusCorner, type LucideIcon, MoveRight } from 'lucide-react';
 
 import type { PillTone } from '@/components/Pill';
 import type { ChangeType, Dependencies, Step, SymbolKind } from '@/types/models';
@@ -30,6 +30,7 @@ export const changeTypes: Record<ChangeType, { label: string; icon: LucideIcon; 
     modified: { label: 'Alterado', icon: FilePen, tone: 'neutral' },
     deleted: { label: 'Removido', icon: FileMinusCorner, tone: 'danger' },
     renamed: { label: 'Renomeado', icon: ArrowRightLeft, tone: 'accent' },
+    moved: { label: 'Movido', icon: MoveRight, tone: 'accent' },
 };
 
 /** What kind of step it is, in words: the symbol's kind, a generated file, or a block of lines. */
@@ -42,7 +43,36 @@ export function kindLabel(step: Step): string {
         return 'Grupo cíclico';
     }
 
+    if (step.kind === 'moved') {
+        return 'Movido';
+    }
+
     return step.symbol_kind ? symbols[step.symbol_kind] : 'Bloco';
+}
+
+/** Whether the step comes collapsed, with nothing to review in its lines: a generated file, or a symbol that only moved. */
+export function isCollapsed(step: Step): boolean {
+    return step.kind === 'generated' || step.kind === 'moved';
+}
+
+/** Where a symbol that moved without changes went, in one sentence: "movido de X para Y, sem alteração". */
+export function movedSummary(step: Step): string {
+    const verb = step.change_type === 'renamed' ? 'Renomeado' : 'Movido';
+    const { previous_symbol_name: oldName, previous_file_path: oldFile, symbol_name: name, file_path: file } = step;
+
+    if (oldName && oldFile) {
+        return `${verb} de ${oldName} (${oldFile}) para ${name} (${file}), sem alteração.`;
+    }
+
+    if (oldName) {
+        return `${verb} de ${oldName} para ${name}, sem alteração.`;
+    }
+
+    if (oldFile) {
+        return `Movido de ${oldFile} para ${file}, sem alteração.`;
+    }
+
+    return `Mudou de lugar em ${file}, sem alteração.`;
 }
 
 /** The steps a step uses, in script order. */

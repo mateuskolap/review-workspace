@@ -1,7 +1,7 @@
 //! Finds which changed symbols each changed symbol uses. The syntax tree says what a piece of code mentions, not
 //! what the mention means, so this is a heuristic by name, `use` and module path (spec, section 8.5).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::analysis::language::{Import, Reference};
 use crate::models::SymbolKind;
@@ -31,48 +31,84 @@ impl Node {
 
 /// For each node, the nodes it uses, in ascending order. A symbol never uses itself, and only tests use tests.
 pub fn resolve(nodes: &[Option<Node>]) -> Vec<Vec<usize>> {
-    let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+    let resolver = Resolver::new(nodes);
 
-    // An `impl` is not something code refers to: its type and its methods are...
-    for (index, node) in nodes.iter().enumerate() {
-        let Some(node) = node.as_ref().filter(|node| node.kind != SymbolKind::Impl) else {
-            continue;
-        };
-
-        if let Some(name) = node.path.last() {
-            by_name.entry(name).or_default().push(index);
-        }
-    }
-
-    let resolver = Resolver { nodes, by_name };
-
-    nodes
-        .iter()
-        .enumerate()
-        .map(|(index, node)| {
-            let Some(node) = node else {
-                return Vec::new();
-            };
-
-            let mut used: Vec<usize> = node
-                .references
-                .iter()
-                .flat_map(|reference| resolver.resolve(index, node, reference))
-                .filter(|&target| target != index)
-                .collect();
-
-            used.sort_unstable();
-            used.dedup();
-
-            used
-        })
-        .collect()
+    (0..nodes.len()).map(|index| resolver.uses(index)).collect()
 }
 
-struct Resolver<'a> {
+pub struct Resolver<'a> {
     nodes: &'a [Option<Node>],
     /// The symbols that can be referred to, by the last segment of their path.
     by_name: HashMap<&'a str, Vec<usize>>,
+}
+
+impl<'a> Resolver<'a> {
+    pub fn new(nodes: &'a [Option<Node>]) -> Self {
+        let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+
+        // An `impl` is not something code refers to: its type and its methods are...
+        for (index, node) in nodes.iter().enumerate() {
+            let Some(node) = node.as_ref().filter(|node| node.kind != SymbolKind::Impl) else {
+                continue;
+            };
+
+            if let Some(name) = node.path.last() {
+                by_name.entry(name).or_default().push(index);
+            }
+        }
+
+        Self { nodes, by_name }
+    }
+
+    /// The nodes the node at `index` uses, in ascending order.
+    pub fn uses(&self, index: usize) -> Vec<usize> {
+        self.uses_where(index, |_| true)
+    }
+
+    /// The nodes among those named `names` (the last segment of their path) that the node at `index` uses. It
+    /// skips the references that cannot lead to any of them, which makes reading a whole repository cheap.
+    pub fn uses_named(&self, index: usize, names: &HashSet<&str>) -> Vec<usize> {
+        let Some(node) = &self.nodes[index] else {
+            return Vec::new();
+        };
+
+        self.uses_where(index, |reference| could_reach(node, reference, names))
+    }
+
+    fn uses_where(&self, index: usize, worth: impl Fn(&Reference) -> bool) -> Vec<usize> {
+        let Some(node) = &self.nodes[index] else {
+            return Vec::new();
+        };
+
+        let mut used: Vec<usize> = node
+            .references
+            .iter()
+            .filter(|reference| worth(reference))
+            .flat_map(|reference| self.resolve(index, node, reference))
+            .filter(|&target| target != index)
+            .collect();
+
+        used.sort_unstable();
+        used.dedup();
+
+        used
+    }
+}
+
+/// Whether a reference could reach a symbol named one of `names`: by one of its own segments, or by one of the
+/// import it goes through.
+fn could_reach(node: &Node, reference: &Reference, names: &HashSet<&str>) -> bool {
+    let segments: &[String] = match reference {
+        Reference::Name(name) | Reference::Method { name, .. } => std::slice::from_ref(name),
+        Reference::Path(path) => path,
+    };
+    let named = |segments: &[String]| segments.iter().any(|segment| names.contains(segment.as_str()));
+
+    named(segments)
+        || node
+            .imports
+            .iter()
+            .any(|import| segments.first() == Some(&import.name) && named(&import.path))
 }
 
 impl Resolver<'_> {

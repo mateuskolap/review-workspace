@@ -7,7 +7,7 @@ import DependsOn from '@/components/DependsOn';
 import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
 import Pill from '@/components/Pill';
 import { decisions } from '@/decisions';
-import { changeTypes, dependenciesOf, kindLabel, plural } from '@/steps';
+import { changeTypes, dependenciesOf, isCollapsed, kindLabel, plural } from '@/steps';
 import type { Dependencies, RoundStatus, Step } from '@/types/models';
 
 interface Props {
@@ -53,7 +53,7 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
                 const used = dependenciesOf(step, steps, dependencies);
 
                 return (
-                    <GroupedListItem key={step.id} className={cx(step.kind === 'generated' && 'text-fg-muted')}>
+                    <GroupedListItem key={step.id} className={cx(isCollapsed(step) && 'text-fg-muted')}>
                         <div className={cx(rowClasses, pressable, 'relative')}>
                             <span className="w-7 shrink-0 text-right font-mono text-code text-fg-muted tabular-nums">
                                 {step.position}
