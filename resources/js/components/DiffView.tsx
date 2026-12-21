@@ -1,12 +1,17 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type DiffLine, highlight, languageOf, parseDiff, splitFiles } from '@/highlight';
+import { type DiffHunk, type DiffLine, highlight, languageOf, parseDiff, splitFiles } from '@/highlight';
+import type { FileView } from '@/types/models';
 
 interface Props {
     diff: string;
+    /** The files the step changes, whole; without them only the diff shows. */
+    files?: FileView[] | null;
     filePath: string;
     /** The language the analysis read the file as; without it the file extension decides. */
     language: string | null;
+    /** Fills the height it is given, as over the whole screen: a single whole file scrolls inside it. */
+    fill?: boolean;
 }
 
 const rows: Record<DiffLine['kind'], string> = {
@@ -18,7 +23,22 @@ const rows: Record<DiffLine['kind'], string> = {
 
 const signs: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−', note: '' };
 
-export default function DiffView({ diff, filePath, language }: Props) {
+export default function DiffView({ diff, files: whole, filePath, language, fill = false }: Props) {
+    if (whole && whole.length > 0) {
+        return whole.length === 1 ? (
+            <WholeFile file={whole[0]} language={language} fill={fill} />
+        ) : (
+            <div className="flex flex-col gap-5">
+                {whole.map((file) => (
+                    <section key={file.path} className="flex flex-col gap-2">
+                        <h3 className="font-mono text-code break-all text-fg-muted">{file.path}</h3>
+                        <WholeFile file={file} language={null} fill={false} />
+                    </section>
+                ))}
+            </div>
+        );
+    }
+
     const files = splitFiles(diff);
 
     // A diff made of several files, as in a cycle group, shows each one under its own name...
@@ -43,27 +63,83 @@ export default function DiffView({ diff, filePath, language }: Props) {
 }
 
 function DiffBlock({ diff, filePath, language }: Props) {
-    const plain = parseDiff(diff);
-    const [highlighted, setHighlighted] = useState<{ diff: string; hunks: typeof plain } | null>(null);
+    const hunks = useMemo(() => parseDiff(diff), [diff]);
+
+    return <CodeBlock hunks={hunks} filePath={filePath} language={language} />;
+}
+
+/** The whole file as one stretch of code, in a box of its own that opens on the step's first changed line. */
+function WholeFile({ file, language, fill }: { file: FileView; language: string | null; fill: boolean }) {
+    const hunks = useMemo<DiffHunk[]>(
+        () => [
+            {
+                header: '',
+                lines: file.lines.map((line) => ({
+                    kind: line.kind,
+                    oldNumber: line.old_number,
+                    newNumber: line.new_number,
+                    text: line.text,
+                })),
+            },
+        ],
+        [file],
+    );
+
+    return <CodeBlock hunks={hunks} filePath={file.path} language={language} scroll={fill ? 'fill' : 'bounded'} />;
+}
+
+interface CodeBlockProps {
+    hunks: DiffHunk[];
+    filePath: string;
+    language: string | null;
+    /**
+     * A whole file scrolls inside its box: one as tall as the screen allows, so the step's header and decisions stay
+     * in view, or one filling its parent, over the whole screen. Without it the box grows with the code.
+     */
+    scroll?: 'bounded' | 'fill';
+}
+
+const scrolls = {
+    bounded: 'max-h-[calc(100dvh-20rem)] overflow-y-auto',
+    fill: 'h-full overflow-y-auto',
+};
+
+function CodeBlock({ hunks: plain, filePath, language, scroll }: CodeBlockProps) {
+    const [highlighted, setHighlighted] = useState<{ plain: DiffHunk[]; hunks: DiffHunk[] } | null>(null);
+    const box = useRef<HTMLDivElement>(null);
 
     // The plain text shows at once; the highlighted tokens replace it as soon as the grammar is ready...
     useEffect(() => {
         let isCurrent = true;
 
-        highlight(parseDiff(diff), language ?? languageOf(filePath))
-            .then((hunks) => isCurrent && setHighlighted({ diff, hunks }))
-            // A grammar that fails to load only costs the colors; the diff stays readable...
+        highlight(plain, language ?? languageOf(filePath))
+            .then((hunks) => isCurrent && setHighlighted({ plain, hunks }))
+            // A grammar that fails to load only costs the colors; the code stays readable...
             .catch(() => undefined);
 
         return () => {
             isCurrent = false;
         };
-    }, [diff, filePath, language]);
+    }, [plain, filePath, language]);
 
-    const hunks = highlighted?.diff === diff ? highlighted.hunks : plain;
+    // A whole file opens on the step's first change, a little below the top of the box, with code above it to read...
+    useEffect(() => {
+        const element = box.current;
+        const change = element?.querySelector<HTMLElement>('[data-change]');
+
+        if (scroll && element && change) {
+            element.scrollTop = change.offsetTop - element.clientHeight / 4;
+        }
+    }, [plain, scroll]);
+
+    const hunks = highlighted?.plain === plain ? highlighted.hunks : plain;
 
     return (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-raised font-mono text-code">
+        <div
+            ref={box}
+            data-code-box=""
+            className={`relative overflow-x-auto rounded-2xl border border-border bg-raised font-mono text-code ${scroll ? scrolls[scroll] : ''}`}
+        >
             <div className="min-w-max py-2">
                 {hunks.map((hunk, hunkIndex) => (
                     <Fragment key={hunkIndex}>
@@ -73,7 +149,11 @@ function DiffBlock({ diff, filePath, language }: Props) {
                             </div>
                         )}
                         {hunk.lines.map((line, lineIndex) => (
-                            <div key={lineIndex} className={`flex ${rows[line.kind]}`}>
+                            <div
+                                key={lineIndex}
+                                data-change={line.kind === 'added' || line.kind === 'removed' ? '' : undefined}
+                                className={`flex ${rows[line.kind]}`}
+                            >
                                 <span className="w-12 shrink-0 pr-2 text-right text-fg-subtle select-none tabular-nums">
                                     {line.oldNumber}
                                 </span>

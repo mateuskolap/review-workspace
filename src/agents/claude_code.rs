@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::agents::{Agent, AgentEvent, Finish, Parser, Permissions, Task};
+use crate::agents::{Agent, AgentEvent, Finish, Model, Parser, Permissions, Task};
 
 /// Claude Code, run headless with `claude -p` and read from its `stream-json` output.
 #[derive(Clone, Debug)]
@@ -13,6 +13,26 @@ pub struct ClaudeCode {
 /// The tool Claude Code calls to hand back an answer that follows `--json-schema`: plumbing, not something the
 /// agent did.
 const STRUCTURED_OUTPUT_TOOL: &str = "StructuredOutput";
+
+/// Claude Code's aliases, which always point to the latest version of each model.
+const MODELS: &[Model] = &[
+    Model {
+        id: "sonnet",
+        label: "Sonnet",
+    },
+    Model {
+        id: "haiku",
+        label: "Haiku",
+    },
+    Model {
+        id: "opus",
+        label: "Opus",
+    },
+    Model {
+        id: "fable",
+        label: "Fable",
+    },
+];
 
 /// The tools that change files. No review task may have them.
 const EDIT_TOOLS: &str = "Edit,Write,NotebookEdit";
@@ -74,6 +94,10 @@ impl Agent for ClaudeCode {
             command.extend(["--disallowedTools".to_owned(), disallowed]);
         }
 
+        if let Some(model) = &task.model {
+            command.extend(["--model".to_owned(), model.clone()]);
+        }
+
         if let Some(session_id) = &task.resume {
             command.extend(["--resume".to_owned(), session_id.clone()]);
         }
@@ -102,6 +126,10 @@ impl Agent for ClaudeCode {
     fn minimum_version(&self) -> &'static str {
         // Lists for `--tools` and the permission flags in a single comma-separated value work from this version on.
         "2.1.337"
+    }
+
+    fn models(&self) -> &'static [Model] {
+        MODELS
     }
 }
 

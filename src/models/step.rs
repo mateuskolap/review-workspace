@@ -1,8 +1,10 @@
+use laravel::db;
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::git::diff::{self, FileDiff, FileStatus};
 use crate::models::{ChangeRequest, ReviewRound, StepLink};
 
 /// One unit of a round's review script: usually a changed symbol, otherwise a block of changed lines.
@@ -34,6 +36,14 @@ pub struct Step {
     /// The time the reviewer spent on the step, counted only while the tab was visible.
     #[default]
     pub time_spent_seconds: u32,
+    /// What the AI says about the step, once ready; pages read only the current step's...
+    #[serde(skip)]
+    pub explanation: Option<Explanation>,
+    /// Where the explanation the reviewer asked for is; none until they ask, and always none for the steps the AI
+    /// never explains (moved and generated).
+    pub explanation_status: Option<ExplanationStatus>,
+    /// Why the last attempt to explain the step failed, for the reviewer.
+    pub explanation_error: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -43,6 +53,29 @@ pub struct Step {
     pub change_requests: HasMany<ChangeRequest>,
     #[has_many]
     pub links: HasMany<StepLink>,
+}
+
+impl Step {
+    /// The step's diff split into files, adding the header a single-file step's diff leaves out.
+    pub fn file_diffs(&self) -> Vec<FileDiff> {
+        if self.diff.starts_with("diff --git ") {
+            return diff::parse(&self.diff);
+        }
+
+        let path = &self.file_path;
+        let mut files = diff::parse(&format!("diff --git a/{path} b/{path}\n{}", self.diff));
+
+        for file in &mut files {
+            file.old_path = self.previous_file_path.clone();
+            file.status = match self.change_type {
+                ChangeType::Added => FileStatus::Added,
+                ChangeType::Deleted => FileStatus::Deleted,
+                _ => file.status,
+            };
+        }
+
+        files
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -121,6 +154,52 @@ pub enum Decision {
     ChangeRequested,
     Doubt,
     RevertRequested,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ExplanationStatus {
+    Generating,
+    Ready,
+    Failed,
+}
+
+impl StepKind {
+    /// Moved and generated steps are collapsed in the script and never go to the AI.
+    pub fn is_explained(self) -> bool {
+        !matches!(self, Self::Moved | Self::Generated)
+    }
+}
+
+/// The AI's explanation of a step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]
+pub struct Explanation {
+    /// The model that wrote it, as the agent knows it.
+    #[serde(default)]
+    pub model: Option<String>,
+    pub summary: String,
+    /// One note per insertion and per deletion, in the order of the diff.
+    pub changes: Vec<ChangeNote>,
+    /// What else the change affects: callers, behavior, data, tests.
+    pub impacts: Vec<String>,
+}
+
+/// What a run of added or removed lines does, and why.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChangeNote {
+    pub kind: LineChange,
+    pub file_path: String,
+    /// The first and last lines of the run: in the new file for an insertion, in the old one for a deletion.
+    pub start: u32,
+    pub end: u32,
+    pub explanation: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineChange {
+    Insertion,
+    Deletion,
 }
 
 #[factory(Step)]

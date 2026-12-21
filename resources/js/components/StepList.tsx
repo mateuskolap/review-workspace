@@ -5,6 +5,7 @@ import { cx } from '@/classes';
 import DependsOn from '@/components/DependsOn';
 import { pressable, stretchedLink } from '@/components/GroupedList';
 import { decisions } from '@/decisions';
+import { explanationStatuses } from '@/explanations';
 import { dependenciesOf, isCollapsed } from '@/steps';
 import type { Dependencies, Step } from '@/types/models';
 
@@ -42,6 +43,7 @@ export default function StepList({ reviewId, steps, dependencies, currentId }: P
         <ol className="flex flex-col gap-0.5 p-1.5">
             {steps.map((step) => {
                 const decision = decisions[step.decision];
+                const explanation = step.explanation_status && explanationStatuses[step.explanation_status];
                 const isCurrent = step.id === currentId;
                 const used = dependenciesOf(step, steps, dependencies);
 
@@ -89,9 +91,17 @@ export default function StepList({ reviewId, steps, dependencies, currentId }: P
                                 </Link>
                                 <DependsOn reviewId={reviewId} used={used} />
                             </span>
-                            <span className={cx('flex shrink-0 pt-0.5', decision.text)}>
-                                <decision.icon aria-hidden="true" />
-                                <span className="sr-only">{decision.label}</span>
+                            <span className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                                {explanation && (
+                                    <span className="flex" title={explanation.label}>
+                                        <explanation.icon className={explanation.className} aria-hidden="true" />
+                                        <span className="sr-only">{explanation.label}</span>
+                                    </span>
+                                )}
+                                <span className={cx('flex', decision.text)} title={decision.label}>
+                                    <decision.icon aria-hidden="true" />
+                                    <span className="sr-only">{decision.label}</span>
+                                </span>
                             </span>
                         </div>
                     </li>

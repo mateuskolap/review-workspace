@@ -5,7 +5,9 @@ import {
     ArrowUpRight,
     ChevronDown,
     ChevronUp,
+    Maximize2,
     MessageSquareText,
+    Minimize2,
     MoveRight,
     Repeat,
     TriangleAlert,
@@ -19,19 +21,34 @@ import BaseField from '@/components/BaseField';
 import BaseTextarea from '@/components/BaseTextarea';
 import DependsOn from '@/components/DependsOn';
 import DiffView from '@/components/DiffView';
-import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
 import Pill from '@/components/Pill';
 import { GlassButtonGroup, GlassButtonGroupText } from '@/components/liquid-glass';
 import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import StepExplanation from '@/components/StepExplanation';
 import StepList from '@/components/StepList';
 import SymbolLinks from '@/components/SymbolLinks';
 import { decisions } from '@/decisions';
+import { type ChangeNavigation, useChangeNavigation } from '@/hooks/useChangeNavigation';
+import { useExplanationModel } from '@/hooks/useExplanationModel';
+import { useFullscreen } from '@/hooks/useFullscreen';
+import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
 import { useTimeSpent } from '@/hooks/useTimeSpent';
 import { changeTypes, dependenciesOf, kindLabel, movedSummary, plural } from '@/steps';
-import type { ChangeRequest, Decision, Dependencies, Review, ReviewRound, Step, StepLink } from '@/types/models';
+import type {
+    AgentModel,
+    ChangeRequest,
+    Decision,
+    Dependencies,
+    Explanation,
+    FileView,
+    Review,
+    ReviewRound,
+    Step,
+    StepLink,
+} from '@/types/models';
 
 interface Props {
     review: Review;
@@ -40,6 +57,12 @@ interface Props {
     dependencies: Dependencies;
     step: Step;
     diff: string;
+    /** The files the step changes, whole; null when they can't be read, as in a review of a patch. */
+    files: FileView[] | null;
+    /** The AI's explanation of the step, once ready. */
+    explanation: Explanation | null;
+    /** The models the reviewer can pick for explanations, the agent's default first. */
+    models: AgentModel[];
     change_request: ChangeRequest | null;
     /** The symbols that use this step's symbols, changed or not. */
     callers: StepLink[];
@@ -65,6 +88,9 @@ export default function Show({
     dependencies,
     step,
     diff,
+    files,
+    explanation,
+    models,
     change_request,
     callers,
     callees,
@@ -92,7 +118,12 @@ export default function Show({
     const [requestText, setRequestText] = useState('');
     const [bodyError, setBodyError] = useState('');
     const [saving, setSaving] = useState(false);
+    const [requesting, setRequesting] = useState(false);
+    const [model, setModel] = useExplanationModel(models);
     const requestField = useRef<HTMLTextAreaElement>(null);
+    const [isFullscreen, setFullscreen] = useFullscreen();
+    const codeArea = useRef<HTMLDivElement>(null);
+    const changes = useChangeNavigation(codeArea, `${step.id}:${showCollapsed}`, isFullscreen);
 
     useEffect(() => {
         setShowCollapsed(false);
@@ -182,6 +213,69 @@ export default function Show({
         });
     }
 
+    // Explanations change in the background; each change reads the steps again, in line with the visits. Changes
+    // that pile up while a read waits its turn are covered by that one read...
+    const refreshQueued = useRef(false);
+
+    function refresh(): void {
+        if (refreshQueued.current) {
+            return;
+        }
+
+        refreshQueued.current = true;
+
+        void enqueue(
+            () =>
+                new Promise((resolve) => {
+                    refreshQueued.current = false;
+                    router.reload({ only: ['round', 'steps', 'step', 'explanation'], onFinish: () => resolve() });
+                }),
+        );
+    }
+
+    useReviewEvents(review.id, refresh);
+
+    const canExplain = isOpen && step.kind !== 'generated' && step.kind !== 'moved';
+
+    function requestExplanation(): void {
+        if (!canExplain || step.explanation_status === 'generating') {
+            return;
+        }
+
+        void enqueue(
+            () =>
+                new Promise((resolve) => {
+                    setRequesting(true);
+                    router.post(
+                        `${stepUrl(step)}/explanation`,
+                        { model },
+                        {
+                            preserveScroll: true,
+                            preserveState: true,
+                            onError: (errors) => toast.error(errors.model ?? 'Não foi possível pedir a explicação.'),
+                            onFinish: () => {
+                                setRequesting(false);
+                                resolve();
+                            },
+                        },
+                    );
+                }),
+        );
+    }
+
+    /** The key asks only for what is missing; a ready explanation is made again by its button, on purpose. */
+    function explainByKey(): void {
+        if (step.explanation_status === 'ready') {
+            toast.info('Este passo já tem explicação. Use “Explicar de novo” para gerar outra.', {
+                id: 'explanation-ready',
+            });
+
+            return;
+        }
+
+        requestExplanation();
+    }
+
     /** Picking the decision that is already set takes it back. */
     function toggle(decision: Decision): void {
         void decide(step.decision === decision ? 'pending' : decision);
@@ -241,7 +335,77 @@ export default function Show({
         { key: 'c', description: 'Pedir uma alteração', handler: () => openRequest('change') },
         { key: 'd', description: 'Marcar dúvida ou adiar', handler: () => toggle('doubt') },
         { key: 'r', description: 'Pedir a reversão', handler: () => openRequest('revert') },
+        { key: 'e', description: 'Pedir à IA a explicação do passo', handler: explainByKey },
+        { key: 'n', description: 'Ir para a próxima mudança do passo', handler: changes.next },
+        { key: 'p', description: 'Voltar à mudança anterior do passo', handler: changes.previous },
+        { key: 'f', description: 'Ver o código em tela cheia', handler: () => setFullscreen(!isFullscreen) },
+        // Registered only while it has something to close, so Esc keeps its meaning everywhere else...
+        ...(isFullscreen
+            ? [{ key: 'Escape', description: 'Sair da tela cheia', handler: () => setFullscreen(false) }]
+            : []),
     ]);
+
+    const stepNavigation = (
+        <GlassButtonGroup size="sm" className="shrink-0 bg-raised text-fg" aria-label="Passos">
+            <BaseButtonGroupItem
+                aria-label="Passo anterior"
+                title="Passo anterior (k)"
+                disabled={index <= 0}
+                onClick={() => go(steps[index - 1])}
+            >
+                <ChevronUp />
+            </BaseButtonGroupItem>
+            <GlassButtonGroupText className="min-w-24 text-center text-fg-muted tabular-nums">
+                Passo {step.position} de {steps.length}
+            </GlassButtonGroupText>
+            <BaseButtonGroupItem
+                aria-label="Próximo passo"
+                title="Próximo passo (j)"
+                disabled={index >= steps.length - 1}
+                onClick={() => go(steps[index + 1])}
+            >
+                <ChevronDown />
+            </BaseButtonGroupItem>
+        </GlassButtonGroup>
+    );
+
+    const fullscreenToggle = (
+        <BaseButton
+            variant="ghost"
+            size="sm"
+            icon={isFullscreen ? <Minimize2 /> : <Maximize2 />}
+            aria-label={isFullscreen ? 'Sair da tela cheia' : 'Ver o código em tela cheia'}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? 'Sair da tela cheia (f ou Esc)' : 'Tela cheia (f)'}
+            onClick={() => setFullscreen(!isFullscreen)}
+        />
+    );
+
+    const code =
+        step.kind === 'generated' && !showCollapsed ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
+                <p className="text-fg-muted">
+                    Arquivo gerado, com {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}.
+                </p>
+                <BaseButton onClick={() => setShowCollapsed(true)}>Mostrar o diff</BaseButton>
+            </div>
+        ) : step.kind === 'moved' && !showCollapsed ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
+                <p className="flex min-w-0 items-center gap-3 break-all text-fg-muted">
+                    <MoveRight className="shrink-0" aria-hidden="true" />
+                    {movedSummary(step)}
+                </p>
+                <BaseButton onClick={() => setShowCollapsed(true)}>Mostrar o diff</BaseButton>
+            </div>
+        ) : (
+            <DiffView
+                diff={diff}
+                files={files}
+                filePath={step.file_path}
+                language={step.language}
+                fill={isFullscreen}
+            />
+        );
 
     const change = changeTypes[step.change_type];
 
@@ -266,27 +430,9 @@ export default function Show({
                     </h1>
                     <span className="shrink-0 text-fg-muted">Rodada {round.number}</span>
 
-                    <GlassButtonGroup size="sm" className="ml-auto shrink-0 bg-raised text-fg" aria-label="Passos">
-                        <BaseButtonGroupItem
-                            aria-label="Passo anterior"
-                            title="Passo anterior (k)"
-                            disabled={index <= 0}
-                            onClick={() => go(steps[index - 1])}
-                        >
-                            <ChevronUp />
-                        </BaseButtonGroupItem>
-                        <GlassButtonGroupText className="min-w-24 text-center text-fg-muted tabular-nums">
-                            Passo {step.position} de {steps.length}
-                        </GlassButtonGroupText>
-                        <BaseButtonGroupItem
-                            aria-label="Próximo passo"
-                            title="Próximo passo (j)"
-                            disabled={index >= steps.length - 1}
-                            onClick={() => go(steps[index + 1])}
-                        >
-                            <ChevronDown />
-                        </BaseButtonGroupItem>
-                    </GlassButtonGroup>
+                    {/* The glass merges bodies that sit close, hidden or not: under the full-screen bar, this group
+                        would bleed into the bar's own... */}
+                    {!isFullscreen && <div className="ml-auto">{stepNavigation}</div>}
                 </header>
 
                 <div className="grid min-h-0 flex-1 grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)_minmax(16rem,22rem)] divide-x divide-border">
@@ -337,49 +483,35 @@ export default function Show({
                         </div>
                     </section>
 
-                    <section aria-labelledby="step-title" className="flex min-h-0 flex-col">
-                        <div ref={center} className="min-h-0 flex-1 overflow-y-auto">
-                            <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-6">
-                                <div className="flex flex-col gap-3">
-                                    <div className="flex flex-wrap items-center gap-3">
-                                        <Pill tone={change.tone}>
-                                            <change.icon aria-hidden="true" />
-                                            {change.label}
-                                        </Pill>
-                                        <Pill className="font-normal">{kindLabel(step)}</Pill>
-                                        <span className="text-fg-muted tabular-nums">
-                                            {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}
-                                        </span>
-                                        <DependsOn reviewId={review.id} used={used} />
-                                        {/* The code still using a removed symbol has an alert of its own below... */}
-                                        {step.change_type !== 'deleted' && (
-                                            <SymbolLinks
-                                                reviewId={review.id}
-                                                label="Quem chama"
-                                                icon={ArrowDownLeft}
-                                                links={callers}
-                                                steps={steps}
-                                            />
+                    <section
+                        aria-labelledby="step-title"
+                        className={
+                            isFullscreen ? 'fixed inset-0 z-30 flex flex-col bg-canvas' : 'flex min-h-0 flex-col'
+                        }
+                    >
+                        {isFullscreen ? (
+                            <>
+                                <div className="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4">
+                                    <div className="flex min-w-0 flex-1 items-baseline gap-3">
+                                        <h2
+                                            id="step-title"
+                                            className="truncate font-mono font-semibold text-fg"
+                                            title={step.symbol_name ?? step.file_path}
+                                        >
+                                            {step.symbol_name ?? step.file_path}
+                                        </h2>
+                                        {step.symbol_name && (
+                                            <p
+                                                className="truncate font-mono text-code text-fg-muted"
+                                                title={step.file_path}
+                                            >
+                                                {step.file_path}
+                                            </p>
                                         )}
-                                        <SymbolLinks
-                                            reviewId={review.id}
-                                            label="Quem é chamado"
-                                            icon={ArrowUpRight}
-                                            links={callees}
-                                            steps={steps}
-                                        />
                                     </div>
-                                    <h2 id="step-title" className="font-mono text-xl font-semibold break-all text-fg">
-                                        {step.symbol_name ?? step.file_path}
-                                    </h2>
-                                    {step.symbol_name && (
-                                        <p className="font-mono text-code break-all text-fg-muted">{step.file_path}</p>
-                                    )}
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2">
                                     <GlassButtonGroup
-                                        className="bg-raised text-fg"
+                                        size="sm"
+                                        className="shrink-0 bg-raised text-fg"
                                         aria-label="Decisão sobre o passo"
                                         disabled={!isOpen}
                                     >
@@ -390,122 +522,195 @@ export default function Show({
                                             return (
                                                 <BaseButtonGroupItem
                                                     key={action.decision}
+                                                    aria-label={action.label}
                                                     aria-pressed={isPicked}
-                                                    className={cx('gap-2', isPicked && `rounded-full ${style.active}`)}
+                                                    title={`${action.label} (${action.key})`}
+                                                    className={cx(isPicked && `rounded-full ${style.active}`)}
                                                     onClick={action.run}
                                                 >
                                                     <style.icon className={style.text} aria-hidden="true" />
-                                                    {action.label}
-                                                    <KeyboardKey>{action.key}</KeyboardKey>
                                                 </BaseButtonGroupItem>
                                             );
                                         })}
                                     </GlassButtonGroup>
-                                    {step.decision !== 'pending' && (
-                                        <BaseButton
-                                            variant="ghost"
-                                            icon={<Undo2 />}
-                                            disabled={!isOpen}
-                                            title="Voltar o passo para pendente"
-                                            onClick={() => void decide('pending')}
-                                        >
-                                            Desfazer
-                                        </BaseButton>
-                                    )}
+                                    <ChangeControls changes={changes} />
+                                    {stepNavigation}
+                                    {fullscreenToggle}
                                 </div>
-
-                                {change_request && (
-                                    <div
-                                        className={cx(
-                                            'flex gap-3 rounded-[20px] px-5 py-4',
-                                            decisions[step.decision].active,
-                                        )}
-                                    >
-                                        <MessageSquareText
-                                            className="mt-0.5 shrink-0 text-fg-muted"
-                                            aria-hidden="true"
-                                        />
-                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                                            <p className="font-medium text-fg">
-                                                {change_request.kind === 'change'
-                                                    ? 'Alteração pedida'
-                                                    : 'Reversão pedida'}
-                                            </p>
-                                            {change_request.body ? (
-                                                <p className="break-words whitespace-pre-wrap text-fg">
-                                                    {change_request.body}
-                                                </p>
-                                            ) : (
-                                                <p className="text-fg-muted">Sem observações.</p>
+                                <div ref={codeArea} className="min-h-0 flex-1 overflow-y-auto p-4">
+                                    {code}
+                                </div>
+                            </>
+                        ) : (
+                            <div ref={center} className="min-h-0 flex-1 overflow-y-auto">
+                                <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-6">
+                                    <div className="flex flex-col gap-3">
+                                        <div className="flex flex-wrap items-center gap-3">
+                                            <Pill tone={change.tone}>
+                                                <change.icon aria-hidden="true" />
+                                                {change.label}
+                                            </Pill>
+                                            <Pill className="font-normal">{kindLabel(step)}</Pill>
+                                            <span className="text-fg-muted tabular-nums">
+                                                {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}
+                                            </span>
+                                            <DependsOn reviewId={review.id} used={used} />
+                                            {/* The code still using a removed symbol has an alert of its own below... */}
+                                            {step.change_type !== 'deleted' && (
+                                                <SymbolLinks
+                                                    reviewId={review.id}
+                                                    label="Quem chama"
+                                                    icon={ArrowDownLeft}
+                                                    links={callers}
+                                                    steps={steps}
+                                                />
                                             )}
+                                            <SymbolLinks
+                                                reviewId={review.id}
+                                                label="Quem é chamado"
+                                                icon={ArrowUpRight}
+                                                links={callees}
+                                                steps={steps}
+                                            />
                                         </div>
-                                    </div>
-                                )}
-
-                                {step.kind === 'cycle_group' && (
-                                    <div className="flex gap-3 rounded-[20px] bg-fill px-5 py-4">
-                                        <Repeat className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
-                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                                            <p className="font-medium text-fg">Símbolos que dependem uns dos outros</p>
-                                            <p className="text-fg-muted">
-                                                Eles se usam entre si, direta ou indiretamente, então nenhum pode ser
-                                                revisado antes dos outros. Por isso formam um único passo.
+                                        <h2
+                                            id="step-title"
+                                            className="font-mono text-xl font-semibold break-all text-fg"
+                                        >
+                                            {step.symbol_name ?? step.file_path}
+                                        </h2>
+                                        {step.symbol_name && (
+                                            <p className="font-mono text-code break-all text-fg-muted">
+                                                {step.file_path}
                                             </p>
+                                        )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <GlassButtonGroup
+                                            className="bg-raised text-fg"
+                                            aria-label="Decisão sobre o passo"
+                                            disabled={!isOpen}
+                                        >
+                                            {actions.map((action) => {
+                                                const style = decisions[action.decision];
+                                                const isPicked = step.decision === action.decision;
+
+                                                return (
+                                                    <BaseButtonGroupItem
+                                                        key={action.decision}
+                                                        aria-pressed={isPicked}
+                                                        className={cx(
+                                                            'gap-2',
+                                                            isPicked && `rounded-full ${style.active}`,
+                                                        )}
+                                                        onClick={action.run}
+                                                    >
+                                                        <style.icon className={style.text} aria-hidden="true" />
+                                                        {action.label}
+                                                        <KeyboardKey>{action.key}</KeyboardKey>
+                                                    </BaseButtonGroupItem>
+                                                );
+                                            })}
+                                        </GlassButtonGroup>
+                                        {step.decision !== 'pending' && (
+                                            <BaseButton
+                                                variant="ghost"
+                                                icon={<Undo2 />}
+                                                disabled={!isOpen}
+                                                title="Voltar o passo para pendente"
+                                                onClick={() => void decide('pending')}
+                                            >
+                                                Desfazer
+                                            </BaseButton>
+                                        )}
+                                        <div className="ml-auto flex items-center gap-2">
+                                            <ChangeControls changes={changes} />
+                                            {fullscreenToggle}
                                         </div>
                                     </div>
-                                )}
 
-                                {step.change_type === 'deleted' && callers.length > 0 && (
-                                    <RemainingReferences reviewId={review.id} callers={callers} steps={steps} />
-                                )}
+                                    {change_request && (
+                                        <div
+                                            className={cx(
+                                                'flex gap-3 rounded-[20px] px-5 py-4',
+                                                decisions[step.decision].active,
+                                            )}
+                                        >
+                                            <MessageSquareText
+                                                className="mt-0.5 shrink-0 text-fg-muted"
+                                                aria-hidden="true"
+                                            />
+                                            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                                <p className="font-medium text-fg">
+                                                    {change_request.kind === 'change'
+                                                        ? 'Alteração pedida'
+                                                        : 'Reversão pedida'}
+                                                </p>
+                                                {change_request.body ? (
+                                                    <p className="break-words whitespace-pre-wrap text-fg">
+                                                        {change_request.body}
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-fg-muted">Sem observações.</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
 
-                                {step.kind === 'symbol' && (step.previous_file_path || step.previous_symbol_name) && (
-                                    <div className="flex gap-3 rounded-[20px] bg-fill px-5 py-4">
-                                        <MoveRight className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
-                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                                            <p className="font-medium text-fg">Também mudou de lugar</p>
-                                            <p className="break-all text-fg-muted">
-                                                Antes estava
-                                                {step.previous_symbol_name && (
-                                                    <>
-                                                        {' '}
-                                                        como{' '}
+                                    {step.kind === 'cycle_group' && (
+                                        <div className="flex gap-3 rounded-[20px] bg-fill px-5 py-4">
+                                            <Repeat className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
+                                            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                                <p className="font-medium text-fg">
+                                                    Símbolos que dependem uns dos outros
+                                                </p>
+                                                <p className="text-fg-muted">
+                                                    Eles se usam entre si, direta ou indiretamente, então nenhum pode
+                                                    ser revisado antes dos outros. Por isso formam um único passo.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {step.change_type === 'deleted' && callers.length > 0 && (
+                                        <RemainingReferences reviewId={review.id} callers={callers} steps={steps} />
+                                    )}
+
+                                    {step.kind === 'symbol' &&
+                                        (step.previous_file_path || step.previous_symbol_name) && (
+                                            <div className="flex gap-3 rounded-[20px] bg-fill px-5 py-4">
+                                                <MoveRight
+                                                    className="mt-0.5 shrink-0 text-fg-muted"
+                                                    aria-hidden="true"
+                                                />
+                                                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                                    <p className="font-medium text-fg">Também mudou de lugar</p>
+                                                    <p className="break-all text-fg-muted">
+                                                        Antes estava
+                                                        {step.previous_symbol_name && (
+                                                            <>
+                                                                {' '}
+                                                                como{' '}
+                                                                <code className="font-mono text-code text-fg">
+                                                                    {step.previous_symbol_name}
+                                                                </code>
+                                                            </>
+                                                        )}{' '}
+                                                        em{' '}
                                                         <code className="font-mono text-code text-fg">
-                                                            {step.previous_symbol_name}
+                                                            {step.previous_file_path ?? step.file_path}
                                                         </code>
-                                                    </>
-                                                )}{' '}
-                                                em{' '}
-                                                <code className="font-mono text-code text-fg">
-                                                    {step.previous_file_path ?? step.file_path}
-                                                </code>
-                                                . O diff compara a versão antiga com a nova.
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
+                                                        . O diff compara a versão antiga com a nova.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
 
-                                {step.kind === 'generated' && !showCollapsed ? (
-                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
-                                        <p className="text-fg-muted">
-                                            Arquivo gerado, com{' '}
-                                            {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}.
-                                        </p>
-                                        <BaseButton onClick={() => setShowCollapsed(true)}>Mostrar o diff</BaseButton>
-                                    </div>
-                                ) : step.kind === 'moved' && !showCollapsed ? (
-                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
-                                        <p className="flex min-w-0 items-center gap-3 break-all text-fg-muted">
-                                            <MoveRight className="shrink-0" aria-hidden="true" />
-                                            {movedSummary(step)}
-                                        </p>
-                                        <BaseButton onClick={() => setShowCollapsed(true)}>Mostrar o diff</BaseButton>
-                                    </div>
-                                ) : (
-                                    <DiffView diff={diff} filePath={step.file_path} language={step.language} />
-                                )}
+                                    <div ref={codeArea}>{code}</div>
+                                </div>
                             </div>
-                        </div>
+                        )}
 
                         {requestKind && (
                             <form
@@ -561,14 +766,51 @@ export default function Show({
                         aria-label="Explicação do passo"
                         className="flex min-h-0 flex-col overflow-y-auto p-4"
                     >
-                        <EmptyState
-                            title="Sem explicação disponível"
-                            description="Este passo ainda não tem uma explicação."
+                        <StepExplanation
+                            step={step}
+                            explanation={explanation}
+                            models={models}
+                            model={model}
+                            onModelChange={setModel}
+                            canRequest={canExplain}
+                            requesting={requesting}
+                            onRequest={requestExplanation}
                         />
                     </section>
                 </div>
             </div>
         </>
+    );
+}
+
+/** Moves through the step's changes; it stays out of the way when the step has a single one. */
+function ChangeControls({ changes }: { changes: ChangeNavigation }) {
+    if (changes.total < 2) {
+        return null;
+    }
+
+    return (
+        <GlassButtonGroup size="sm" className="shrink-0 bg-raised text-fg" aria-label="Mudanças do passo">
+            <BaseButtonGroupItem
+                aria-label="Mudança anterior"
+                title="Mudança anterior (p)"
+                disabled={changes.current <= 0}
+                onClick={changes.previous}
+            >
+                <ChevronUp />
+            </BaseButtonGroupItem>
+            <GlassButtonGroupText className="min-w-28 text-center text-fg-muted tabular-nums">
+                Mudança {changes.current + 1} de {changes.total}
+            </GlassButtonGroupText>
+            <BaseButtonGroupItem
+                aria-label="Próxima mudança"
+                title="Próxima mudança (n)"
+                disabled={changes.current >= changes.total - 1}
+                onClick={changes.next}
+            >
+                <ChevronDown />
+            </BaseButtonGroupItem>
+        </GlassButtonGroup>
     );
 }
 

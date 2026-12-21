@@ -81,7 +81,7 @@ Status possíveis: `pendente`, `em andamento`, `em revisão` (PR aberto), `concl
 | T08 | Componentes Vue (`<script>`, `<template>`, `<style>`) | T07 | concluída | #14 |
 | T09 | Movidos, gerados, deleções e navegação por referências | T06 | concluída | #15 |
 | T10 | Adapter de agente e Claude Code | T05 | em revisão | #16 |
-| T11 | Explicações em segundo plano e tempo real (SSE) | T10 | pendente | — |
+| T11 | Explicações sob demanda e tempo real (SSE) | T10 | em revisão | #17 |
 | T12 | Chat do passo e chat global | T11 | pendente | — |
 | T13 | Sessão do agente: sugestão, intenção e aderência | T11 | pendente | — |
 | T14 | Convenções do projeto e aba de skills | T13 | pendente | — |
@@ -356,7 +356,7 @@ Ao fim desta fase, o usuário cadastra um repositório, abre uma revisão de uma
 - [ ] O perfil de revisão nunca inclui ferramentas de edição (teste explícito).
 - [ ] A página de diagnóstico mostra o resultado real na máquina do usuário.
 
-### T11 — Explicações em segundo plano e tempo real (SSE)
+### T11 — Explicações sob demanda e tempo real (SSE)
 
 - **Branch:** `feat/explicacoes`
 - **Especificação:** seções 5 (tempo real), 7 (passo 4), 10.2, 10.3 e 10.4
@@ -365,16 +365,15 @@ Ao fim desta fase, o usuário cadastra um repositório, abre uma revisão de uma
 **Escopo:**
 - Infraestrutura de SSE reutilizável: endpoint de eventos por revisão e um composable no frontend. A T12 também vai usá-la.
 - Tarefa "explicar passo": contexto da seção 10.3 (sem intenção e sem skills por enquanto; entram na T13 e na T14). A saída estruturada traz resumo, explicação por inserção e por deleção, e impactos.
-- Fila com prioridade (seção 10.4): o passo atual e os dois ou três seguintes primeiro, reorganizada quando o revisor pula para outro passo. Antes de implementar, verifique na documentação se as filas do framework suportam isso. Senão, use um agendador em processo alimentado pelo banco, e registre a escolha nas notas de entrega.
+- Explicação sob demanda (seção 10.4, decisões 51 a 53): o revisor pede a de cada passo pelo botão "Explicar" ou pela tecla `e`, com o modelo escolhido no select "Modelo da IA" da coluna. A ideia inicial, uma fila com prioridade que explicava todo o roteiro, foi trocada durante a tarefa por gastar tokens em passos triviais.
 - Passos movidos e gerados não passam pela IA.
-- Coluna direita: explicação renderizada, com estados na fila / gerando / pronta / falhou, e botão "tentar de novo".
+- Coluna direita: explicação renderizada, com estados gerando / pronta / falhou, botões "Explicar", "Explicar de novo" e "Tentar de novo", e o modelo que gerou a explicação.
 - Substituir o polling da análise (T04) pelo SSE.
 
 **Aceite:**
-- [ ] Abrir uma revisão começa a gerar explicações; o passo atual fica pronto primeiro.
-- [ ] Pular para um passo distante coloca esse passo no topo da fila.
+- [ ] Nenhum passo é explicado sem que o revisor peça; o botão "Explicar" e a tecla `e` pedem a explicação com o modelo escolhido.
 - [ ] O status muda na tela sem recarregar a página.
-- [ ] Testes com `process::fake()` cobrem a priorização, o contexto enviado e a falha.
+- [ ] Testes com `process::fake()` cobrem o pedido, o modelo, o contexto enviado e a falha.
 
 ### T12 — Chat do passo e chat global
 

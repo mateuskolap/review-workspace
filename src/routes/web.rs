@@ -13,7 +13,10 @@ pub fn routes(route: &mut Router) {
     route.post("/diagnostics/test-run", diagnostics::test_run::store);
     resource!(reviews::{index, create, store, show});
 
+    resource!(reviews::events::{index});
+
     resource!(reviews::steps::{show});
+    resource!(reviews::steps::explanation::{store}).single();
     resource!(reviews::steps::decision::{update}).single();
     resource!(reviews::steps::time::{update}).single();
 

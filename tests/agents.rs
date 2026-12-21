@@ -142,6 +142,16 @@ fn the_edit_profile_accepts_edits() {
 }
 
 #[test]
+fn a_task_runs_the_model_it_picks_or_the_agents_default() {
+    let picked = claude().command(&task(Permissions::ReadAndCommands).model("opus"));
+    let default = claude().command(&task(Permissions::ReadAndCommands));
+
+    assert_eq!(option(&picked, "--model"), Some("opus"));
+    assert_eq!(option(&default, "--model"), None);
+    assert!(claude().models().iter().any(|model| model.id == "opus"));
+}
+
+#[test]
 fn a_task_can_resume_a_session_and_ask_for_structured_output() {
     let schema = json!({ "type": "object", "properties": { "summary": { "type": "string" } } });
     let command = claude().command(&task(Permissions::Edit).resume(SESSION).output_schema(schema.clone()));

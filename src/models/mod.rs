@@ -12,6 +12,9 @@ pub use change_request::{ChangeRequest, ChangeRequestFactory, RequestKind, Reque
 pub use repository::{Repository, RepositoryFactory};
 pub use review::{Review, ReviewFactory, ReviewStatus, Source, SourceType};
 pub use review_round::{ReviewRound, ReviewRoundFactory, RoundStatus};
-pub use step::{ChangeType, Decision, Step, StepFactory, StepKind, SymbolKind};
+pub use step::{
+    ChangeNote, ChangeType, Decision, Explanation, ExplanationStatus, LineChange, Step, StepFactory, StepKind,
+    SymbolKind,
+};
 pub use step_link::{LinkDirection, StepLink, StepLinkFactory};
 pub use user::{User, UserFactory};

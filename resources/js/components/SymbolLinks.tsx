@@ -54,6 +54,10 @@ export default function SymbolLinks({ reviewId, label, icon: Icon, links, steps 
             <GlassDropdownMenuContent
                 align="start"
                 aria-label={label}
+                // The capsule is not a glass control, so the menu has no anchor to swell out of: it is the kit's
+                // plain frosted list. Said outright, because the kit only falls back to it on its own while no other
+                // glass popup is on the page, and beside one (like a BaseSelect) the list would wait forever...
+                data-glass-off=""
                 className="max-h-[60vh] max-w-[min(36rem,90vw)] overflow-y-auto !text-fg"
             >
                 {links.map((link) => {

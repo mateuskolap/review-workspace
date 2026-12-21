@@ -9,6 +9,15 @@ import {
     ComboboxTrigger,
     ComboboxValue,
 } from '@ui-sdk/react/combobox';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectItemIndicator,
+    SelectList,
+    SelectTrigger,
+    SelectValue,
+} from '@ui-sdk/react/select';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { type CSSProperties, type ReactNode, type Ref, useState } from 'react';
 
@@ -24,6 +33,8 @@ interface Props {
     /** Submits the value with a form post under this name. */
     name?: string;
     disabled?: boolean;
+    /** Shows a search field over the options. Leave it out for a short list, where it only gets in the way. */
+    searchable?: boolean;
     searchPlaceholder?: string;
     renderOption?: (option: string) => ReactNode;
     id?: string;
@@ -33,10 +44,17 @@ interface Props {
     ref?: Ref<HTMLButtonElement>;
 }
 
+const triggerClass =
+    'flex h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-full border border-black/10 bg-white/60 pr-4 pl-5 text-left text-fg outline-none select-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger dark:border-white/15 dark:bg-white/10';
+
+const itemClass =
+    'relative flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-3.5 py-1 outline-none select-none data-[highlighted]:bg-black/8 dark:data-[highlighted]:bg-white/12';
+
 /**
  * Picks one option from a list that may be long, such as a repository's branches: the list swells out of the button
  * as one body of Liquid Glass (the kit's GlassPopup, as on GlassSelect), with a search field on top that ranks by
- * prefix, then substring, then letters in order. UI SDK's Combobox owns the keyboard, focus and ARIA.
+ * prefix, then substring, then letters in order. UI SDK's Combobox owns the keyboard, focus and ARIA. A short list
+ * leaves the search out with `searchable={false}`, on UI SDK's Select, with the same button and list.
  */
 export default function BaseSelect({
     options,
@@ -45,6 +63,7 @@ export default function BaseSelect({
     placeholder,
     name,
     disabled = false,
+    searchable = true,
     searchPlaceholder = 'Buscar…',
     renderOption = (option) => option,
     className,
@@ -56,6 +75,56 @@ export default function BaseSelect({
     const [button, setButton] = useState<HTMLButtonElement | null>(null);
 
     const results = search(options, query, (option) => option);
+
+    if (!searchable) {
+        return (
+            <Select
+                value={value === '' ? null : value}
+                onValueChange={(next: unknown) => typeof next === 'string' && onChange(next)}
+                disabled={disabled}
+                name={name}
+            >
+                <SelectTrigger {...attributes} ref={ref} data-glass-host="" className={cx(triggerClass, className)}>
+                    <GlassPopupAnchor popup={popup} />
+                    <SelectValue>
+                        {(state: { label: string }) =>
+                            state.label ? (
+                                <span className="truncate">{state.label}</span>
+                            ) : (
+                                <span className="truncate font-sans text-base text-fg-subtle">{placeholder}</span>
+                            )
+                        }
+                    </SelectValue>
+                    <ChevronDown className="shrink-0 opacity-60" aria-hidden="true" />
+                </SelectTrigger>
+
+                <SelectContent
+                    data-glass-popup=""
+                    data-glass-skip=""
+                    sideOffset={12}
+                    className="rounded-3xl p-1.5 text-fg outline-none"
+                >
+                    <GlassPopupSurface popup={popup} />
+                    <SelectList className="max-h-72 overflow-y-auto rounded-[18px] outline-none">
+                        {options.map((option, index) => (
+                            <SelectItem
+                                key={option}
+                                value={option}
+                                label={option}
+                                style={{ '--glass-i': index } as CSSProperties}
+                                className={itemClass}
+                            >
+                                <span className="min-w-0 flex-1 truncate">{renderOption(option)}</span>
+                                <SelectItemIndicator>
+                                    <Check className="shrink-0 text-accent" aria-hidden="true" />
+                                </SelectItemIndicator>
+                            </SelectItem>
+                        ))}
+                    </SelectList>
+                </SelectContent>
+            </Select>
+        );
+    }
 
     return (
         <Combobox
@@ -82,10 +151,7 @@ export default function BaseSelect({
                     }
                 }}
                 data-glass-host=""
-                className={cx(
-                    'flex h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-full border border-black/10 bg-white/60 pr-4 pl-5 text-left text-fg outline-none select-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger dark:border-white/15 dark:bg-white/10',
-                    className,
-                )}
+                className={cx(triggerClass, className)}
             >
                 <GlassPopupAnchor popup={popup} />
                 <ComboboxValue>
@@ -130,7 +196,7 @@ export default function BaseSelect({
                             value={option}
                             label={option}
                             style={{ '--glass-i': index } as CSSProperties}
-                            className="relative flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-3.5 py-1 outline-none select-none data-[highlighted]:bg-black/8 dark:data-[highlighted]:bg-white/12"
+                            className={itemClass}
                         >
                             <span className="min-w-0 flex-1 truncate">{renderOption(option)}</span>
                             <ComboboxItemIndicator>

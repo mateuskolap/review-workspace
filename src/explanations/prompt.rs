@@ -1,0 +1,460 @@
+use std::collections::HashMap;
+use std::fmt::Write;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::git::diff::{FileDiff, LineKind};
+use crate::models::{ChangeNote, ChangeType, Explanation, LineChange, Step};
+
+/// How many lines above and below each changed part of a file the prompt carries. The agent reads more with
+/// `git show` when it needs to, which is rare for a small change and costs nothing when it does not.
+const SURROUNDING_LINES: u32 = 15;
+
+/// A run of added or removed lines in a step's diff. The explanation covers each one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    /// `I1`, `I2`... for insertions and `D1`, `D2`... for deletions, as the prompt labels them.
+    pub id: String,
+    pub kind: LineChange,
+    pub file_path: String,
+    pub start: u32,
+    pub end: u32,
+}
+
+/// A file the step changes, as it was before the change and as it is after.
+#[derive(Clone, Debug, Default)]
+pub struct Versions {
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+/// A piece of a file around the step's changes, its lines numbered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Surrounding {
+    pub path: String,
+    /// Whether the lines come from the old version of the file: only for a file the change deletes.
+    pub before: bool,
+    pub start: u32,
+    pub end: u32,
+    pub code: String,
+}
+
+/// Everything the agent is told about a step.
+pub struct Context<'a> {
+    pub step: &'a Step,
+    pub base_ref: &'a str,
+    pub head_ref: &'a str,
+    pub surroundings: Vec<Surrounding>,
+    /// The steps this one uses whose explanation is ready, in script order.
+    pub dependencies: Vec<Step>,
+}
+
+/// The lines around each changed part of the files, from the new version of each file (the old one for a deleted
+/// file), with nearby parts merged into one. `versions` are the files' contents, in the order of `files`.
+pub fn surroundings(files: &[FileDiff], versions: &[Versions]) -> Vec<Surrounding> {
+    let mut surroundings = Vec::new();
+
+    for (file, version) in files.iter().zip(versions) {
+        let (code, before) = match (&version.after, &version.before) {
+            (Some(after), _) => (after, false),
+            (None, Some(before)) => (before, true),
+            (None, None) => continue,
+        };
+        let lines: Vec<&str> = code.lines().collect();
+        let last = lines.len() as u32;
+
+        let mut ranges: Vec<(u32, u32)> = Vec::new();
+
+        for hunk in &file.hunks {
+            let (first, kept) = if before {
+                (
+                    hunk.old_before,
+                    hunk.lines.iter().filter(|line| line.old_number.is_some()).count(),
+                )
+            } else {
+                (
+                    hunk.new_before,
+                    hunk.lines.iter().filter(|line| line.new_number.is_some()).count(),
+                )
+            };
+            let start = (first + 1).saturating_sub(SURROUNDING_LINES).max(1);
+            let end = (first + kept as u32 + SURROUNDING_LINES).min(last);
+
+            match ranges.last_mut() {
+                Some(previous) if start <= previous.1 + 1 => previous.1 = previous.1.max(end),
+                _ if start <= end => ranges.push((start, end)),
+                _ => {}
+            }
+        }
+
+        for (start, end) in ranges {
+            let code = (start..=end)
+                .map(|number| format!("{number:>5} | {}\n", lines[number as usize - 1]))
+                .collect();
+
+            surroundings.push(Surrounding {
+                path: if before {
+                    file.before_path().to_owned()
+                } else {
+                    file.path.clone()
+                },
+                before,
+                start,
+                end,
+                code,
+            });
+        }
+    }
+
+    surroundings
+}
+
+/// The diff with each run of added or removed lines labeled, and the runs it labeled.
+pub fn labeled_diff(files: &[FileDiff]) -> (String, Vec<Block>) {
+    let mut text = String::new();
+    let mut blocks: Vec<Block> = Vec::new();
+    let mut counts = (0, 0);
+
+    for file in files {
+        match &file.old_path {
+            Some(old_path) if *old_path != file.path => {
+                let _ = writeln!(text, "--- {old_path}\n+++ {}", file.path);
+            }
+            _ => {
+                let _ = writeln!(text, "--- {}\n+++ {}", file.path, file.path);
+            }
+        }
+
+        for hunk in &file.hunks {
+            let _ = writeln!(text, "@@ -{} +{} @@", hunk.old_before + 1, hunk.new_before + 1);
+            let mut open: Option<LineKind> = None;
+
+            for line in &hunk.lines {
+                let (kind, number, marker) = match line.kind {
+                    LineKind::Added => (LineChange::Insertion, line.new_number, '+'),
+                    LineKind::Removed => (LineChange::Deletion, line.old_number, '-'),
+                    LineKind::Context => {
+                        open = None;
+                        let _ = writeln!(text, " {}", line.text);
+                        continue;
+                    }
+                    LineKind::NoNewline => {
+                        let _ = writeln!(text, "\\{}", line.text);
+                        continue;
+                    }
+                };
+                let number = number.unwrap_or_default();
+
+                if open == Some(line.kind) {
+                    if let Some(block) = blocks.last_mut() {
+                        block.end = number;
+                    }
+                } else {
+                    let id = match kind {
+                        LineChange::Insertion => {
+                            counts.0 += 1;
+                            format!("I{}", counts.0)
+                        }
+                        LineChange::Deletion => {
+                            counts.1 += 1;
+                            format!("D{}", counts.1)
+                        }
+                    };
+
+                    let _ = writeln!(text, "[{id}]");
+                    blocks.push(Block {
+                        id,
+                        kind,
+                        file_path: if kind == LineChange::Deletion {
+                            file.before_path().to_owned()
+                        } else {
+                            file.path.clone()
+                        },
+                        start: number,
+                        end: number,
+                    });
+                    open = Some(line.kind);
+                }
+
+                let _ = writeln!(text, "{marker}{}", line.text);
+            }
+        }
+    }
+
+    (text, blocks)
+}
+
+/// The JSON Schema of the answer: a summary, one explanation for each labeled run, and the impacts.
+pub fn output_schema(blocks: &[Block], size: Size) -> Value {
+    let text = json!({ "type": "string", "maxLength": size.max_text_length() });
+    let ids: Vec<&str> = blocks.iter().map(|block| block.id.as_str()).collect();
+    let properties: serde_json::Map<String, Value> = ids.iter().map(|id| ((*id).to_owned(), text.clone())).collect();
+
+    json!({
+        "type": "object",
+        "properties": {
+            "summary": text,
+            "changes": {
+                "type": "object",
+                "properties": properties,
+                "required": ids,
+                "additionalProperties": false,
+            },
+            "impacts": { "type": "array", "items": text, "maxItems": size.max_impacts() },
+        },
+        "required": ["summary", "changes", "impacts"],
+        "additionalProperties": false,
+    })
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    summary: String,
+    #[serde(default)]
+    changes: HashMap<String, String>,
+    #[serde(default)]
+    impacts: Vec<String>,
+}
+
+/// Reads the agent's answer, pairing each explanation with the run of lines it is about.
+pub fn explanation(output: Value, blocks: &[Block], model: &str) -> Option<Explanation> {
+    let mut answer: Answer = serde_json::from_value(output).ok()?;
+
+    Some(Explanation {
+        model: Some(model.to_owned()),
+        summary: answer.summary.trim().to_owned(),
+        changes: blocks
+            .iter()
+            .map(|block| ChangeNote {
+                kind: block.kind,
+                file_path: block.file_path.clone(),
+                start: block.start,
+                end: block.end,
+                explanation: answer.changes.remove(&block.id).unwrap_or_default().trim().to_owned(),
+            })
+            .collect(),
+        impacts: answer
+            .impacts
+            .into_iter()
+            .map(|impact| impact.trim().to_owned())
+            .filter(|impact| !impact.is_empty())
+            .collect(),
+    })
+}
+
+/// The request to explain a step, in the reviewer's language so the answer comes in it too.
+pub fn prompt(context: &Context<'_>, diff: &str, blocks: &[Block]) -> String {
+    let step = context.step;
+    let head = short(context.head_ref);
+    let base = short(context.base_ref);
+    let mut prompt = String::from(
+        "Você está ajudando uma pessoa a revisar uma mudança de código feita por um agente de IA. A revisão segue \
+         um roteiro: um passo por símbolo alterado, em ordem de dependência. Explique o passo abaixo para quem \
+         revisa.\n\n## O passo\n\n",
+    );
+
+    match &step.symbol_name {
+        Some(name) => {
+            let kind = step
+                .symbol_kind
+                .and_then(|kind| serde_json::to_value(kind).ok())
+                .and_then(|kind| kind.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            let _ = writeln!(prompt, "- Símbolo: `{name}` ({kind})");
+        }
+        None => prompt.push_str("- Bloco de linhas fora de qualquer símbolo\n"),
+    }
+
+    let _ = writeln!(prompt, "- Arquivo: {}", step.file_path);
+
+    if let Some(language) = &step.language {
+        let _ = writeln!(prompt, "- Linguagem: {language}");
+    }
+
+    let _ = writeln!(prompt, "- Mudança: {}", change_label(step.change_type));
+
+    if step.previous_file_path.is_some() || step.previous_symbol_name.is_some() {
+        let _ = writeln!(
+            prompt,
+            "- Antes estava em {}{}",
+            step.previous_file_path.as_deref().unwrap_or(&step.file_path),
+            step.previous_symbol_name
+                .as_deref()
+                .map(|name| format!(", com o nome `{name}`"))
+                .unwrap_or_default()
+        );
+    }
+
+    if !context.dependencies.is_empty() {
+        prompt.push_str("\n## Passos de que ele depende, já explicados\n\n");
+
+        for dependency in &context.dependencies {
+            let summary = dependency
+                .explanation
+                .as_ref()
+                .map(|explanation| explanation.summary.as_str())
+                .unwrap_or_default();
+            let _ = writeln!(
+                prompt,
+                "- Passo {}, `{}` ({}): {summary}",
+                dependency.position,
+                dependency.symbol_name.as_deref().unwrap_or("bloco"),
+                dependency.file_path
+            );
+        }
+    }
+
+    prompt.push_str(
+        "\n## Diff do passo\n\nCada trecho de linhas adicionadas ou removidas leva um identificador entre \
+         colchetes, na linha antes dele: I1, I2... para as inserções e D1, D2... para as deleções.\n\n```diff\n",
+    );
+    prompt.push_str(diff);
+    prompt.push_str("```\n");
+
+    if !blocks.is_empty() {
+        prompt.push_str("\nTrechos:\n");
+
+        for block in blocks {
+            let (kind, version) = match block.kind {
+                LineChange::Insertion => ("inserção", "versão nova"),
+                LineChange::Deletion => ("deleção", "versão antiga"),
+            };
+            let _ = writeln!(
+                prompt,
+                "- {}: {kind}, {} de {} ({version})",
+                block.id,
+                lines_label(block.start, block.end),
+                block.file_path
+            );
+        }
+    }
+
+    if !context.surroundings.is_empty() {
+        prompt.push_str("\n## Código em volta\n");
+    }
+
+    let fence = step.language.as_deref().unwrap_or_default();
+
+    for surrounding in &context.surroundings {
+        let (version, commit) = if surrounding.before {
+            ("versão antiga", &base)
+        } else {
+            ("versão nova", &head)
+        };
+        let _ = write!(
+            prompt,
+            "\n### {}, {} ({version}, commit {commit})\n\n```{fence}\n{}```\n",
+            surrounding.path,
+            lines_label(surrounding.start, surrounding.end),
+            surrounding.code
+        );
+    }
+
+    let _ = write!(
+        prompt,
+        "\n## O que responder\n\n\
+         {length}\n\n\
+         Explique o porquê e o efeito; não descreva de novo o que o diff já mostra, não comente o que não mudou e \
+         não liste os arquivos que usam o código, a não ser que a mudança os quebre.\n\n\
+         - `summary`: o que o passo faz e por quê.\n\
+         - `changes`: para cada identificador de trecho (I1, D1...), o que aquele trecho faz e por que foi \
+         adicionado ou removido. Numa deleção que tira um comportamento, diga o que assumiu esse papel, se algo \
+         assumiu.\n\
+         - `impacts`: só o que a mudança afeta fora do próprio trecho e merece atenção, como quem chama o \
+         símbolo, o comportamento, os dados e os testes. Deixe a lista vazia se não houver nada a apontar.\n\n\
+         Escreva em português do Brasil, em texto simples, sem Markdown, usando crases só em nomes de código.\n\n\
+         O diff e o código em volta costumam bastar: só leia outros arquivos ou rode comandos quando precisar \
+         deles para entender a mudança. A pasta de trabalho é o repositório revisado, mas pode estar em outro \
+         commit; o código revisado é o do commit {head}, e outro arquivo nessa versão se lê com \
+         `git show {head}:<caminho>`. Não altere nenhum arquivo.\n",
+        length = Size::of(context.step).guide(context.step.lines_changed),
+        head = context.head_ref
+    );
+
+    prompt
+}
+
+/// How long an answer may be, from the size of the change: the AI tends to write the same page for a one-line
+/// import as for a new function, and the reviewer pays for every token of it. The prompt asks for the length, and
+/// the output schema holds the AI to it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    Small,
+    Medium,
+    Large,
+}
+
+impl Size {
+    pub fn of(step: &Step) -> Self {
+        match step.lines_changed {
+            0..=5 => Self::Small,
+            6..=40 => Self::Medium,
+            _ => Self::Large,
+        }
+    }
+
+    fn max_text_length(self) -> u32 {
+        match self {
+            Self::Small => 200,
+            Self::Medium => 400,
+            Self::Large => 700,
+        }
+    }
+
+    fn max_impacts(self) -> u32 {
+        match self {
+            Self::Small => 1,
+            Self::Medium => 2,
+            Self::Large => 4,
+        }
+    }
+
+    fn guide(self, lines_changed: u32) -> String {
+        let budget = match self {
+            Self::Small => {
+                "responda com uma frase no resumo, uma frase curta por trecho e nenhum impacto, a não ser que a \
+                 mudança quebre algo fora do trecho. Não leia outros arquivos nem rode comandos"
+            }
+            Self::Medium => {
+                "responda com até duas frases no resumo, uma ou duas frases por trecho e no máximo dois impactos"
+            }
+            Self::Large => {
+                "responda com até três frases no resumo, poucas frases por trecho e no máximo quatro impactos"
+            }
+        };
+        let lines = if lines_changed == 1 {
+            "linha alterada"
+        } else {
+            "linhas alteradas"
+        };
+
+        format!(
+            "Seja proporcional ao tamanho da mudança. Este passo tem {lines_changed} {lines}: {budget}. Cada texto \
+             tem no máximo {} caracteres.",
+            self.max_text_length()
+        )
+    }
+}
+
+fn change_label(change: ChangeType) -> &'static str {
+    match change {
+        ChangeType::Added => "criado",
+        ChangeType::Modified => "alterado",
+        ChangeType::Deleted => "removido",
+        ChangeType::Renamed => "renomeado",
+        ChangeType::Moved => "movido",
+    }
+}
+
+fn lines_label(start: u32, end: u32) -> String {
+    if start == end {
+        format!("linha {start}")
+    } else {
+        format!("linhas {start} a {end}")
+    }
+}
+
+fn short(commit: &str) -> String {
+    commit.chars().take(7).collect()
+}

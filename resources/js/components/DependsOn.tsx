@@ -48,6 +48,10 @@ export default function DependsOn({ reviewId, used, className }: Props) {
             <GlassDropdownMenuContent
                 align="start"
                 aria-label="Passos de que este depende"
+                // The capsule is not a glass control, so the menu has no anchor to swell out of: it is the kit's
+                // plain frosted list. Said outright, because the kit only falls back to it on its own while no other
+                // glass popup is on the page, and beside one (like a BaseSelect) the list would wait forever...
+                data-glass-off=""
                 className="max-w-[min(30rem,90vw)] !text-fg"
             >
                 {used.map((step) => (
