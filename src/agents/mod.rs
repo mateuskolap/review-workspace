@@ -36,6 +36,8 @@ pub struct Task {
     pub resume: Option<String>,
     /// The JSON Schema the agent's final answer must follow.
     pub output_schema: Option<Value>,
+    /// The model to run, one of [`Agent::models`]; the agent's own default when none.
+    pub model: Option<String>,
 }
 
 impl Task {
@@ -46,6 +48,7 @@ impl Task {
             permissions,
             resume: None,
             output_schema: None,
+            model: None,
         }
     }
 
@@ -58,6 +61,20 @@ impl Task {
         self.output_schema = Some(schema);
         self
     }
+
+    pub fn model(mut self, model: impl Into<String>) -> Self {
+        self.model = Some(model.into());
+        self
+    }
+}
+
+/// A model the reviewer can pick for the agent's tasks.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Model {
+    /// What the agent's command line takes.
+    pub id: &'static str,
+    /// The name the reviewer knows it by.
+    pub label: &'static str,
 }
 
 /// Something the agent did while it worked, as it happened.
@@ -107,6 +124,9 @@ pub trait Agent {
 
     /// The oldest version whose flags and output the panel understands.
     fn minimum_version(&self) -> &'static str;
+
+    /// The models the reviewer can pick, the default first.
+    fn models(&self) -> &'static [Model];
 }
 
 /// Turns the agent's output into events. It may keep state between lines.
