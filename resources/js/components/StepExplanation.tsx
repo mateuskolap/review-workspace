@@ -68,7 +68,7 @@ export default function StepExplanation({
                             }}
                             options={models.map((candidate) => candidate.label)}
                             placeholder="Escolha um modelo"
-                            searchPlaceholder="Buscar modelo…"
+                            searchable={false}
                         />
                     )}
                 </BaseField>
