@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::git::diff::{self, FileDiff, FileStatus};
 use crate::models::{ChangeRequest, ReviewRound, StepLink};
 
 /// One unit of a round's review script: usually a changed symbol, otherwise a block of changed lines.
@@ -52,6 +53,29 @@ pub struct Step {
     pub change_requests: HasMany<ChangeRequest>,
     #[has_many]
     pub links: HasMany<StepLink>,
+}
+
+impl Step {
+    /// The step's diff split into files, adding the header a single-file step's diff leaves out.
+    pub fn file_diffs(&self) -> Vec<FileDiff> {
+        if self.diff.starts_with("diff --git ") {
+            return diff::parse(&self.diff);
+        }
+
+        let path = &self.file_path;
+        let mut files = diff::parse(&format!("diff --git a/{path} b/{path}\n{}", self.diff));
+
+        for file in &mut files {
+            file.old_path = self.previous_file_path.clone();
+            file.status = match self.change_type {
+                ChangeType::Added => FileStatus::Added,
+                ChangeType::Deleted => FileStatus::Deleted,
+                _ => file.status,
+            };
+        }
+
+        files
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

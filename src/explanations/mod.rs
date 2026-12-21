@@ -86,7 +86,7 @@ async fn generate(step: &Step, model: &str) -> laravel::Result<Explanation> {
         return Err(laravel::Error::msg("the round has no commits to read the code from"));
     };
 
-    let files = prompt::files(step);
+    let files = step.file_diffs();
     let (diff, blocks) = prompt::labeled_diff(&files);
 
     let root = PathBuf::from(&repository.path);

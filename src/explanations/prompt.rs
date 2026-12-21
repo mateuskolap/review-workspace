@@ -4,7 +4,7 @@ use std::fmt::Write;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::git::diff::{self, FileDiff, FileStatus, LineKind};
+use crate::git::diff::{FileDiff, LineKind};
 use crate::models::{ChangeNote, ChangeType, Explanation, LineChange, Step};
 
 /// How many lines above and below each changed part of a file the prompt carries. The agent reads more with
@@ -48,27 +48,6 @@ pub struct Context<'a> {
     pub surroundings: Vec<Surrounding>,
     /// The steps this one uses whose explanation is ready, in script order.
     pub dependencies: Vec<Step>,
-}
-
-/// The step's diff split into files, adding the header a single-file step's diff leaves out.
-pub fn files(step: &Step) -> Vec<FileDiff> {
-    if step.diff.starts_with("diff --git ") {
-        return diff::parse(&step.diff);
-    }
-
-    let path = &step.file_path;
-    let mut files = diff::parse(&format!("diff --git a/{path} b/{path}\n{}", step.diff));
-
-    for file in &mut files {
-        file.old_path = step.previous_file_path.clone();
-        file.status = match step.change_type {
-            ChangeType::Added => FileStatus::Added,
-            ChangeType::Deleted => FileStatus::Deleted,
-            _ => file.status,
-        };
-    }
-
-    files
 }
 
 /// The lines around each changed part of the files, from the new version of each file (the old one for a deleted
