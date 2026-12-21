@@ -1,6 +1,5 @@
-import { Head, usePoll } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { CalendarClock, ChevronRight, FolderGit2, GitCommitHorizontal, Layers, TriangleAlert } from 'lucide-react';
-import { useEffect } from 'react';
 
 import BaseButton from '@/components/BaseButton';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
@@ -8,6 +7,7 @@ import Pill, { type PillTone } from '@/components/Pill';
 import PageHeader from '@/components/PageHeader';
 import ReviewScript from '@/components/ReviewScript';
 import { formatDateTime } from '@/format';
+import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { plural } from '@/steps';
 import type { Dependencies, FileChange, Review, ReviewRound, Step } from '@/types/models';
 
@@ -43,15 +43,14 @@ function Path({ path }: { path: string }) {
 }
 
 export default function Show({ review, round, files, steps, dependencies }: Props) {
-    // The analysis runs in the background; the page asks for the round until its script is ready...
-    const { start, stop } = usePoll(1500, { only: ['round', 'steps', 'dependencies'] }, { autoStart: false });
-
-    useEffect(
-        () => (round.status === 'analyzing' ? start() : stop()),
-        // The poll's controls are new functions on each render; only the status decides.
-        // oxlint-disable-next-line react-hooks/exhaustive-deps
-        [round.status],
-    );
+    // The analysis runs in the background; the server says when the round's status changes, and the page then reads
+    // the script. A connection that opens while the round is analyzing reads it too, as the analysis may have just
+    // ended...
+    useReviewEvents(review.id, (event) => {
+        if (event.type === 'round' || (event.type === 'resync' && round.status === 'analyzing')) {
+            router.reload({ only: ['round', 'steps', 'dependencies'] });
+        }
+    });
 
     // Where the review goes on: the first step still waiting for a decision, or the start of the script...
     const pending = steps.find((step) => step.decision === 'pending');

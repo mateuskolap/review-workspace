@@ -19,19 +19,31 @@ import BaseField from '@/components/BaseField';
 import BaseTextarea from '@/components/BaseTextarea';
 import DependsOn from '@/components/DependsOn';
 import DiffView from '@/components/DiffView';
-import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
 import Pill from '@/components/Pill';
 import { GlassButtonGroup, GlassButtonGroupText } from '@/components/liquid-glass';
 import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import StepExplanation from '@/components/StepExplanation';
 import StepList from '@/components/StepList';
 import SymbolLinks from '@/components/SymbolLinks';
 import { decisions } from '@/decisions';
+import { useExplanationModel } from '@/hooks/useExplanationModel';
+import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
 import { useTimeSpent } from '@/hooks/useTimeSpent';
 import { changeTypes, dependenciesOf, kindLabel, movedSummary, plural } from '@/steps';
-import type { ChangeRequest, Decision, Dependencies, Review, ReviewRound, Step, StepLink } from '@/types/models';
+import type {
+    AgentModel,
+    ChangeRequest,
+    Decision,
+    Dependencies,
+    Explanation,
+    Review,
+    ReviewRound,
+    Step,
+    StepLink,
+} from '@/types/models';
 
 interface Props {
     review: Review;
@@ -40,6 +52,10 @@ interface Props {
     dependencies: Dependencies;
     step: Step;
     diff: string;
+    /** The AI's explanation of the step, once ready. */
+    explanation: Explanation | null;
+    /** The models the reviewer can pick for explanations, the agent's default first. */
+    models: AgentModel[];
     change_request: ChangeRequest | null;
     /** The symbols that use this step's symbols, changed or not. */
     callers: StepLink[];
@@ -65,6 +81,8 @@ export default function Show({
     dependencies,
     step,
     diff,
+    explanation,
+    models,
     change_request,
     callers,
     callees,
@@ -92,6 +110,8 @@ export default function Show({
     const [requestText, setRequestText] = useState('');
     const [bodyError, setBodyError] = useState('');
     const [saving, setSaving] = useState(false);
+    const [requesting, setRequesting] = useState(false);
+    const [model, setModel] = useExplanationModel(models);
     const requestField = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
@@ -182,6 +202,69 @@ export default function Show({
         });
     }
 
+    // Explanations change in the background; each change reads the steps again, in line with the visits. Changes
+    // that pile up while a read waits its turn are covered by that one read...
+    const refreshQueued = useRef(false);
+
+    function refresh(): void {
+        if (refreshQueued.current) {
+            return;
+        }
+
+        refreshQueued.current = true;
+
+        void enqueue(
+            () =>
+                new Promise((resolve) => {
+                    refreshQueued.current = false;
+                    router.reload({ only: ['round', 'steps', 'step', 'explanation'], onFinish: () => resolve() });
+                }),
+        );
+    }
+
+    useReviewEvents(review.id, refresh);
+
+    const canExplain = isOpen && step.kind !== 'generated' && step.kind !== 'moved';
+
+    function requestExplanation(): void {
+        if (!canExplain || step.explanation_status === 'generating') {
+            return;
+        }
+
+        void enqueue(
+            () =>
+                new Promise((resolve) => {
+                    setRequesting(true);
+                    router.post(
+                        `${stepUrl(step)}/explanation`,
+                        { model },
+                        {
+                            preserveScroll: true,
+                            preserveState: true,
+                            onError: (errors) => toast.error(errors.model ?? 'Não foi possível pedir a explicação.'),
+                            onFinish: () => {
+                                setRequesting(false);
+                                resolve();
+                            },
+                        },
+                    );
+                }),
+        );
+    }
+
+    /** The key asks only for what is missing; a ready explanation is made again by its button, on purpose. */
+    function explainByKey(): void {
+        if (step.explanation_status === 'ready') {
+            toast.info('Este passo já tem explicação. Use “Explicar de novo” para gerar outra.', {
+                id: 'explanation-ready',
+            });
+
+            return;
+        }
+
+        requestExplanation();
+    }
+
     /** Picking the decision that is already set takes it back. */
     function toggle(decision: Decision): void {
         void decide(step.decision === decision ? 'pending' : decision);
@@ -241,6 +324,7 @@ export default function Show({
         { key: 'c', description: 'Pedir uma alteração', handler: () => openRequest('change') },
         { key: 'd', description: 'Marcar dúvida ou adiar', handler: () => toggle('doubt') },
         { key: 'r', description: 'Pedir a reversão', handler: () => openRequest('revert') },
+        { key: 'e', description: 'Pedir à IA a explicação do passo', handler: explainByKey },
     ]);
 
     const change = changeTypes[step.change_type];
@@ -561,9 +645,15 @@ export default function Show({
                         aria-label="Explicação do passo"
                         className="flex min-h-0 flex-col overflow-y-auto p-4"
                     >
-                        <EmptyState
-                            title="Sem explicação disponível"
-                            description="Este passo ainda não tem uma explicação."
+                        <StepExplanation
+                            step={step}
+                            explanation={explanation}
+                            models={models}
+                            model={model}
+                            onModelChange={setModel}
+                            canRequest={canExplain}
+                            requesting={requesting}
+                            onRequest={requestExplanation}
                         />
                     </section>
                 </div>

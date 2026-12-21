@@ -1,9 +1,11 @@
 use laravel::inertia::{self, Page, props};
 
 use crate::actions;
+use crate::agents::{Agent, ClaudeCode};
 use crate::models::{ChangeRequest, Review, ReviewRound, RoundStatus, Step};
 
 pub mod decision;
+pub mod explanation;
 pub mod time;
 
 pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
@@ -19,10 +21,14 @@ pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
     let dependencies = actions::steps::dependencies(&steps).await?;
     let (callers, callees) = actions::steps::links(&step).await?;
     let diff = step.diff.clone();
+    let explanation = step.explanation.clone();
+    let models = ClaudeCode::configured().models();
 
     Ok(inertia::render(
         "Steps/Show",
-        props! { review, round, steps, dependencies, step, diff, change_request, callers, callees },
+        props! {
+            review, round, steps, dependencies, step, diff, explanation, models, change_request, callers, callees
+        },
     ))
 }
 

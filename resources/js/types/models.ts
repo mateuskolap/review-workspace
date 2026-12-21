@@ -106,6 +106,32 @@ export interface Step {
     previous_symbol_name: string | null;
     decision: Decision;
     time_spent_seconds: number;
+    /** Null until the reviewer asks for an explanation, and always for the steps the AI never explains. */
+    explanation_status: ExplanationStatus | null;
+    /** Why the last attempt to explain the step failed. */
+    explanation_error: string | null;
+}
+
+export type ExplanationStatus = 'generating' | 'ready' | 'failed';
+
+/** What a run of added or removed lines does, and why. */
+export interface ChangeNote {
+    kind: 'insertion' | 'deletion';
+    file_path: string;
+    /** The run's lines: in the new file for an insertion, in the old one for a deletion. */
+    start: number;
+    end: number;
+    explanation: string;
+}
+
+/** The AI's explanation of a step. */
+export interface Explanation {
+    /** The model that wrote it. */
+    model: string | null;
+    summary: string;
+    /** One note per insertion and per deletion, in the order of the diff. */
+    changes: ChangeNote[];
+    impacts: string[];
 }
 
 /** For each step, by id, the ids of the steps before it that it uses. Steps that use nothing are left out. */
@@ -148,4 +174,11 @@ export interface AgentRun {
     finished_at: string | null;
     created_at: string;
     updated_at: string;
+}
+
+/** A model the reviewer can pick for the AI's tasks. */
+export interface AgentModel {
+    /** What the agent's command line takes, such as `sonnet`. */
+    id: string;
+    label: string;
 }
