@@ -206,7 +206,7 @@ Responsabilidades do adapter:
 - **Retomar uma sessão** (`--resume <id>`) para o envio do lote.
 - **Localizar e ler sessões** do agente para um repositório, para importar intenção, plano e skills carregadas.
 
-> A confirmar na documentação do Claude Code durante a implementação: flags exatas de saída estruturada e de restrição de ferramentas, e o formato dos registros do `.jsonl` (campos como `cwd` e branch, usados para associar uma sessão a uma revisão, ver 10.5).
+> Confirmado na versão 2.1.353 do Claude Code (versão mínima suportada: **2.1.337**, a partir da qual as listas de ferramentas em um único valor separado por vírgulas funcionam sem erro). Cada tarefa roda `claude -p --output-format stream-json --verbose --include-partial-messages`, com o prompt pela entrada padrão. Os perfis de permissão são: **somente leitura** (`--permission-mode dontAsk`, `--tools Read,Grep,Glob`, `--disallowedTools Bash,Edit,Write,NotebookEdit`); **leitura e comandos** (`dontAsk`, `--tools Read,Grep,Glob,Bash`, `--allowedTools Bash`, `--disallowedTools Edit,Write,NotebookEdit`); **edição liberada** (`--permission-mode acceptEdits`, `--tools default`, `--allowedTools Bash`). A retomada usa `--resume <id>` e a saída estruturada usa `--json-schema`, que o Claude Code valida e devolve em `structured_output`. O limite de execuções simultâneas (padrão: 2, `AGENT_MAX_CONCURRENT_RUNS`) vale para o servidor e o worker da fila juntos. A página **Diagnóstico** mostra se o `claude` está instalado, a versão e o resultado de uma execução de teste. O formato do `.jsonl` das sessões (10.5) fica para a tarefa que o usa.
 
 ### 10.2 Tarefas de IA
 
@@ -299,7 +299,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 - **change_requests:** `id`, `step_id`, `kind` (`change` | `revert`), `body`, `status` (`pending` | `sent` | `addressed` | `not_addressed`), `addressed_in_round_id`, timestamps.
 - **conversations:** `id`, `review_id`, `step_id` (nulo = chat global), `agent_session_id`.
 - **messages:** `id`, `conversation_id`, `role`, `content`, `events` (JSON: chamadas de ferramenta, comandos executados), timestamps.
-- **agent_runs:** `id`, `review_id`, `purpose` (`explain` | `conventions` | `intent` | `chat` | `evaluate_requests` | `apply_batch` | `title_parts`), `status`, `command`, `log`, `started_at`, `finished_at`.
+- **agent_runs:** `id`, `review_id` (nulo nas execuções fora de uma revisão, como o teste do diagnóstico), `purpose` (`explain` | `conventions` | `intent` | `chat` | `evaluate_requests` | `apply_batch` | `title_parts` | `diagnostic`), `status` (`queued` | `running` | `succeeded` | `failed`), `command` (sem o prompt), `session_id` (a sessão do agente, para retomar), `log` (a saída do agente, sem o texto parcial), `error` (o motivo da falha), `started_at`, `finished_at`, timestamps.
 
 ## 14. Versões
 
