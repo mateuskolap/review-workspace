@@ -39,6 +39,7 @@ import type {
     Decision,
     Dependencies,
     Explanation,
+    FileView,
     Review,
     ReviewRound,
     Step,
@@ -52,6 +53,8 @@ interface Props {
     dependencies: Dependencies;
     step: Step;
     diff: string;
+    /** The files the step changes, whole; null when they can't be read, as in a review of a patch. */
+    files: FileView[] | null;
     /** The AI's explanation of the step, once ready. */
     explanation: Explanation | null;
     /** The models the reviewer can pick for explanations, the agent's default first. */
@@ -81,6 +84,7 @@ export default function Show({
     dependencies,
     step,
     diff,
+    files,
     explanation,
     models,
     change_request,
@@ -586,7 +590,12 @@ export default function Show({
                                         <BaseButton onClick={() => setShowCollapsed(true)}>Mostrar o diff</BaseButton>
                                     </div>
                                 ) : (
-                                    <DiffView diff={diff} filePath={step.file_path} language={step.language} />
+                                    <DiffView
+                                        diff={diff}
+                                        files={files}
+                                        filePath={step.file_path}
+                                        language={step.language}
+                                    />
                                 )}
                             </div>
                         </div>

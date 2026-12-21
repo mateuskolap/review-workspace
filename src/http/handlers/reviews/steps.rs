@@ -21,13 +21,14 @@ pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
     let dependencies = actions::steps::dependencies(&steps).await?;
     let (callers, callees) = actions::steps::links(&step).await?;
     let diff = step.diff.clone();
+    let files = actions::steps::file_views(&step, &round, &review.repository).await?;
     let explanation = step.explanation.clone();
     let models = ClaudeCode::configured().models();
 
     Ok(inertia::render(
         "Steps/Show",
         props! {
-            review, round, steps, dependencies, step, diff, explanation, models, change_request, callers, callees
+            review, round, steps, dependencies, step, diff, files, explanation, models, change_request, callers, callees
         },
     ))
 }

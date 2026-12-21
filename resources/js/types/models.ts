@@ -182,3 +182,14 @@ export interface AgentModel {
     id: string;
     label: string;
 }
+
+/** A file a step changes, whole as it is after the change, with only the step's own lines added or removed. */
+export interface FileView {
+    path: string;
+    lines: {
+        kind: 'context' | 'added' | 'removed';
+        old_number: number | null;
+        new_number: number | null;
+        text: string;
+    }[];
+}
