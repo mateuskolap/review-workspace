@@ -1,9 +1,10 @@
 import { CircleAlert, RotateCw, Sparkles } from 'lucide-react';
 
 import BaseButton from '@/components/BaseButton';
+import BaseField from '@/components/BaseField';
+import BaseSelect from '@/components/BaseSelect';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
-import ModelPicker from '@/components/ModelPicker';
 import Pill from '@/components/Pill';
 import type { AgentModel, ChangeNote, Explanation, Step } from '@/types/models';
 
@@ -50,12 +51,28 @@ export default function StepExplanation({
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-3">
-                <h2 className="font-semibold text-fg">Explicação</h2>
-                {canRequest && status !== 'generating' && (
-                    <ModelPicker models={models} value={model} onChange={onModelChange} />
-                )}
-            </div>
+            <h2 className="font-semibold text-fg">Explicação</h2>
+
+            {canRequest && status !== 'generating' && (
+                <BaseField label="Modelo da IA">
+                    {(control) => (
+                        <BaseSelect
+                            {...control}
+                            value={labelOf(model) ?? ''}
+                            onChange={(label) => {
+                                const picked = models.find((candidate) => candidate.label === label);
+
+                                if (picked) {
+                                    onModelChange(picked.id);
+                                }
+                            }}
+                            options={models.map((candidate) => candidate.label)}
+                            placeholder="Escolha um modelo"
+                            searchPlaceholder="Buscar modelo…"
+                        />
+                    )}
+                </BaseField>
+            )}
 
             {status === null && (
                 <EmptyState

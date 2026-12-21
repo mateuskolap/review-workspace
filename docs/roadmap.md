@@ -365,7 +365,7 @@ Ao fim desta fase, o usuário cadastra um repositório, abre uma revisão de uma
 **Escopo:**
 - Infraestrutura de SSE reutilizável: endpoint de eventos por revisão e um composable no frontend. A T12 também vai usá-la.
 - Tarefa "explicar passo": contexto da seção 10.3 (sem intenção e sem skills por enquanto; entram na T13 e na T14). A saída estruturada traz resumo, explicação por inserção e por deleção, e impactos.
-- Explicação sob demanda (seção 10.4, decisões 51 a 53): o revisor pede a de cada passo pelo botão "Explicar" ou pela tecla `e`, com o modelo escolhido numa cápsula ao lado. A ideia inicial, uma fila com prioridade que explicava todo o roteiro, foi trocada durante a tarefa por gastar tokens em passos triviais.
+- Explicação sob demanda (seção 10.4, decisões 51 a 53): o revisor pede a de cada passo pelo botão "Explicar" ou pela tecla `e`, com o modelo escolhido no select "Modelo da IA" da coluna. A ideia inicial, uma fila com prioridade que explicava todo o roteiro, foi trocada durante a tarefa por gastar tokens em passos triviais.
 - Passos movidos e gerados não passam pela IA.
 - Coluna direita: explicação renderizada, com estados gerando / pronta / falhou, botões "Explicar", "Explicar de novo" e "Tentar de novo", e o modelo que gerou a explicação.
 - Substituir o polling da análise (T04) pelo SSE.
