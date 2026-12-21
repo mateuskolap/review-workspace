@@ -190,6 +190,8 @@ Outras áreas do painel:
 | `/` | Focar o chat do passo |
 | `g` | Alternar para o chat global |
 | `u` | Ir para o próximo passo pendente |
+| `n` / `p` | Próxima / mudança anterior do passo (cada trecho seguido de linhas adicionadas ou removidas) |
+| `f` | Ver o código em tela cheia (`f` ou `Esc` saem) |
 | `?` | Mostrar todos os atalhos |
 | `Ctrl+K` (`⌘K` no Mac) | Ir para uma página: lista as páginas do painel, com busca, no estilo das IDEs |
 | `Ctrl+B` (`⌘B` no Mac) | Abrir ou fechar a barra lateral |
@@ -389,3 +391,4 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 53 | O que a IA recebe para explicar um passo? | O diff do passo, com os trechos identificados, e 15 linhas em volta de cada parte alterada, em vez do arquivo inteiro antes e depois. Se precisar de mais, ela lê o arquivo no commit revisado com `git show`. A resposta é proporcional à mudança: uma frase para um import ou uma linha de configuração. Só pedir isso no prompt não bastou nos testes com o Haiku, então o schema da saída também limita o tamanho dos textos pelo número de linhas alteradas (seção 10.3). |
 | 54 | Como a tela sabe que uma explicação ficou pronta? | Por Server-Sent Events: a página abre `/reviews/{revisão}/events`, e o servidor olha os status das rodadas e das explicações da revisão a cada segundo e envia o que mudou. O trabalho roda no worker da fila, outro processo, então o servidor lê o banco em vez de receber os eventos em memória. O mesmo stream substitui o polling da análise (seção 5). |
 | 55 | O revisor vê só o diff do passo ou o arquivo inteiro? | O arquivo inteiro: só o diff não mostrava o que vem antes e depois da mudança. O arquivo aparece na versão nova, com as linhas do passo destacadas como no diff e o resto como contexto, numa caixa com rolagem própria que abre na primeira mudança, para o cabeçalho e as decisões ficarem à vista. As mudanças de outros passos no mesmo arquivo aparecem sem destaque, porque cada uma é revisada no seu passo. Sem os commits (revisão de `.patch`, repositório que mudou de lugar), a página mostra só o diff (seção 9). |
+| 56 | Dá para revisar o código em tela cheia? | Sim, pelo botão ao lado do código ou pela tecla `f`. O código ocupa a tela inteira e o navegador entra em tela cheia; se o navegador recusar, o código ocupa a janela. Uma barra no topo traz o nome do passo, as decisões, a navegação entre as mudanças do passo e entre os passos, e o botão de sair. Os atalhos continuam valendo, o pedido de alteração abre embaixo do código, e trocar de passo mantém a tela cheia. `n` e `p` levam à próxima mudança e à anterior, também fora da tela cheia; o contador de mudanças só aparece quando o passo tem mais de uma. |
