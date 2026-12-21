@@ -1,5 +1,16 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, ChevronDown, ChevronUp, MessageSquareText, Repeat, Undo2 } from 'lucide-react';
+import {
+    ArrowDownLeft,
+    ArrowLeft,
+    ArrowUpRight,
+    ChevronDown,
+    ChevronUp,
+    MessageSquareText,
+    MoveRight,
+    Repeat,
+    TriangleAlert,
+    Undo2,
+} from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { cx } from '@/classes';
@@ -15,11 +26,12 @@ import { GlassButtonGroup, GlassButtonGroupText } from '@/components/liquid-glas
 import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import StepList from '@/components/StepList';
+import SymbolLinks from '@/components/SymbolLinks';
 import { decisions } from '@/decisions';
 import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
 import { useTimeSpent } from '@/hooks/useTimeSpent';
-import { changeTypes, dependenciesOf, kindLabel, plural } from '@/steps';
-import type { ChangeRequest, Decision, Dependencies, Review, ReviewRound, Step } from '@/types/models';
+import { changeTypes, dependenciesOf, kindLabel, movedSummary, plural } from '@/steps';
+import type { ChangeRequest, Decision, Dependencies, Review, ReviewRound, Step, StepLink } from '@/types/models';
 
 interface Props {
     review: Review;
@@ -29,6 +41,10 @@ interface Props {
     step: Step;
     diff: string;
     change_request: ChangeRequest | null;
+    /** The symbols that use this step's symbols, changed or not. */
+    callers: StepLink[];
+    /** The symbols this step's symbols use, changed or not. */
+    callees: StepLink[];
 }
 
 type RequestKind = 'change' | 'revert';
@@ -42,7 +58,17 @@ function enqueue(work: () => Promise<void>): Promise<void> {
     return queue;
 }
 
-export default function Show({ review, round, steps, dependencies, step, diff, change_request }: Props) {
+export default function Show({
+    review,
+    round,
+    steps,
+    dependencies,
+    step,
+    diff,
+    change_request,
+    callers,
+    callees,
+}: Props) {
     const isOpen = round.status === 'in_review';
     const index = steps.findIndex((candidate) => candidate.id === step.id);
     const title = `${review.source.head} → ${review.source.base}`;
@@ -61,7 +87,7 @@ export default function Show({ review, round, steps, dependencies, step, diff, c
     // The columns scroll on their own, so each new step starts at the top of its diff and explanation...
     const center = useRef<HTMLDivElement>(null);
     const right = useRef<HTMLElement>(null);
-    const [showGenerated, setShowGenerated] = useState(false);
+    const [showCollapsed, setShowCollapsed] = useState(false);
     const [requestKind, setRequestKind] = useState<RequestKind | null>(null);
     const [requestText, setRequestText] = useState('');
     const [bodyError, setBodyError] = useState('');
@@ -69,7 +95,7 @@ export default function Show({ review, round, steps, dependencies, step, diff, c
     const requestField = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
-        setShowGenerated(false);
+        setShowCollapsed(false);
         setRequestKind(null);
         center.current?.scrollTo({ top: 0 });
         right.current?.scrollTo({ top: 0 });
@@ -325,6 +351,23 @@ export default function Show({ review, round, steps, dependencies, step, diff, c
                                             {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}
                                         </span>
                                         <DependsOn reviewId={review.id} used={used} />
+                                        {/* The code still using a removed symbol has an alert of its own below... */}
+                                        {step.change_type !== 'deleted' && (
+                                            <SymbolLinks
+                                                reviewId={review.id}
+                                                label="Quem chama"
+                                                icon={ArrowDownLeft}
+                                                links={callers}
+                                                steps={steps}
+                                            />
+                                        )}
+                                        <SymbolLinks
+                                            reviewId={review.id}
+                                            label="Quem é chamado"
+                                            icon={ArrowUpRight}
+                                            links={callees}
+                                            steps={steps}
+                                        />
                                     </div>
                                     <h2 id="step-title" className="font-mono text-xl font-semibold break-all text-fg">
                                         {step.symbol_name ?? step.file_path}
@@ -412,13 +455,51 @@ export default function Show({ review, round, steps, dependencies, step, diff, c
                                     </div>
                                 )}
 
-                                {step.kind === 'generated' && !showGenerated ? (
+                                {step.change_type === 'deleted' && callers.length > 0 && (
+                                    <RemainingReferences reviewId={review.id} callers={callers} steps={steps} />
+                                )}
+
+                                {step.kind === 'symbol' && (step.previous_file_path || step.previous_symbol_name) && (
+                                    <div className="flex gap-3 rounded-[20px] bg-fill px-5 py-4">
+                                        <MoveRight className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
+                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                            <p className="font-medium text-fg">Também mudou de lugar</p>
+                                            <p className="break-all text-fg-muted">
+                                                Antes estava
+                                                {step.previous_symbol_name && (
+                                                    <>
+                                                        {' '}
+                                                        como{' '}
+                                                        <code className="font-mono text-code text-fg">
+                                                            {step.previous_symbol_name}
+                                                        </code>
+                                                    </>
+                                                )}{' '}
+                                                em{' '}
+                                                <code className="font-mono text-code text-fg">
+                                                    {step.previous_file_path ?? step.file_path}
+                                                </code>
+                                                . O diff compara a versão antiga com a nova.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {step.kind === 'generated' && !showCollapsed ? (
                                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
                                         <p className="text-fg-muted">
                                             Arquivo gerado, com{' '}
                                             {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}.
                                         </p>
-                                        <BaseButton onClick={() => setShowGenerated(true)}>Mostrar o diff</BaseButton>
+                                        <BaseButton onClick={() => setShowCollapsed(true)}>Mostrar o diff</BaseButton>
+                                    </div>
+                                ) : step.kind === 'moved' && !showCollapsed ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
+                                        <p className="flex min-w-0 items-center gap-3 break-all text-fg-muted">
+                                            <MoveRight className="shrink-0" aria-hidden="true" />
+                                            {movedSummary(step)}
+                                        </p>
+                                        <BaseButton onClick={() => setShowCollapsed(true)}>Mostrar o diff</BaseButton>
                                     </div>
                                 ) : (
                                     <DiffView diff={diff} filePath={step.file_path} language={step.language} />
@@ -488,5 +569,68 @@ export default function Show({ review, round, steps, dependencies, step, diff, c
                 </div>
             </div>
         </>
+    );
+}
+
+interface RemainingReferencesProps {
+    reviewId: number;
+    callers: StepLink[];
+    steps: Step[];
+}
+
+/** The code that still refers to a removed symbol, after the change: each place, leading to its step when it has one. */
+function RemainingReferences({ reviewId, callers, steps }: RemainingReferencesProps) {
+    const positions = new Map(steps.map((candidate) => [candidate.id, candidate.position]));
+
+    return (
+        <div role="alert" className="flex gap-3 rounded-[20px] bg-warning-soft px-5 py-4">
+            <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <div className="flex flex-col gap-1">
+                    <p className="font-medium text-fg">
+                        Este símbolo foi removido, mas ainda é usado em {plural(callers.length, 'lugar', 'lugares')}
+                    </p>
+                    <p className="text-fg-muted">
+                        O código depois da mudança ainda se refere a ele. A busca é por nome e imports, então confira
+                        cada local.
+                    </p>
+                </div>
+                <ul className="flex flex-col gap-1">
+                    {callers.map((caller) => {
+                        const position =
+                            caller.linked_step_id === null ? undefined : positions.get(caller.linked_step_id);
+                        const content = (
+                            <>
+                                <span className="font-medium text-fg">{caller.symbol_name}</span>
+                                <span className="text-fg-muted">
+                                    {caller.file_path}:{caller.line}
+                                </span>
+                                {position !== undefined && <span className="text-accent">passo {position}</span>}
+                            </>
+                        );
+
+                        return (
+                            <li
+                                key={caller.id}
+                                className="flex flex-wrap items-baseline gap-x-3 font-mono text-code break-all"
+                            >
+                                {caller.linked_step_id === null ? (
+                                    content
+                                ) : (
+                                    <Link
+                                        href={`/reviews/${reviewId}/steps/${caller.linked_step_id}`}
+                                        preserveScroll
+                                        preserveState
+                                        className="flex flex-wrap items-baseline gap-x-3 rounded-md hover:underline"
+                                    >
+                                        {content}
+                                    </Link>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            </div>
+        </div>
     );
 }

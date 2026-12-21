@@ -5,7 +5,7 @@ import { cx } from '@/classes';
 import DependsOn from '@/components/DependsOn';
 import { pressable, stretchedLink } from '@/components/GroupedList';
 import { decisions } from '@/decisions';
-import { dependenciesOf } from '@/steps';
+import { dependenciesOf, isCollapsed } from '@/steps';
 import type { Dependencies, Step } from '@/types/models';
 
 interface Props {
@@ -78,7 +78,7 @@ export default function StepList({ reviewId, steps, dependencies, currentId }: P
                                     <span
                                         className={cx(
                                             'font-mono text-code break-all',
-                                            step.kind === 'generated' ? 'text-fg-muted' : 'font-medium text-fg',
+                                            isCollapsed(step) ? 'text-fg-muted' : 'font-medium text-fg',
                                         )}
                                     >
                                         {stepLabel(step)}

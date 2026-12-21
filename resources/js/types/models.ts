@@ -53,7 +53,7 @@ export interface FileChange {
     binary: boolean;
 }
 
-export type StepKind = 'symbol' | 'hunk' | 'cycle_group' | 'generated';
+export type StepKind = 'symbol' | 'hunk' | 'cycle_group' | 'generated' | 'moved';
 
 export type SymbolKind =
     | 'function'
@@ -75,7 +75,7 @@ export type SymbolKind =
     | 'composable'
     | 'vue_template';
 
-export type ChangeType = 'added' | 'modified' | 'deleted' | 'renamed';
+export type ChangeType = 'added' | 'modified' | 'deleted' | 'renamed' | 'moved';
 
 export type Decision = 'pending' | 'approved' | 'change_requested' | 'doubt' | 'revert_requested';
 
@@ -100,9 +100,26 @@ export interface Step {
     lines_changed: number;
     /** For a test, the step of the symbol it tests. */
     tests_step_id: number | null;
+    /** For a symbol that moved, the file it was in, when it was another one. */
+    previous_file_path: string | null;
+    /** For a symbol that moved, the name it had, when it was another one. */
+    previous_symbol_name: string | null;
     decision: Decision;
     time_spent_seconds: number;
 }
 
 /** For each step, by id, the ids of the steps before it that it uses. Steps that use nothing are left out. */
 export type Dependencies = Record<number, number[]>;
+
+/** A symbol on the other end of a use of a step's symbol, changed or not: someone who calls it, or someone it calls. */
+export interface StepLink {
+    id: number;
+    step_id: number;
+    direction: 'caller' | 'callee';
+    file_path: string;
+    symbol_name: string;
+    symbol_kind: SymbolKind;
+    line: number;
+    /** The step of the linked symbol, when it changed in the same round. */
+    linked_step_id: number | null;
+}
