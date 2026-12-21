@@ -21,7 +21,7 @@ With agent-driven development, writing code stopped being the bottleneck; **revi
 
 1. The reviewer picks a local repository and a **source**: one branch against another, or a `.patch` file (a GitHub pull request comes in v2).
 2. The panel analyzes the change statically and builds a **review script**: one **step** per changed symbol (function, method, struct, class, Vue component and template), in **dependency order**. If `B` uses `A`, `A` comes first. Tests come right after the symbol they test.
-3. The user's local AI (Claude Code first) explains each step in the background: what every insertion and deletion does and why, and which project conventions (the reviewed repository's `AGENTS.md` and skills) it violates.
+3. When the reviewer asks (a button or the `e` key, with the model they pick), the user's local AI (Claude Code first) explains the step: what every insertion and deletion does and why, sized to the change. Convention checks against the reviewed repository's `AGENTS.md` and skills run in the background.
 4. The reviewer makes a **decision** on each step (approve, request change, mark doubt/postpone, request revert), using keyboard shortcuts, a chat scoped to the step, and a global chat.
 5. At the end of a **round**, change and revert requests go as one **batch** to the **same agent session** that wrote the code. The agent fixes the code and commits.
 6. The next round shows only what changed since the last one, with each request marked as addressed or not addressed.
@@ -53,7 +53,7 @@ Use these terms consistently in code, interface, and conversation (Portuguese in
 
 ## Scope
 
-- **v1:** branch vs. branch and `.patch` sources; Rust, PHP, TypeScript, and Vue; symbol-level, dependency-ordered script; background explanations with a priority queue; the four decisions; step and global chat; agent session suggestion and intent import; convention checks and a read-only skills tab; batch through Claude Code `--resume`; delta rounds; large-change parts and time estimates; keyboard shortcuts; history per repository.
+- **v1:** branch vs. branch and `.patch` sources; Rust, PHP, TypeScript, and Vue; symbol-level, dependency-ordered script; on-demand explanations with a reviewer-picked model; the four decisions; step and global chat; agent session suggestion and intent import; convention checks and a read-only skills tab; batch through Claude Code `--resume`; delta rounds; large-change parts and time estimates; keyboard shortcuts; history per repository.
 - **v2:** GitHub pull requests (read-only), a terminal command to start a review, learning from repeated corrections (suggesting new skill or `AGENTS.md` rules), Codex and Gemini CLI adapters.
 - **Out of scope for now:** risk scoring, multiple users or teams, mobile app, writing to GitHub, reviewing while the agent is still working.
 

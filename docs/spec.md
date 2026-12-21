@@ -11,7 +11,7 @@ Com o desenvolvimento guiado por agentes de IA, o gargalo deixou de ser escrever
 Um painel web local que transforma uma mudança feita por um agente em um **roteiro de revisão guiado**:
 
 - cada alteração vira um passo, em **ordem de dependência** (se `B` usa `A`, revisa-se `A` antes);
-- cada inserção e cada deleção vem com uma **explicação** do que foi feito e por quê;
+- quando o revisor pede, a IA **explica** o passo: o que cada inserção e cada deleção faz e por quê;
 - o revisor decide passo a passo e pode **conversar com a IA** sobre um trecho específico ou sobre a revisão inteira;
 - ao final, os pedidos de correção voltam **em lote para o mesmo agente** que escreveu o código, e a rodada seguinte mostra só o que mudou.
 
@@ -38,7 +38,7 @@ A IA usada é a **IA local do usuário** (Claude Code, depois Codex e Gemini CLI
 - **Backend:** Laravel for Rust (beta 0.x; Axum + Tokio), no mesmo molde do projeto Notei.
 - **Frontend:** Inertia + React 19 + TypeScript + Tailwind (Vite Plus), com os componentes visuais da biblioteca Liquid Glass (seção 15, decisão 28).
 - **Banco:** SQLite (usuário único, local).
-- **Tempo real:** Server-Sent Events (event streams de resposta do framework) para o texto da IA chegar aos poucos na tela e para o status das explicações e da análise. O fluxo é só do servidor para o navegador; o que o revisor envia (mensagens, decisões) vai por requisições HTTP comuns. Dispensa rodar um servidor de WebSockets à parte.
+- **Tempo real:** Server-Sent Events (event streams de resposta do framework) para o texto da IA chegar aos poucos na tela e para o status das explicações e da análise. Como esse trabalho roda no worker da fila, outro processo, o stream de uma revisão lê o banco a cada segundo e envia o que mudou (decisão 54). O fluxo é só do servidor para o navegador; o que o revisor envia (mensagens, decisões) vai por requisições HTTP comuns. Dispensa rodar um servidor de WebSockets à parte.
 - **Processos:** módulo `process` do framework (`start()`, `chunks()`, `stop()`) para executar o Claude Code e os testes.
 - **Trabalho em segundo plano:** filas e workflows do framework.
 - **Análise de código:** `gix` (git) e `tree-sitter` com as gramáticas de Rust, PHP, TypeScript e Vue.
@@ -73,7 +73,7 @@ Não se aplicam: `notei-architecture` (app Flutter e API versionada) e `notei-ov
    5. montar o grafo de dependências entre os símbolos alterados;
    6. ordenar topologicamente, agrupar ciclos e encaixar testes;
    7. criar os passos.
-4. **Roteiro disponível.** O revisor já pode começar. Se a mudança for grande, o painel propõe dividi-la em partes (ver seção 12). As explicações e a checagem de convenções são geradas em segundo plano, com prioridade para o passo atual e os seguintes.
+4. **Roteiro disponível.** O revisor já pode começar. Se a mudança for grande, o painel propõe dividi-la em partes (ver seção 12). A checagem de convenções é gerada em segundo plano. As explicações não: o revisor pede a de cada passo que quiser, com o modelo que escolher (seção 10.4).
 5. **Revisão.** Passo a passo, com atalhos de teclado, chat por passo e chat global.
 6. **Fechamento da rodada.** O painel gera um resumo (aprovados, pedidos, dúvidas, reversões) e monta o lote.
 7. **Envio do lote.** O revisor confirma e o painel retoma a sessão original do agente com o lote. Quando o agente termina, o painel abre uma nova rodada.
@@ -163,9 +163,9 @@ A busca lê todo o código do `head_ref` (nas linguagens analisadas, sem os arqu
 
 Três colunas:
 
-- **Esquerda: roteiro.** A lista de passos em ordem, com o estado de cada um (pendente, aprovado, alteração pedida, dúvida, reversão pedida) e da sua explicação (na fila, gerando, pronta). Mostra o progresso da rodada.
+- **Esquerda: roteiro.** A lista de passos em ordem, com o estado de cada um (pendente, aprovado, alteração pedida, dúvida, reversão pedida) e da sua explicação, quando foi pedida (gerando, pronta, falhou). Mostra o progresso da rodada.
 - **Centro: código.** O diff do símbolo, com realce de sintaxe e acesso rápido a quem chama e a quem é chamado, inclusive símbolos que não foram alterados. "Quem chama" e "Quem é chamado" são cápsulas ao lado do "depende de", cada uma com a contagem, que abrem um menu com o nome, o arquivo e a linha de cada símbolo; os que mudaram na rodada levam ao passo deles, e os outros aparecem esmaecidos, só como referência (decisão 50).
-- **Direita: IA.** A explicação do passo, os alertas de convenção (com a skill violada) e o chat do passo. Uma aba alterna para o chat global da revisão.
+- **Direita: IA.** A explicação do passo, pedida pelo botão "Explicar" ou pela tecla `e`, com o modelo escolhido numa cápsula ao lado (seção 10.4); os alertas de convenção (com a skill violada) e o chat do passo. Uma aba alterna para o chat global da revisão.
 
 Outras áreas do painel:
 
@@ -186,6 +186,7 @@ Outras áreas do painel:
 | `c` | Pedir alteração (abre campo de texto) |
 | `d` | Marcar dúvida/adiar |
 | `r` | Pedir reversão |
+| `e` | Pedir à IA a explicação do passo (num passo que já tem explicação, gerar outra é pelo botão "Explicar de novo") |
 | `/` | Focar o chat do passo |
 | `g` | Alternar para o chat global |
 | `u` | Ir para o próximo passo pendente |
@@ -206,13 +207,13 @@ Responsabilidades do adapter:
 - **Retomar uma sessão** (`--resume <id>`) para o envio do lote.
 - **Localizar e ler sessões** do agente para um repositório, para importar intenção, plano e skills carregadas.
 
-> Confirmado na versão 2.1.353 do Claude Code (versão mínima suportada: **2.1.337**, a partir da qual as listas de ferramentas em um único valor separado por vírgulas funcionam sem erro). Cada tarefa roda `claude -p --output-format stream-json --verbose --include-partial-messages`, com o prompt pela entrada padrão. Os perfis de permissão são: **somente leitura** (`--permission-mode dontAsk`, `--tools Read,Grep,Glob`, `--disallowedTools Bash,Edit,Write,NotebookEdit`); **leitura e comandos** (`dontAsk`, `--tools Read,Grep,Glob,Bash`, `--allowedTools Bash`, `--disallowedTools Edit,Write,NotebookEdit`); **edição liberada** (`--permission-mode acceptEdits`, `--tools default`, `--allowedTools Bash`). A retomada usa `--resume <id>` e a saída estruturada usa `--json-schema`, que o Claude Code valida e devolve em `structured_output`. O limite de execuções simultâneas (padrão: 2, `AGENT_MAX_CONCURRENT_RUNS`) vale para o servidor e o worker da fila juntos. A página **Diagnóstico** mostra se o `claude` está instalado, a versão e o resultado de uma execução de teste. O formato do `.jsonl` das sessões (10.5) fica para a tarefa que o usa.
+> Confirmado na versão 2.1.353 do Claude Code (versão mínima suportada: **2.1.337**, a partir da qual as listas de ferramentas em um único valor separado por vírgulas funcionam sem erro). Cada tarefa roda `claude -p --output-format stream-json --verbose --include-partial-messages`, com o prompt pela entrada padrão. Os perfis de permissão são: **somente leitura** (`--permission-mode dontAsk`, `--tools Read,Grep,Glob`, `--disallowedTools Bash,Edit,Write,NotebookEdit`); **leitura e comandos** (`dontAsk`, `--tools Read,Grep,Glob,Bash`, `--allowedTools Bash`, `--disallowedTools Edit,Write,NotebookEdit`); **edição liberada** (`--permission-mode acceptEdits`, `--tools default`, `--allowedTools Bash`). A retomada usa `--resume <id>` e a saída estruturada usa `--json-schema`, que o Claude Code valida e devolve em `structured_output`. O modelo vai em `--model`, por um dos apelidos que o adapter oferece (Sonnet, o padrão, Haiku, Opus e Fable), que apontam sempre para a versão mais recente de cada modelo. O limite de execuções simultâneas (padrão: 2, `AGENT_MAX_CONCURRENT_RUNS`) vale para o servidor e o worker da fila juntos. A página **Diagnóstico** mostra se o `claude` está instalado, a versão e o resultado de uma execução de teste. O formato do `.jsonl` das sessões (10.5) fica para a tarefa que o usa.
 
 ### 10.2 Tarefas de IA
 
 | Tarefa | Sessão | Permissões | Quando |
 | --- | --- | --- | --- |
-| Explicar passo | Nova, própria do painel | Só leitura e comandos | Segundo plano, fila com prioridade |
+| Explicar passo | Nova, própria do painel | Só leitura e comandos | Sob demanda: botão "Explicar" ou tecla `e`, com o modelo escolhido |
 | Checar convenções | Nova, própria do painel | Só leitura | Segundo plano, junto ou logo após a explicação |
 | Analisar aderência à intenção | Nova, própria do painel | Só leitura | Segundo plano, uma vez por rodada |
 | Chat do passo | Uma sessão por conversa, retomada a cada mensagem | Só leitura e comandos (ex.: rodar testes) | Sob demanda |
@@ -224,20 +225,19 @@ As tarefas do painel nunca usam a sessão original do agente, para não poluir o
 
 ### 10.3 Contexto enviado para explicar um passo
 
-- Diff do símbolo e o código completo antes e depois.
-- Explicações já geradas dos passos de que ele depende.
+- Diff do passo, com cada trecho de linhas adicionadas ou removidas identificado (I1, D1...), e o código em volta de cada parte alterada (15 linhas acima e abaixo, numeradas), da versão nova do arquivo. O arquivo inteiro não vai: se precisar de mais, a IA lê o arquivo no commit revisado com `git show` (decisão 53).
+- O resumo das explicações já geradas dos passos de que ele depende.
 - Intenção (prompt e plano) da sessão do agente, se houver.
 - Skills e `AGENTS.md` aplicáveis.
-- Saída pedida em formato estruturado: resumo, explicação por inserção e por deleção, impactos, alertas de convenção.
+- Saída pedida em formato estruturado: resumo, explicação por inserção e por deleção, impactos, alertas de convenção. O tamanho da resposta é proporcional ao da mudança: um import ou uma linha de configuração pede uma frase, não uma análise. O prompt diz quantas linhas o passo alterou e quanto escrever, e o schema da saída limita o tamanho de cada texto e o número de impactos: até 5 linhas, 200 caracteres e 1 impacto; até 40, 400 e 2; acima disso, 700 e 4 (decisão 53).
 
-### 10.4 Fila com prioridade
+### 10.4 Explicações sob demanda
 
-- Prioridade máxima: o passo atual e os dois ou três seguintes.
-- Ao pular para outro passo, a fila se reorganiza em torno dele.
-- Concorrência configurável (número de processos `claude` simultâneos).
+- Nenhum passo é explicado sem que o revisor peça: pelo botão "Explicar" na coluna da IA ou pela tecla `e`. Assim só se gastam tokens com o que o revisor julga necessário (decisão 51).
+- O modelo é escolhido numa cápsula ao lado do botão, entre os que o adapter do agente oferece, e o navegador lembra a última escolha. A explicação pronta diz com que modelo foi gerada (decisão 52).
+- O pedido vira um job da fila do framework; enquanto ele roda, o passo fica "gerando", e a tela se atualiza sozinha quando a explicação fica pronta ou falha. Uma explicação que falhou mostra o motivo e pode ser pedida de novo; uma pronta pode ser gerada de novo pelo botão "Explicar de novo".
+- O limite de execuções simultâneas do adapter (10.1) continua valendo.
 - Os passos "movido" e "gerado" não passam pela IA.
-
-> A verificar: se as filas do Laravel Rust suportam prioridade dinâmica, ou se é melhor usar um agendador em processo com `laravel::task` alimentado pelo banco.
 
 ### 10.5 Sugestão da sessão do agente
 
@@ -292,7 +292,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 - **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, conteúdo do patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (texto importado), `status` (`open` | `completed`), timestamps.
 - **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed` | `failed`, este quando a análise não consegue ler a mudança), `summary`, timestamps.
 - **round_parts:** `id`, `round_id`, `position`, `title` (gerado pela IA). Existe só quando a divisão em partes é aceita.
-- **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `previous_file_path` e `previous_symbol_name` (onde estava e como se chamava um símbolo movido), `explanation` (JSON), `explanation_status` (`queued` | `generating` | `ready` | `failed`), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
+- **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `previous_file_path` e `previous_symbol_name` (onde estava e como se chamava um símbolo movido), `explanation` (JSON com o resumo, as notas por inserção e por deleção, os impactos e o modelo que a gerou), `explanation_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `explanation_error` (o motivo de uma falha), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
 - **step_dependencies:** `step_id`, `depends_on_step_id`.
 - **step_links:** `id`, `step_id`, `direction` (`caller` | `callee`), `file_path`, `symbol_name`, `symbol_kind`, `line`, `linked_step_id` (o passo do símbolo ligado, quando ele mudou na rodada). Quem chama e quem é chamado de cada passo, inclusive símbolos sem alteração; para um símbolo removido, quem chama são as referências restantes (seção 8.6).
 - **convention_findings:** `id`, `step_id`, `skill_path`, `rule`, `message`, `skill_loaded_by_agent` (bool).
@@ -309,7 +309,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 - Linguagens: Rust, PHP, TypeScript e Vue (`<script>` e `<template>`).
 - Roteiro por símbolo, ordenado por dependência, com testes encaixados, ciclos agrupados, movidos e gerados recolhidos.
 - Estimativa de tempo e divisão em partes para mudanças grandes.
-- Explicações em segundo plano, com fila com prioridade.
+- Explicações sob demanda, com o modelo escolhido pelo revisor.
 - As quatro decisões; chat por passo e chat global; a IA pode executar comandos, mas nunca edita.
 - Sugestão da sessão do Claude Code, importação da intenção e das skills carregadas, e análise de aderência.
 - Checagem de convenções contra `AGENTS.md` e skills; aba de skills somente leitura.
@@ -384,3 +384,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 48 | E um símbolo que só mudou de posição no mesmo arquivo? | É movido, desde que o código seja idêntico linha a linha. O git escolhe o que mostrar como movido: costuma manter o símbolo maior no lugar e mover os menores (seção 8.1). |
 | 49 | Como se mostram as referências que ainda apontam para um símbolo removido? | Num alerta no passo, com cada símbolo do `head_ref` que ainda o usa, o arquivo e a linha em que esse símbolo começa (não a linha exata do uso), e um link para o passo dele quando também mudou. A busca é a mesma resolução heurística da ordenação, sobre todo o código analisável do `head_ref`; `use`/`import` soltos, fora de símbolos, não entram (seção 8.6). |
 | 50 | Como se navega por quem chama e quem é chamado? | Por duas cápsulas no topo da coluna central, ao lado do "depende de", que abrem menus de vidro com nome, arquivo e linha. Os símbolos alterados levam ao passo; os sem alteração ficam esmaecidos, sem navegação. Os métodos de um tipo não contam como quem chama o tipo, nem o tipo como chamado por eles, e um `impl` não conta como quem chama. No passo de um símbolo removido, "quem chama" dá lugar ao alerta de referências restantes (seção 9). |
+| 51 | As explicações são geradas para todos os passos, em segundo plano? | Não. A ideia inicial era uma fila com prioridade que explicava todo o roteiro a partir do passo atual, mas isso gastava tokens em passos que não precisavam de explicação, como um import. Cada explicação é pedida pelo revisor, pelo botão "Explicar" ou pela tecla `e`, e roda como um job da fila (seção 10.4). |
+| 52 | Que modelo de IA explica um passo? | O que o revisor escolhe numa cápsula ao lado do botão, entre os apelidos que o adapter oferece (no Claude Code: Sonnet, o padrão, Haiku, Opus e Fable). O navegador lembra a última escolha, e a explicação guarda o modelo que a gerou (seção 10.4). |
+| 53 | O que a IA recebe para explicar um passo? | O diff do passo, com os trechos identificados, e 15 linhas em volta de cada parte alterada, em vez do arquivo inteiro antes e depois. Se precisar de mais, ela lê o arquivo no commit revisado com `git show`. A resposta é proporcional à mudança: uma frase para um import ou uma linha de configuração. Só pedir isso no prompt não bastou nos testes com o Haiku, então o schema da saída também limita o tamanho dos textos pelo número de linhas alteradas (seção 10.3). |
+| 54 | Como a tela sabe que uma explicação ficou pronta? | Por Server-Sent Events: a página abre `/reviews/{revisão}/events`, e o servidor olha os status das rodadas e das explicações da revisão a cada segundo e envia o que mudou. O trabalho roda no worker da fila, outro processo, então o servidor lê o banco em vez de receber os eventos em memória. O mesmo stream substitui o polling da análise (seção 5). |
