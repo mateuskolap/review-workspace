@@ -430,7 +430,9 @@ export default function Show({
                     </h1>
                     <span className="shrink-0 text-fg-muted">Rodada {round.number}</span>
 
-                    <div className="ml-auto">{stepNavigation}</div>
+                    {/* The glass merges bodies that sit close, hidden or not: under the full-screen bar, this group
+                        would bleed into the bar's own... */}
+                    {!isFullscreen && <div className="ml-auto">{stepNavigation}</div>}
                 </header>
 
                 <div className="grid min-h-0 flex-1 grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)_minmax(16rem,22rem)] divide-x divide-border">
