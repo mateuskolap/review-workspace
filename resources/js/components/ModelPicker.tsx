@@ -13,11 +13,10 @@ interface Props {
     models: AgentModel[];
     value: string;
     onChange: (model: string) => void;
-    disabled?: boolean;
 }
 
 /** The AI model, in a capsule that opens a glass menu with the others. */
-export default function ModelPicker({ models, value, onChange, disabled }: Props) {
+export default function ModelPicker({ models, value, onChange }: Props) {
     const picked = models.find((model) => model.id === value);
 
     return (
@@ -25,12 +24,11 @@ export default function ModelPicker({ models, value, onChange, disabled }: Props
             <GlassDropdownMenuTrigger asChild>
                 <button
                     type="button"
-                    disabled={disabled}
                     title="Modelo da IA"
                     className={cx(
                         'group inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-fill-strong px-2.5 py-0.5 text-sm font-medium text-fg-muted',
                         'transition-[background-color,color,scale] duration-150 hover:bg-accent-soft hover:text-accent aria-expanded:bg-accent-soft aria-expanded:text-accent active:scale-95 motion-reduce:active:scale-100',
-                        'disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0',
+                        '[&_svg]:size-3.5 [&_svg]:shrink-0',
                     )}
                 >
                     <Cpu aria-hidden="true" />

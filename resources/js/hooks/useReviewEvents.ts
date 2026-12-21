@@ -10,8 +10,12 @@ export type ReviewEvent =
     | { type: 'resync' };
 
 /**
- * Listens to a review's live updates for as long as the page is open. Each time the connection opens, the first time
- * and after the browser reconnects on its own, `onEvent` gets a `resync`: whatever changed before that was not pushed.
+ * Listens to a review's live updates while the page is visible. Each time the connection opens, the first time, after
+ * the browser reconnects on its own, and when the tab comes back to the front, `onEvent` gets a `resync`: whatever
+ * changed before that was not pushed.
+ *
+ * A hidden tab lets go of its stream because the browser keeps at most six connections per host over HTTP/1.1, and a
+ * few tabs of the panel holding one each would leave every other request of the panel waiting in line.
  */
 export function useReviewEvents(reviewId: number, onEvent: (event: ReviewEvent) => void): void {
     const handler = useRef(onEvent);
@@ -21,11 +25,35 @@ export function useReviewEvents(reviewId: number, onEvent: (event: ReviewEvent) 
     });
 
     useEffect(() => {
-        const source = new EventSource(`/reviews/${reviewId}/events`);
+        let source: EventSource | null = null;
 
-        source.addEventListener('open', () => handler.current({ type: 'resync' }));
-        source.addEventListener('update', (message) => handler.current(JSON.parse(message.data) as ReviewEvent));
+        function connect(): void {
+            source = new EventSource(`/reviews/${reviewId}/events`);
+            source.addEventListener('open', () => handler.current({ type: 'resync' }));
+            source.addEventListener('update', (message) => handler.current(JSON.parse(message.data) as ReviewEvent));
+        }
 
-        return () => source.close();
+        function disconnect(): void {
+            source?.close();
+            source = null;
+        }
+
+        function follow(): void {
+            if (document.visibilityState === 'visible') {
+                if (!source) {
+                    connect();
+                }
+            } else {
+                disconnect();
+            }
+        }
+
+        follow();
+        document.addEventListener('visibilitychange', follow);
+
+        return () => {
+            document.removeEventListener('visibilitychange', follow);
+            disconnect();
+        };
     }, [reviewId]);
 }

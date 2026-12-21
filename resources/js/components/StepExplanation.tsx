@@ -53,7 +53,7 @@ export default function StepExplanation({
             <div className="flex items-center justify-between gap-3">
                 <h2 className="font-semibold text-fg">Explicação</h2>
                 {canRequest && status !== 'generating' && (
-                    <ModelPicker models={models} value={model} onChange={onModelChange} disabled={requesting} />
+                    <ModelPicker models={models} value={model} onChange={onModelChange} />
                 )}
             </div>
 
