@@ -10,6 +10,8 @@ interface Props {
     filePath: string;
     /** The language the analysis read the file as; without it the file extension decides. */
     language: string | null;
+    /** Fills the height it is given, as over the whole screen: a single whole file scrolls inside it. */
+    fill?: boolean;
 }
 
 const rows: Record<DiffLine['kind'], string> = {
@@ -21,16 +23,16 @@ const rows: Record<DiffLine['kind'], string> = {
 
 const signs: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−', note: '' };
 
-export default function DiffView({ diff, files: whole, filePath, language }: Props) {
+export default function DiffView({ diff, files: whole, filePath, language, fill = false }: Props) {
     if (whole && whole.length > 0) {
         return whole.length === 1 ? (
-            <WholeFile file={whole[0]} language={language} />
+            <WholeFile file={whole[0]} language={language} fill={fill} />
         ) : (
             <div className="flex flex-col gap-5">
                 {whole.map((file) => (
                     <section key={file.path} className="flex flex-col gap-2">
                         <h3 className="font-mono text-code break-all text-fg-muted">{file.path}</h3>
-                        <WholeFile file={file} language={null} />
+                        <WholeFile file={file} language={null} fill={false} />
                     </section>
                 ))}
             </div>
@@ -67,7 +69,7 @@ function DiffBlock({ diff, filePath, language }: Props) {
 }
 
 /** The whole file as one stretch of code, in a box of its own that opens on the step's first changed line. */
-function WholeFile({ file, language }: { file: FileView; language: string | null }) {
+function WholeFile({ file, language, fill }: { file: FileView; language: string | null; fill: boolean }) {
     const hunks = useMemo<DiffHunk[]>(
         () => [
             {
@@ -83,18 +85,26 @@ function WholeFile({ file, language }: { file: FileView; language: string | null
         [file],
     );
 
-    return <CodeBlock hunks={hunks} filePath={file.path} language={language} whole />;
+    return <CodeBlock hunks={hunks} filePath={file.path} language={language} scroll={fill ? 'fill' : 'bounded'} />;
 }
 
 interface CodeBlockProps {
     hunks: DiffHunk[];
     filePath: string;
     language: string | null;
-    /** A whole file scrolls inside its box, so the step's header and decisions stay in view. */
-    whole?: boolean;
+    /**
+     * A whole file scrolls inside its box: one as tall as the screen allows, so the step's header and decisions stay
+     * in view, or one filling its parent, over the whole screen. Without it the box grows with the code.
+     */
+    scroll?: 'bounded' | 'fill';
 }
 
-function CodeBlock({ hunks: plain, filePath, language, whole = false }: CodeBlockProps) {
+const scrolls = {
+    bounded: 'max-h-[calc(100dvh-20rem)] overflow-y-auto',
+    fill: 'h-full overflow-y-auto',
+};
+
+function CodeBlock({ hunks: plain, filePath, language, scroll }: CodeBlockProps) {
     const [highlighted, setHighlighted] = useState<{ plain: DiffHunk[]; hunks: DiffHunk[] } | null>(null);
     const box = useRef<HTMLDivElement>(null);
 
@@ -117,17 +127,18 @@ function CodeBlock({ hunks: plain, filePath, language, whole = false }: CodeBloc
         const element = box.current;
         const change = element?.querySelector<HTMLElement>('[data-change]');
 
-        if (whole && element && change) {
+        if (scroll && element && change) {
             element.scrollTop = change.offsetTop - element.clientHeight / 4;
         }
-    }, [plain, whole]);
+    }, [plain, scroll]);
 
     const hunks = highlighted?.plain === plain ? highlighted.hunks : plain;
 
     return (
         <div
             ref={box}
-            className={`relative overflow-x-auto rounded-2xl border border-border bg-raised font-mono text-code ${whole ? 'max-h-[calc(100dvh-20rem)] overflow-y-auto' : ''}`}
+            data-code-box=""
+            className={`relative overflow-x-auto rounded-2xl border border-border bg-raised font-mono text-code ${scroll ? scrolls[scroll] : ''}`}
         >
             <div className="min-w-max py-2">
                 {hunks.map((hunk, hunkIndex) => (
