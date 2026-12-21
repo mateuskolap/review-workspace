@@ -1,3 +1,4 @@
+mod agent_run;
 mod change_request;
 mod repository;
 mod review;
@@ -6,6 +7,7 @@ mod step;
 mod step_link;
 mod user;
 
+pub use agent_run::{AgentRun, AgentRunFactory, RunPurpose, RunStatus};
 pub use change_request::{ChangeRequest, ChangeRequestFactory, RequestKind, RequestStatus};
 pub use repository::{Repository, RepositoryFactory};
 pub use review::{Review, ReviewFactory, ReviewStatus, Source, SourceType};
