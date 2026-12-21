@@ -81,7 +81,7 @@ Status possíveis: `pendente`, `em andamento`, `em revisão` (PR aberto), `concl
 | T08 | Componentes Vue (`<script>`, `<template>`, `<style>`) | T07 | concluída | #14 |
 | T09 | Movidos, gerados, deleções e navegação por referências | T06 | concluída | #15 |
 | T10 | Adapter de agente e Claude Code | T05 | em revisão | #16 |
-| T11 | Explicações sob demanda e tempo real (SSE) | T10 | pendente | — |
+| T11 | Explicações sob demanda e tempo real (SSE) | T10 | em revisão | #17 |
 | T12 | Chat do passo e chat global | T11 | pendente | — |
 | T13 | Sessão do agente: sugestão, intenção e aderência | T11 | pendente | — |
 | T14 | Convenções do projeto e aba de skills | T13 | pendente | — |
