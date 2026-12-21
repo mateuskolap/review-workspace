@@ -1,4 +1,4 @@
-import { FolderGit2, House, ListChecks, Plus, type LucideIcon } from 'lucide-react';
+import { FolderGit2, House, ListChecks, Plus, Stethoscope, type LucideIcon } from 'lucide-react';
 
 export interface Destination {
     label: string;
@@ -11,6 +11,7 @@ export const destinations: Destination[] = [
     { label: 'Início', href: '/', icon: House },
     { label: 'Repositórios', href: '/repositories', icon: FolderGit2 },
     { label: 'Revisões', href: '/reviews', icon: ListChecks },
+    { label: 'Diagnóstico', href: '/diagnostics', icon: Stethoscope },
 ];
 
 /** Pages reached only from the Ctrl+K palette, to keep the sidebar to the main sections. */
