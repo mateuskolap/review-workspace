@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
-use crate::http::handlers::{dashboard, folder_picker, repositories, repository_inspection, reviews};
+use crate::http::handlers::{dashboard, diagnostics, folder_picker, repositories, repository_inspection, reviews};
 
 pub fn routes(route: &mut Router) {
     route.get("/", dashboard::show);
@@ -9,6 +9,8 @@ pub fn routes(route: &mut Router) {
     resource!(repositories).except([Action::Create, Action::Edit]);
     route.get("/repository-inspection", repository_inspection::show);
     route.post("/folder-picker", folder_picker::store);
+    route.get("/diagnostics", diagnostics::show);
+    route.post("/diagnostics/test-run", diagnostics::test_run::store);
     resource!(reviews::{index, create, store, show});
 
     resource!(reviews::steps::{show});

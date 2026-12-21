@@ -123,3 +123,29 @@ export interface StepLink {
     /** The step of the linked symbol, when it changed in the same round. */
     linked_step_id: number | null;
 }
+
+export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+
+export type RunPurpose =
+    | 'explain'
+    | 'conventions'
+    | 'intent'
+    | 'chat'
+    | 'evaluate_requests'
+    | 'apply_batch'
+    | 'title_parts'
+    | 'diagnostic';
+
+export interface AgentRun {
+    id: number;
+    review_id: number | null;
+    purpose: RunPurpose;
+    status: RunStatus;
+    command: string;
+    session_id: string | null;
+    error: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
