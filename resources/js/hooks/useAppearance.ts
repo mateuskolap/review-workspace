@@ -47,6 +47,7 @@ const defaults: Appearance = {
 
 let appearance: Appearance | null = null;
 const listeners = new Set<() => void>();
+const themeListeners = new Set<() => void>();
 
 /**
  * The panel's look, saved in the browser. resources/views/app.html applies the saved
@@ -57,6 +58,11 @@ export function useAppearance() {
     const current = useSyncExternalStore(subscribe, load, () => defaults);
 
     return { appearance: current, update };
+}
+
+/** The theme in use, with "system" already resolved. */
+export function useTheme(): 'light' | 'dark' {
+    return useSyncExternalStore(subscribeToTheme, currentTheme, () => 'light' as const);
 }
 
 function update(changes: Partial<Appearance>): void {
@@ -75,6 +81,17 @@ function applyTheme(theme: Theme): void {
     const resolved = theme === 'system' ? (systemScheme.matches ? 'dark' : 'light') : theme;
 
     document.documentElement.dataset.theme = resolved;
+    themeListeners.forEach((listener) => listener());
+}
+
+function currentTheme(): 'light' | 'dark' {
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+function subscribeToTheme(listener: () => void): () => void {
+    themeListeners.add(listener);
+
+    return () => themeListeners.delete(listener);
 }
 
 let systemScheme: MediaQueryList;
