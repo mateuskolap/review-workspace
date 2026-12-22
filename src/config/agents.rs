@@ -19,4 +19,8 @@ pub struct Agents {
     /// How long one run may take before it is stopped.
     #[env("AGENT_RUN_TIMEOUT", minutes, default = 15)]
     pub timeout: ExactDuration,
+
+    /// How long the agent may work on a batch of requests, which takes longer than reading code.
+    #[env("AGENT_BATCH_TIMEOUT", minutes, default = 60)]
+    pub batch_timeout: ExactDuration,
 }

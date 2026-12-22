@@ -7,7 +7,10 @@ use laravel::prelude::*;
 use laravel::task;
 use serde::Serialize;
 
-use crate::models::{AdherenceStatus, Conversation, ExplanationStatus, Message, MessageStatus, Review, RoundStatus};
+use crate::models::{
+    AdherenceStatus, Conversation, Delivery, ExplanationStatus, Message, MessageStatus, Review, ReviewRound,
+    RoundStatus,
+};
 
 /// Something that changed in a review, for the pages showing it.
 #[derive(Clone, Debug, Serialize)]
@@ -32,6 +35,8 @@ pub enum ReviewEvent {
         step_id: Option<u64>,
         message: Box<Message>,
     },
+    /// Something went to the agent's session, or its work on it moved on or ended. It carries the whole delivery.
+    Delivery { delivery: Box<Delivery> },
 }
 
 /// How often the stream looks at the review, and how often while the AI is answering in one of its chats.
@@ -45,6 +50,7 @@ pub async fn index(review: Review) -> laravel::Result<EventStream> {
     let review_id = review.id;
     let mut seen = State::of(review_id).await?;
     let mut chats = Chats::of(review_id).await?;
+    let mut delivered = last_delivery(review_id).await?;
 
     let stream = EventStream::channel(async move |sender| {
         loop {
@@ -61,6 +67,17 @@ pub async fn index(review: Review) -> laravel::Result<EventStream> {
             for event in chats.news().await? {
                 sender.send(Json(event)).await?;
             }
+
+            let delivery = last_delivery(review_id).await?;
+
+            if let Some(delivery) = &delivery
+                && !delivered.is_some_and(|seen| is_same_delivery(&seen, delivery))
+            {
+                let delivery = Box::new(delivery.clone());
+                sender.send(Json(ReviewEvent::Delivery { delivery })).await?;
+            }
+
+            delivered = delivery;
         }
     });
 
@@ -211,4 +228,20 @@ async fn conversations(review_id: u64) -> laravel::Result<HashMap<u64, Option<u6
         .into_iter()
         .map(|conversation| (conversation.id, conversation.step_id))
         .collect())
+}
+
+/// The last thing the review handed to the agent, the only one it can still be working on.
+async fn last_delivery(review_id: u64) -> laravel::Result<Option<Delivery>> {
+    Delivery::query()
+        .has_where(Delivery::round, ReviewRound::review_id.eq(review_id))
+        .order_by(Delivery::id.desc())
+        .first()
+        .await
+}
+
+fn is_same_delivery(sent: &Delivery, delivery: &Delivery) -> bool {
+    sent.id == delivery.id
+        && sent.status == delivery.status
+        && sent.content == delivery.content
+        && *sent.events == *delivery.events
 }

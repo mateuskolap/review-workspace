@@ -429,7 +429,10 @@ async fn an_edit_the_ai_tries_is_denied_and_shows_as_failed(app: Application) ->
     let messages = chat::messages(&fixture.review, Some(&fixture.step)).await?;
     let attempt = &messages[1].events[0];
 
-    assert_eq!((attempt.kind, attempt.detail.as_str()), (ActivityKind::Other, "Edit"));
+    assert_eq!(
+        (attempt.kind, attempt.detail.as_str()),
+        (ActivityKind::Edit, "src/lib.rs")
+    );
     assert_eq!(attempt.status, ToolStatus::Failed);
     assert_eq!(attempt.output.as_deref(), Some(denial));
 

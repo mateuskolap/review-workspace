@@ -26,3 +26,29 @@ export function useAiModel(models: AgentModel[]): [string, (model: string) => vo
 
     return [model, pick];
 }
+
+const batchStorageKey = 'batch-model';
+
+/**
+ * The model that applies the batch, remembered apart from the one that explains, which may be too light to write code;
+ * null leaves the choice to the agent.
+ */
+export function useBatchModel(models: AgentModel[]): [string | null, (model: string | null) => void] {
+    const [model, setModel] = useState<string | null>(() => {
+        const saved = localStorage.getItem(batchStorageKey);
+
+        return models.some((candidate) => candidate.id === saved) ? saved : null;
+    });
+
+    function pick(next: string | null): void {
+        if (next) {
+            localStorage.setItem(batchStorageKey, next);
+        } else {
+            localStorage.removeItem(batchStorageKey);
+        }
+
+        setModel(next);
+    }
+
+    return [model, pick];
+}

@@ -130,10 +130,13 @@ async fn stream<A: Agent>(
         failure: None,
     };
 
+    let timeout = task
+        .timeout
+        .unwrap_or_else(|| laravel::config().section::<Agents>().timeout);
     let process = Process::new(command)
         .path(&task.working_dir)
         .input(task.prompt.clone())
-        .timeout(laravel::config().section::<Agents>().timeout)
+        .timeout(timeout)
         .start();
 
     let mut process = match process {

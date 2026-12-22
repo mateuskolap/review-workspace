@@ -84,8 +84,8 @@ Status possíveis: `pendente`, `em andamento`, `em revisão` (PR aberto), `concl
 | T11 | Explicações sob demanda e tempo real (SSE) | T10 | concluída | #17 |
 | T12 | Chat do passo e chat global | T11 | concluída | #18 |
 | T13 | Sessão do agente: sugestão, intenção e aderência | T11 | concluída | #23 |
-| T14 | Convenções do projeto e aba de skills | T13 | em revisão | #24 |
-| T15 | Fechamento da rodada e envio do lote | T12, T13 | pendente | — |
+| T14 | Convenções do projeto e aba de skills | T13 | concluída | #24 |
+| T15 | Fechamento da rodada e envio do lote | T12, T13 | em revisão | #25 |
 | T16 | Rodadas seguintes: delta e pedidos atendidos | T15 | pendente | — |
 | T17 | Origem `.patch` (modo só patch) | T16, T08 | pendente | — |
 | T18 | Mudanças grandes: estimativa e divisão em partes | T16 | pendente | — |

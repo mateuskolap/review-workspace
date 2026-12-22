@@ -1,21 +1,23 @@
 //! The reviewer's conversations with the AI: one for each step they ask about, and one for the whole review. Each has
 //! a session of its own in the agent, never the one that wrote the code, resumed at each question.
 
-mod progress;
 mod prompt;
+
+use std::time::Duration;
 
 use laravel::db;
 use laravel::model::{create, update};
-use tokio::sync::mpsc;
 
-use crate::agents::{self, AgentFailed, ClaudeCode, Outcome, Permissions, Task};
+use crate::agents::{self, AgentFailed, ClaudeCode, Draft, Outcome, Permissions, Progress, Task};
 use crate::explanations;
 use crate::jobs::AnswerMessage;
 use crate::models::{
     ConventionFinding, Conversation, Message, MessageRole, MessageStatus, Repository, Review, ReviewRound, RunPurpose,
     Step,
 };
-use progress::Progress;
+
+/// How often a growing answer is saved: often enough to read as it is written, without a write per word.
+const SAVE_EVERY: Duration = Duration::from_millis(250);
 
 /// The messages of the conversation about the step, or about the whole review when there is no step, oldest first.
 pub async fn messages(review: &Review, step: Option<&Step>) -> laravel::Result<Vec<Message>> {
@@ -140,7 +142,7 @@ async fn converse(mut message: Message) -> laravel::Result<()> {
 
     if let Some(session_id) = &conversation.agent_session_id {
         let resumed = task(prompt::follow_up(&question.content)).resume(session_id);
-        let (outcome, progress) = run(resumed, &repository, &review, &message).await?;
+        let (outcome, progress) = run(resumed, &review, &message).await?;
 
         // An agent that fails before it starts no longer has the session (Claude Code deletes old ones), so the
         // conversation goes on in a new one, which is told what was said...
@@ -155,7 +157,7 @@ async fn converse(mut message: Message) -> laravel::Result<()> {
         prompt::question(&question.content),
     ]
     .concat();
-    let (outcome, progress) = run(task(prompt), &repository, &review, &message).await?;
+    let (outcome, progress) = run(task(prompt), &review, &message).await?;
 
     finish(&mut conversation, &mut message, outcome, progress).await
 }
@@ -193,23 +195,28 @@ async fn opening(conversation: &Conversation, review: &Review, repository: &Repo
 }
 
 /// Runs the agent while saving what it writes into `message`, so the page can show the answer as it comes.
-async fn run(
-    task: Task,
-    repository: &Repository,
-    review: &Review,
-    message: &Message,
-) -> laravel::Result<(laravel::Result<Outcome>, Progress)> {
-    let agent = ClaudeCode::configured();
-    let (sender, receiver) = mpsc::unbounded_channel();
+async fn run(task: Task, review: &Review, message: &Message) -> laravel::Result<(laravel::Result<Outcome>, Progress)> {
+    agents::run_into(
+        &ClaudeCode::configured(),
+        RunPurpose::Chat,
+        review.id,
+        task,
+        &mut message.clone(),
+        SAVE_EVERY,
+    )
+    .await
+}
 
-    let (outcome, progress) = tokio::join!(
-        agents::run(&agent, RunPurpose::Chat, Some(review.id), task, move |event| {
-            let _ = sender.send(event.clone());
-        }),
-        progress::follow(&agent, receiver, message.clone(), &repository.path),
-    );
+impl Draft for Message {
+    async fn save(&mut self, progress: &Progress) -> laravel::Result<()> {
+        update!(self {
+            content: &progress.content,
+            events: &progress.events,
+        })
+        .await?;
 
-    Ok((outcome, progress?))
+        Ok(())
+    }
 }
 
 async fn finish(
@@ -218,22 +225,15 @@ async fn finish(
     outcome: laravel::Result<Outcome>,
     progress: Progress,
 ) -> laravel::Result<()> {
-    if let Some(session_id) = progress.session_id {
+    if let Some(session_id) = &progress.session_id {
         update!(conversation {
-            agent_session_id: session_id
+            agent_session_id: session_id.clone()
         })
         .await?;
     }
 
-    let text = outcome?.text;
-    let content = if progress.content.trim().is_empty() {
-        text
-    } else {
-        progress.content
-    };
-
     update!(message {
-        content,
+        content: progress.content_or(outcome?.text),
         events: progress.events,
         status: MessageStatus::Ready,
     })

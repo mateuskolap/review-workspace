@@ -139,7 +139,7 @@ export interface ChangeRequest {
     step_id: number;
     kind: 'change' | 'revert';
     body: string | null;
-    status: 'pending';
+    status: 'pending' | 'sent';
 }
 
 export interface Step {
@@ -219,8 +219,8 @@ export type MessageStatus = 'generating' | 'ready' | 'failed';
 /** Something the AI did while it answered. */
 export interface ToolUse {
     id: string;
-    kind: 'command' | 'read' | 'search' | 'other';
-    /** The command it ran, the file it read, or what it searched for. */
+    kind: 'command' | 'read' | 'search' | 'edit' | 'other';
+    /** The command it ran, the file it read or edited, or what it searched for. */
     detail: string;
     /** The end of what a command printed. */
     output: string | null;
@@ -241,6 +241,37 @@ export interface Message {
     /** Why the answer failed. */
     error: string | null;
     model: string | null;
+}
+
+/** Something handed to the agent's own session at the end of a round, with what the agent did about it. */
+export interface Delivery {
+    id: number;
+    round_id: number;
+    /** The round's requests, or a request to commit what was left uncommitted. */
+    kind: 'batch' | 'commit';
+    body: string;
+    /** Null when the choice was left to the agent. */
+    model: string | null;
+    /** `by_hand` when the reviewer took it to the agent themselves. */
+    status: 'sending' | 'done' | 'failed' | 'by_hand';
+    /** In Markdown. */
+    content: string;
+    events: ToolUse[];
+    /** Why the agent did not finish. */
+    error: string | null;
+    /** The files with uncommitted changes before the round's first delivery. */
+    uncommitted_before: string[];
+    created_at: string;
+}
+
+/** Where the agent works on a batch: the folder with the reviewed branch checked out. */
+export interface Destination {
+    branch: string;
+    /** Null when the branch isn't checked out anywhere. */
+    folder: string | null;
+    /** What the repository's own folder has checked out. */
+    current_branch: string | null;
+    uncommitted_files: string[];
 }
 
 /** For each step, by id, the ids of the steps before it that it uses. Steps that use nothing are left out. */

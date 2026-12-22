@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import type { AdherenceStatus, ExplanationStatus, Message, RoundStatus } from '@/types/models';
+import type { AdherenceStatus, Delivery, ExplanationStatus, Message, RoundStatus } from '@/types/models';
 
 /** Something that changed in a review, as the server pushes it. */
 export type ReviewEvent =
@@ -9,6 +9,8 @@ export type ReviewEvent =
     | { type: 'explanation'; step_id: number; status: ExplanationStatus | null }
     /** A message arrived in the chat of a step, or of the whole review (no step), or an answer grew or ended. */
     | { type: 'message'; step_id: number | null; message: Message }
+    /** Something went to the agent's session, or its work on it moved on or ended. */
+    | { type: 'delivery'; delivery: Delivery }
     /** Events may have been missed, so the page should read its data again. */
     | { type: 'resync' };
 

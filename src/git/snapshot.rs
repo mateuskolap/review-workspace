@@ -102,7 +102,8 @@ async fn diff(root: &Path, base_ref: &str, head_ref: &str) -> Result<String, Sna
     .await
 }
 
-async fn uncommitted_files(root: &Path) -> Result<Vec<String>, SnapshotError> {
+/// The files with uncommitted changes in the folder, untracked ones included.
+pub async fn uncommitted_files(root: &Path) -> Result<Vec<String>, SnapshotError> {
     let status = git(
         root,
         &[

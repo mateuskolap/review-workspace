@@ -1,0 +1,194 @@
+use std::fmt::Write;
+
+use crate::batch::Destination;
+use crate::git::diff::FileDiff;
+use crate::models::{ChangeRequest, RequestKind, ReviewRound, Step};
+
+/// How many files a list names before it only counts the rest.
+const LISTED_FILES: usize = 20;
+
+/// The round's requests, numbered, and how to work on them. It goes on with the session that wrote the code, so it says
+/// where each request is, and not what the code is.
+pub fn batch(round: &ReviewRound, requests: &[(Step, ChangeRequest)], destination: &Destination) -> String {
+    let branch = &destination.branch;
+    let (changes, reverts): (Vec<_>, Vec<_>) = requests
+        .iter()
+        .partition(|(_, request)| request.kind == RequestKind::Change);
+
+    let mut text = format!(
+        "A revisão do que você fez na branch `{branch}` terminou, e a pessoa que revisou pediu as correções abaixo. \
+         Aplique todas.\n\n"
+    );
+
+    if let Some(folder) = &destination.folder {
+        let _ = writeln!(text, "- Pasta de trabalho: {}, na branch `{branch}`", folder.display());
+    }
+
+    if let Some(head_ref) = &round.head_ref {
+        let _ = writeln!(text, "- Código revisado: até o commit {}", short(head_ref));
+    }
+
+    let mut number = 0;
+
+    if !changes.is_empty() {
+        text.push_str("\n## Alterações pedidas\n");
+
+        for (step, request) in changes {
+            number += 1;
+            let _ = write!(text, "\n{number}. {}\n", place(step));
+            text.push_str(&indented(request.body.as_deref().unwrap_or_default()));
+        }
+    }
+
+    if !reverts.is_empty() {
+        text.push_str("\n## Reversões pedidas\n\nDesfaça a mudança de cada item");
+
+        if let Some(base_ref) = &round.base_ref {
+            let _ = write!(text, ", deixando o código como era no commit {}", short(base_ref));
+        }
+
+        text.push_str(", e ajuste o que dependia dela.\n");
+
+        for (step, request) in reverts {
+            number += 1;
+            let _ = write!(text, "\n{number}. {}\n", place(step));
+            text.push_str(&indented(request.body.as_deref().unwrap_or_default()));
+        }
+    }
+
+    let _ = write!(
+        text,
+        "\n## Como trabalhar\n\n\
+         - Faça só o que foi pedido, seguindo as instruções e as skills deste repositório. Se um pedido não puder ser \
+         atendido, não force: explique o motivo no fim.\n\
+         - Commite as correções na branch `{branch}`, seguindo as convenções de commit do repositório (por exemplo, a \
+         skill `commit-conventions`, se existir), e não deixe nada seu sem commit. Não reescreva os commits que já \
+         existem e não faça push: a próxima rodada da revisão parte deles.\n"
+    );
+
+    if !destination.uncommitted_files.is_empty() {
+        let _ = writeln!(
+            text,
+            "- Estes arquivos já tinham alterações sem commit antes deste lote, que não são suas. Não as inclua nos \
+             commits nem as desfaça: {}.",
+            listed(&destination.uncommitted_files)
+        );
+    }
+
+    text.push_str("- No fim, diga em poucas linhas o que fez em cada pedido, pelo número.\n");
+
+    text
+}
+
+/// Asks for a commit of what the batch left behind.
+pub fn commit(destination: &Destination, uncommitted_before: &[String]) -> String {
+    let mut text = format!(
+        "Ficaram alterações sem commit na branch `{}`, e só o que está commitado entra na próxima rodada da revisão: \
+         {}.\n\n\
+         Commite as que você fez, seguindo as convenções de commit do repositório. Não mude o código, não reescreva os \
+         commits que já existem e não faça push. Se algo não deve ser commitado, deixe como está e diga por quê.\n",
+        destination.branch,
+        listed(&destination.uncommitted_files)
+    );
+
+    if !uncommitted_before.is_empty() {
+        let _ = write!(
+            text,
+            "\nEstes já tinham alterações sem commit antes do lote, que não são suas: {}.\n",
+            listed(uncommitted_before)
+        );
+    }
+
+    text
+}
+
+/// The step's symbol and where its changed lines are, as in "`Cart::total`, em src/cart.rs, linhas 10 a 14".
+fn place(step: &Step) -> String {
+    let files: Vec<String> = step
+        .file_diffs()
+        .iter()
+        .map(|file| format!("{}{}", file.path, lines(file)))
+        .collect();
+    let files = if files.is_empty() {
+        step.file_path.clone()
+    } else {
+        files.join("; ")
+    };
+
+    let mut place = match &step.symbol_name {
+        Some(name) => format!("`{name}`, em {files}"),
+        None => files,
+    };
+
+    match (&step.previous_symbol_name, &step.previous_file_path) {
+        (None, None) => {}
+        (Some(name), None) => {
+            let _ = write!(place, " (antes, `{name}`)");
+        }
+        (None, Some(path)) => {
+            let _ = write!(place, " (antes, em {path})");
+        }
+        (Some(name), Some(path)) => {
+            let _ = write!(place, " (antes, `{name}`, em {path})");
+        }
+    }
+
+    place
+}
+
+/// The stretch of the new file the change is in, or of the old one when it only removes lines.
+fn lines(file: &FileDiff) -> String {
+    let changed = || {
+        file.hunks
+            .iter()
+            .flat_map(|hunk| &hunk.lines)
+            .filter(|line| line.old_number.is_none() || line.new_number.is_none())
+    };
+    let stretch = |numbers: Vec<u32>| Some((*numbers.iter().min()?, *numbers.iter().max()?));
+
+    let (first, last, note) =
+        if let Some((first, last)) = stretch(changed().filter_map(|line| line.new_number).collect()) {
+            (first, last, "")
+        } else if let Some((first, last)) = stretch(changed().filter_map(|line| line.old_number).collect()) {
+            (first, last, " da versão anterior")
+        } else {
+            return String::new();
+        };
+
+    if first == last {
+        format!(", linha {first}{note}")
+    } else {
+        format!(", linhas {first} a {last}{note}")
+    }
+}
+
+/// The reviewer's text under its number in the list.
+fn indented(body: &str) -> String {
+    body.lines()
+        .map(|line| {
+            if line.trim().is_empty() {
+                "\n".to_owned()
+            } else {
+                format!("   {line}\n")
+            }
+        })
+        .collect()
+}
+
+fn listed(files: &[String]) -> String {
+    let named = files
+        .iter()
+        .take(LISTED_FILES)
+        .map(|file| format!("`{file}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    match files.len().saturating_sub(LISTED_FILES) {
+        0 => named,
+        rest => format!("{named} e mais {rest}"),
+    }
+}
+
+fn short(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}

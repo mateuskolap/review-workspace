@@ -1,14 +1,10 @@
 use std::time::Duration;
 
-use laravel::model::update;
 use laravel::task;
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::{self, UnboundedReceiver};
 
-use crate::agents::{ActivityKind, Agent, AgentEvent};
-use crate::models::{Message, ToolStatus, ToolUse};
-
-/// How often a growing answer is saved: often enough to read as it is written, without a write per word.
-const SAVE_EVERY: Duration = Duration::from_millis(250);
+use crate::agents::{self, ActivityKind, Agent, AgentEvent, Outcome, Task};
+use crate::models::{RunPurpose, ToolStatus, ToolUse};
 
 /// How much of the end of a command's output the message keeps, in characters.
 const OUTPUT_LIMIT: usize = 4_000;
@@ -22,16 +18,45 @@ pub struct Progress {
     pub events: Vec<ToolUse>,
 }
 
-/// Follows the agent's events until the run ends, saving the answer so far into `message`.
-pub async fn follow(
+/// Where what the agent writes is kept as it grows, for the page to show it as it comes.
+pub trait Draft: Send {
+    fn save(&mut self, progress: &Progress) -> impl Future<Output = laravel::Result<()>> + Send;
+}
+
+/// Runs the agent while saving what it does into `draft`, at most once every `save_every`. The inner result is the
+/// agent's; the outer one fails when the draft can't be saved.
+pub async fn run_into<A: Agent + Sync>(
+    agent: &A,
+    purpose: RunPurpose,
+    review_id: u64,
+    task: Task,
+    draft: &mut impl Draft,
+    save_every: Duration,
+) -> laravel::Result<(laravel::Result<Outcome>, Progress)> {
+    let (sender, receiver) = mpsc::unbounded_channel();
+    let root = task.working_dir.display().to_string();
+
+    let (outcome, progress) = tokio::join!(
+        agents::run(agent, purpose, Some(review_id), task, move |event| {
+            let _ = sender.send(event.clone());
+        }),
+        follow(agent, receiver, draft, &root, save_every),
+    );
+
+    Ok((outcome, progress?))
+}
+
+/// Follows the agent's events until the run ends.
+async fn follow(
     agent: &impl Agent,
     mut events: UnboundedReceiver<AgentEvent>,
-    mut message: Message,
+    draft: &mut impl Draft,
     root: &str,
+    save_every: Duration,
 ) -> laravel::Result<Progress> {
     let mut progress = Progress::default();
     let mut unsaved = false;
-    let mut save = tokio::time::interval(SAVE_EVERY);
+    let mut save = tokio::time::interval(save_every);
 
     loop {
         task::select! {
@@ -41,7 +66,7 @@ pub async fn follow(
                 unsaved = true;
             }
             _ = save.tick(), if unsaved => {
-                progress.save(&mut message).await?;
+                draft.save(&progress).await?;
                 unsaved = false;
             }
         }
@@ -49,21 +74,20 @@ pub async fn follow(
 
     // Whatever comes next, such as a failure, keeps what was written until here...
     if unsaved {
-        progress.save(&mut message).await?;
+        draft.save(&progress).await?;
     }
 
     Ok(progress)
 }
 
 impl Progress {
-    async fn save(&self, message: &mut Message) -> laravel::Result<()> {
-        update!(message {
-            content: &self.content,
-            events: &self.events,
-        })
-        .await?;
-
-        Ok(())
+    /// What the agent wrote, or `answer` when it only reported it at the end.
+    pub fn content_or(&self, answer: String) -> String {
+        if self.content.trim().is_empty() {
+            answer
+        } else {
+            self.content.clone()
+        }
     }
 
     fn apply(&mut self, agent: &impl Agent, event: AgentEvent, root: &str) {

@@ -35,6 +35,8 @@ pub enum RequestStatus {
     /// Waiting for the round to close and the batch to be sent.
     #[default]
     Pending,
+    /// The agent got it, in the round's batch.
+    Sent,
 }
 
 #[factory(ChangeRequest)]

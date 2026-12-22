@@ -533,6 +533,15 @@ export default function Show({
                                 Skills
                             </BaseButton>
                             {stepNavigation}
+                            {(isOpen ? decided === steps.length : round.status === 'batch_sent') && (
+                                <BaseButton
+                                    variant={isOpen ? 'primary' : 'secondary'}
+                                    size="sm"
+                                    href={`/reviews/${review.id}/batch`}
+                                >
+                                    {isOpen ? 'Fechar a rodada' : 'Ver o lote'}
+                                </BaseButton>
+                            )}
                         </div>
                     )}
                 </header>

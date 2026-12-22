@@ -1,0 +1,637 @@
+import { Head, Link, router } from '@inertiajs/react';
+import {
+    ArrowLeft,
+    Bot,
+    ChevronRight,
+    CircleAlert,
+    CircleCheck,
+    Copy,
+    FolderGit2,
+    GitCommitHorizontal,
+    Layers,
+    RotateCw,
+    Send,
+    TriangleAlert,
+} from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+
+import AgentAnswer from '@/components/AgentAnswer';
+import BaseButton from '@/components/BaseButton';
+import BaseField from '@/components/BaseField';
+import BaseSelect from '@/components/BaseSelect';
+import BaseTextarea from '@/components/BaseTextarea';
+import EmptyState from '@/components/EmptyState';
+import FileDisclosure from '@/components/FileDisclosure';
+import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import PageHeader from '@/components/PageHeader';
+import Prose from '@/components/Prose';
+import { cx } from '@/classes';
+import { decisions } from '@/decisions';
+import { formatDateTime } from '@/format';
+import { useBatchModel } from '@/hooks/useAiModel';
+import { useReviewEvents } from '@/hooks/useReviewEvents';
+import { plural } from '@/steps';
+import type {
+    AgentModel,
+    ChangeRequest,
+    Delivery,
+    Destination,
+    MessageStatus,
+    Review,
+    ReviewRound,
+    Step,
+} from '@/types/models';
+
+interface Props {
+    review: Review;
+    round: ReviewRound;
+    steps: Step[];
+    requests: ChangeRequest[];
+    destination: Destination;
+    /** The text of the batch: as the panel writes it, or as it was last sent. */
+    body: string;
+    /** What the round handed to the agent, oldest first. */
+    deliveries: Delivery[];
+    /** The agent's name. */
+    agent: string;
+    models: AgentModel[];
+}
+
+const answerStatus: Record<Delivery['status'], MessageStatus> = {
+    sending: 'generating',
+    done: 'ready',
+    failed: 'failed',
+    by_hand: 'ready',
+};
+
+/** The end of a round: what was decided, the batch of requests for the agent, and its work on them as it happens. */
+export default function Batch({
+    review,
+    round,
+    steps,
+    requests,
+    destination,
+    body,
+    deliveries: loaded,
+    agent,
+    models,
+}: Props) {
+    const [pushed, setPushed] = useState<Record<number, Delivery>>({});
+    const [isBusy, setBusy] = useState(false);
+
+    // What the agent is doing goes straight to the screen; once it ends, what the page read wins...
+    const deliveries = loaded.map((delivery) =>
+        delivery.status === 'sending' ? (pushed[delivery.id] ?? delivery) : delivery,
+    );
+    const isWithAgent = deliveries.some((delivery) => delivery.status === 'sending');
+    const lastBatch = deliveries.findLast((delivery) => delivery.kind === 'batch');
+    const isOpen = round.status === 'in_review';
+    const undecided = steps.filter((step) => step.decision === 'pending' || step.decision === 'doubt');
+    const title = `${review.source.head} → ${review.source.base}`;
+
+    useReviewEvents(review.id, (event) => {
+        if (event.type === 'delivery') {
+            setPushed((current) => ({ ...current, [event.delivery.id]: event.delivery }));
+        }
+
+        const hasEnded = event.type === 'delivery' && event.delivery.status !== 'sending';
+        const mayHaveEnded = event.type === 'resync' && isWithAgent;
+
+        // An open round keeps the text being written...
+        if (hasEnded || mayHaveEnded || (event.type === 'round' && !isOpen)) {
+            router.reload();
+        }
+    });
+
+    function post(path: string, data: Record<string, string | boolean>, failure: string): void {
+        router.post(`/reviews/${review.id}/${path}`, data, {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => setBusy(true),
+            onError: (errors) => toast.error(Object.values(errors)[0] ?? failure),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    function send(text: string, model: string | null, byHand: boolean): void {
+        post(
+            'batch',
+            { body: text, ...(model && { model }), ...(byHand && { by_hand: true }) },
+            'Não foi possível enviar o lote.',
+        );
+    }
+
+    const editor = (
+        <Editor
+            // Written again when a decision changes, or when the batch goes out and comes back...
+            key={body}
+            roundId={round.id}
+            body={body}
+            agent={agent}
+            models={models}
+            canSend={undecided.length === 0}
+            hasSession={review.agent_session_id !== null}
+            hasFolder={destination.folder !== null}
+            isRetry={!isOpen}
+            isBusy={isBusy}
+            onSend={send}
+        />
+    );
+
+    return (
+        <>
+            <Head title={`Fechamento da rodada · ${title}`} />
+
+            <PageHeader
+                wide
+                title="Fechamento da rodada"
+                meta={
+                    <ul className="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-fg-muted">
+                        <li>
+                            <Link
+                                href={`/reviews/${review.id}`}
+                                className="flex items-center gap-2 rounded-md hover:text-fg"
+                                title="Voltar à visão geral da revisão"
+                            >
+                                <ArrowLeft className="text-fg-subtle" aria-hidden="true" />
+                                {title}
+                            </Link>
+                        </li>
+                        <li className="flex items-center gap-2" title={review.repository?.path}>
+                            <FolderGit2 className="text-fg-subtle" aria-hidden="true" />
+                            <span className="sr-only">Repositório:</span>
+                            {review.repository?.name}
+                        </li>
+                        <li className="flex items-center gap-2">
+                            <Layers className="text-fg-subtle" aria-hidden="true" />
+                            Rodada {round.number}
+                        </li>
+                    </ul>
+                }
+            />
+
+            <div className="@container mx-auto w-full max-w-[100rem] px-8 py-8">
+                <div className="grid items-start gap-x-8 gap-y-10 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_24rem] @6xl:gap-x-10">
+                    <div className="flex min-w-0 flex-col gap-8">
+                        {(round.status === 'analyzing' || round.status === 'failed') && (
+                            <EmptyState
+                                icon={Layers}
+                                title="Esta rodada ainda não tem o que fechar"
+                                description="O roteiro precisa estar pronto e revisado antes."
+                            />
+                        )}
+
+                        {isOpen && undecided.length > 0 && <Undecided reviewId={review.id} steps={undecided} />}
+
+                        {isOpen && requests.length > 0 && editor}
+
+                        {isOpen && requests.length === 0 && undecided.length === 0 && (
+                            <EmptyState
+                                icon={CircleCheck}
+                                title="Nenhum pedido nesta rodada"
+                                description="Não há nada para o agente corrigir. Ao fechar a rodada, as decisões não mudam mais."
+                            >
+                                <BaseButton
+                                    variant="primary"
+                                    loading={isBusy}
+                                    onClick={() => post('closure', {}, 'Não foi possível fechar a rodada.')}
+                                >
+                                    Fechar a rodada
+                                </BaseButton>
+                            </EmptyState>
+                        )}
+
+                        {round.status === 'closed' && (
+                            <EmptyState
+                                icon={CircleCheck}
+                                title="Rodada fechada"
+                                description="Nenhum passo teve pedido de alteração ou de reversão."
+                            />
+                        )}
+
+                        {deliveries.map((delivery) => (
+                            <Handed key={delivery.id} delivery={delivery} agent={agent} models={models} />
+                        ))}
+
+                        {!isWithAgent && deliveries.length > 0 && destination.uncommitted_files.length > 0 && (
+                            <Leftovers
+                                files={destination.uncommitted_files}
+                                before={deliveries[0].uncommitted_before}
+                                canAsk={review.agent_session_id !== null && lastBatch?.status !== 'by_hand'}
+                                isBusy={isBusy}
+                                onAsk={() => post('commit-request', {}, 'Não foi possível pedir o commit.')}
+                            />
+                        )}
+
+                        {round.status === 'batch_sent' && lastBatch?.status === 'failed' && !isWithAgent && editor}
+                    </div>
+
+                    <aside
+                        aria-label="Sobre a rodada"
+                        className="order-first flex min-w-0 flex-col gap-8 @4xl:order-none"
+                    >
+                        <Summary steps={steps} />
+                        {(requests.length > 0 || deliveries.length > 0) && (
+                            <Workplace review={review} agent={agent} destination={destination} isOpen={isOpen} />
+                        )}
+                    </aside>
+                </div>
+            </div>
+        </>
+    );
+}
+
+function Notice({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <div role="note" className="flex gap-3 rounded-card bg-warning-soft px-5 py-4">
+            <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <p className="font-medium text-fg">{title}</p>
+                {children}
+            </div>
+        </div>
+    );
+}
+
+/** The steps that keep the round open, each a click away. */
+function Undecided({ reviewId, steps }: { reviewId: number; steps: Step[] }) {
+    return (
+        <section aria-labelledby="undecided" className="flex flex-col gap-4">
+            <Notice
+                title={
+                    steps.length === 1
+                        ? '1 passo ainda precisa de uma decisão.'
+                        : `${steps.length} passos ainda precisam de uma decisão.`
+                }
+            >
+                <p className="text-fg-muted">
+                    Passos pendentes ou com dúvida impedem o fechamento. Aprove, peça alteração ou peça reversão.
+                </p>
+            </Notice>
+            <h2 id="undecided" className="sr-only">
+                Passos sem decisão
+            </h2>
+            <GroupedList className="max-h-80 overflow-y-auto">
+                {steps.map((step) => {
+                    const decision = decisions[step.decision];
+
+                    return (
+                        <GroupedListItem key={step.id}>
+                            <div className={cx(rowClasses, pressable, 'relative')}>
+                                <span className="w-7 shrink-0 text-right font-mono text-code text-fg-muted tabular-nums">
+                                    {step.position}
+                                </span>
+                                <Link
+                                    href={`/reviews/${reviewId}/steps/${step.id}`}
+                                    className={cx(
+                                        'min-w-0 flex-1 font-mono text-code break-all text-fg',
+                                        stretchedLink,
+                                    )}
+                                >
+                                    {step.symbol_name ?? step.file_path}
+                                </Link>
+                                <span className={cx('flex shrink-0 items-center gap-1.5', decision.text)}>
+                                    <decision.icon aria-hidden="true" />
+                                    {decision.label}
+                                </span>
+                            </div>
+                        </GroupedListItem>
+                    );
+                })}
+            </GroupedList>
+        </section>
+    );
+}
+
+interface EditorProps {
+    roundId: number;
+    body: string;
+    agent: string;
+    models: AgentModel[];
+    canSend: boolean;
+    hasSession: boolean;
+    hasFolder: boolean;
+    isRetry: boolean;
+    isBusy: boolean;
+    onSend: (text: string, model: string | null, byHand: boolean) => void;
+}
+
+/** What the reviewer changed in the text, kept while they go back to a step; gone once the panel writes another one. */
+function draftOf(key: string, body: string): string {
+    try {
+        const draft = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { body: string; text: string } | null;
+
+        return draft?.body === body ? draft.text : body;
+    } catch {
+        return body;
+    }
+}
+
+function Editor({
+    roundId,
+    body,
+    agent,
+    models,
+    canSend,
+    hasSession,
+    hasFolder,
+    isRetry,
+    isBusy,
+    onSend,
+}: EditorProps) {
+    const draftKey = `batch-draft:${roundId}`;
+    const [text, setText] = useState(() => draftOf(draftKey, body));
+    const [hasCopied, setCopied] = useState(false);
+    const [model, setModel] = useBatchModel(models);
+
+    const agentsChoice = `Padrão do ${agent}`;
+    const isEmpty = text.trim() === '';
+
+    function edit(next: string): void {
+        setText(next);
+        sessionStorage.setItem(draftKey, JSON.stringify({ body, text: next }));
+    }
+
+    async function copy(): Promise<void> {
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            toast.success('Lote copiado.');
+        } catch {
+            toast.error('O navegador não deixou copiar. Selecione o texto e copie à mão.');
+        }
+    }
+
+    return (
+        <section aria-labelledby="batch-title" className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+                <h2 id="batch-title" className="text-lg font-semibold text-fg">
+                    {isRetry ? 'Enviar o lote de novo' : 'Lote para o agente'}
+                </h2>
+                <p className="text-fg-muted">
+                    {hasSession
+                        ? `O ${agent} recebe este texto na sessão que escreveu o código e pode editar os arquivos. Depois do envio, as decisões não mudam mais.`
+                        : 'Esta revisão não tem uma sessão do agente. Copie o lote, leve-o ao agente e marque-o como enviado.'}
+                </p>
+            </div>
+
+            <BaseField
+                label="Texto do lote"
+                hint={
+                    isRetry
+                        ? undefined
+                        : 'Edite por último: mudar uma decisão, a branch em checkout ou os arquivos sem commit monta o texto de novo.'
+                }
+            >
+                {(control) => (
+                    <BaseTextarea
+                        {...control}
+                        value={text}
+                        onChange={edit}
+                        rows={22}
+                        placeholder="O que o agente deve corrigir"
+                        className="font-mono text-code"
+                    />
+                )}
+            </BaseField>
+
+            <div className="flex flex-wrap items-center justify-end gap-3">
+                {hasSession && (
+                    <div className="mr-auto w-64">
+                        <BaseSelect
+                            aria-label="Modelo que aplica o lote"
+                            value={models.find((candidate) => candidate.id === model)?.label ?? agentsChoice}
+                            onChange={(label) =>
+                                setModel(models.find((candidate) => candidate.label === label)?.id ?? null)
+                            }
+                            options={[agentsChoice, ...models.map((candidate) => candidate.label)]}
+                            placeholder="Escolha um modelo"
+                            searchable={false}
+                        />
+                    </div>
+                )}
+                {(hasCopied || !hasSession) && (
+                    <BaseButton
+                        disabled={isBusy || !canSend || isEmpty}
+                        title="Fecha a rodada sem enviar pelo painel"
+                        onClick={() => onSend(text, null, true)}
+                    >
+                        Marcar como enviado
+                    </BaseButton>
+                )}
+                <BaseButton
+                    variant={hasSession ? 'secondary' : 'primary'}
+                    icon={<Copy />}
+                    disabled={isEmpty}
+                    onClick={() => void copy()}
+                >
+                    Copiar
+                </BaseButton>
+                {hasSession && (
+                    <BaseButton
+                        variant="primary"
+                        icon={<Send />}
+                        loading={isBusy}
+                        disabled={!canSend || !hasFolder || isEmpty}
+                        onClick={() => onSend(text, model, false)}
+                    >
+                        Enviar ao agente
+                    </BaseButton>
+                )}
+            </div>
+        </section>
+    );
+}
+
+/** One thing the round handed to the agent, and what the agent did about it. */
+function Handed({ delivery, agent, models }: { delivery: Delivery; agent: string; models: AgentModel[] }) {
+    const isByHand = delivery.status === 'by_hand';
+    const model = models.find((candidate) => candidate.id === delivery.model)?.label ?? delivery.model;
+    const Icon = delivery.kind === 'commit' ? GitCommitHorizontal : Send;
+
+    return (
+        <section aria-label={delivery.kind === 'batch' ? 'Lote' : 'Pedido de commit'} className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Icon className="shrink-0 text-fg-subtle" aria-hidden="true" />
+                <h2 className="text-lg font-semibold text-fg">
+                    {delivery.kind === 'commit'
+                        ? 'Pedido de commit'
+                        : isByHand
+                          ? 'Lote levado por você ao agente'
+                          : 'Lote enviado'}
+                </h2>
+                <time dateTime={delivery.created_at} className="text-fg-muted">
+                    {formatDateTime(delivery.created_at)}
+                </time>
+            </div>
+            <details className="group rounded-card bg-fill px-5 py-3">
+                <summary className="flex cursor-pointer list-none items-center gap-1 rounded-sm text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+                    <ChevronRight className="transition-transform group-open:rotate-90" aria-hidden="true" />
+                    Texto {isByHand ? 'do lote' : 'enviado'}
+                </summary>
+                <p className="mt-3 max-h-96 overflow-y-auto font-mono text-code break-words whitespace-pre-wrap text-fg">
+                    {delivery.body}
+                </p>
+            </details>
+            {isByHand ? (
+                <p className="text-fg-muted">O painel não acompanha o que o agente faz fora dele.</p>
+            ) : (
+                <AgentAnswer
+                    content={delivery.content}
+                    events={delivery.events}
+                    status={answerStatus[delivery.status]}
+                    error={delivery.error}
+                    failure="O agente não terminou"
+                    signature={`Feito com ${model ?? `o modelo padrão do ${agent}`}`}
+                />
+            )}
+        </section>
+    );
+}
+
+interface LeftoversProps {
+    files: string[];
+    before: string[];
+    canAsk: boolean;
+    isBusy: boolean;
+    onAsk: () => void;
+}
+
+/** What is still uncommitted after the agent, which the next round would miss. */
+function Leftovers({ files, before, canAsk, isBusy, onAsk }: LeftoversProps) {
+    const isAllFromBefore = files.every((path) => before.includes(path));
+    const isOffered = canAsk && !isAllFromBefore;
+    const count = files.length === 1 ? '1 arquivo' : `${files.length} arquivos`;
+
+    return (
+        <Notice
+            title={
+                isAllFromBefore
+                    ? `${count} com alterações sem commit, de antes do lote.`
+                    : `${count} com alterações sem commit.`
+            }
+        >
+            <p className="text-fg-muted">Só o que está commitado entra na próxima rodada.</p>
+            <FileDisclosure
+                files={files}
+                noteOf={(path) => (!isAllFromBefore && before.includes(path) ? 'já estava assim antes do lote' : null)}
+            />
+            <div className="mt-3 flex flex-wrap gap-3">
+                {isOffered && (
+                    <BaseButton icon={<GitCommitHorizontal />} loading={isBusy} onClick={onAsk}>
+                        Pedir ao agente que commite
+                    </BaseButton>
+                )}
+                <BaseButton
+                    variant={isOffered ? 'ghost' : 'secondary'}
+                    icon={<RotateCw />}
+                    onClick={() => router.reload()}
+                >
+                    Conferir de novo
+                </BaseButton>
+            </div>
+        </Notice>
+    );
+}
+
+function Summary({ steps }: { steps: Step[] }) {
+    const rows = (['approved', 'change_requested', 'revert_requested', 'doubt', 'pending'] as const).map(
+        (decision) => ({
+            ...decisions[decision],
+            decision,
+            count: steps.filter((step) => step.decision === decision).length,
+        }),
+    );
+
+    return (
+        <section aria-labelledby="round-summary" className="flex flex-col gap-4">
+            <div className="flex items-baseline justify-between gap-3">
+                <h2 id="round-summary" className="text-lg font-semibold text-fg">
+                    Resumo
+                </h2>
+                <p className="text-fg-muted tabular-nums">{plural(steps.length, 'passo', 'passos')}</p>
+            </div>
+            <GroupedList>
+                {rows.map((row) => (
+                    <GroupedListItem key={row.decision} className={cx(rowClasses, !row.count && 'text-fg-muted')}>
+                        <row.icon className={cx('shrink-0', row.text)} aria-hidden="true" />
+                        <span className="flex-1">{row.label}</span>
+                        <span className="tabular-nums">{row.count}</span>
+                    </GroupedListItem>
+                ))}
+            </GroupedList>
+        </section>
+    );
+}
+
+interface WorkplaceProps {
+    review: Review;
+    agent: string;
+    destination: Destination;
+    isOpen: boolean;
+}
+
+/** The session and the folder the batch goes to. */
+function Workplace({ review, agent, destination, isOpen }: WorkplaceProps) {
+    const uncommitted = destination.uncommitted_files.length;
+
+    return (
+        <section aria-labelledby="workplace" className="flex flex-col gap-4">
+            <h2 id="workplace" className="text-lg font-semibold text-fg">
+                Onde o agente trabalha
+            </h2>
+            <dl className="flex flex-col gap-3 rounded-card bg-fill px-5 py-4">
+                <div className="flex flex-col gap-0.5">
+                    <dt className="flex items-center gap-2 text-sm text-fg-muted">
+                        <Bot className="size-3.5" aria-hidden="true" />
+                        Sessão
+                    </dt>
+                    <dd className="break-words text-fg" title={review.agent_session_id ?? undefined}>
+                        {review.agent_session_id
+                            ? `${agent}: ${review.session_match_reason ?? review.agent_session_id}`
+                            : 'Nenhuma sessão vinculada'}
+                    </dd>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                    <dt className="flex items-center gap-2 text-sm text-fg-muted">
+                        <FolderGit2 className="size-3.5" aria-hidden="true" />
+                        Pasta
+                    </dt>
+                    <dd className="font-mono text-code break-all text-fg">{destination.folder ?? 'Nenhuma'}</dd>
+                </div>
+            </dl>
+
+            {!destination.folder && (
+                <div role="alert" className="flex gap-3 rounded-card bg-warning-soft px-5 py-4">
+                    <CircleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+                    <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
+                        <Prose
+                            text={`A branch \`${destination.branch}\` não está em checkout${
+                                destination.current_branch
+                                    ? `: a pasta do repositório está em \`${destination.current_branch}\``
+                                    : ''
+                            }. O agente commita na branch em que a pasta está, então troque para ela antes de enviar.`}
+                        />
+                        <BaseButton size="sm" icon={<RotateCw />} onClick={() => router.reload()}>
+                            Conferir de novo
+                        </BaseButton>
+                    </div>
+                </div>
+            )}
+
+            {isOpen && uncommitted > 0 && (
+                <Notice
+                    title={
+                        uncommitted === 1
+                            ? '1 arquivo já tem alterações sem commit.'
+                            : `${uncommitted} arquivos já têm alterações sem commit.`
+                    }
+                >
+                    <p className="text-fg-muted">O lote pede ao agente que não mexa nelas.</p>
+                    <FileDisclosure files={destination.uncommitted_files} />
+                </Notice>
+            )}
+        </section>
+    );
+}

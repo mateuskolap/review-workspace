@@ -2,6 +2,7 @@
 //! to build its command line and how to read what it prints, and [`run`] does the rest the same way for all of them.
 
 mod claude_code;
+mod progress;
 mod run;
 mod session;
 mod slots;
@@ -9,10 +10,12 @@ mod slots;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use laravel::time::ExactDuration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use claude_code::ClaudeCode;
+pub use progress::{Draft, Progress, run_into};
 pub use run::{AgentFailed, Outcome, run};
 pub use session::{Session, Turn};
 pub use slots::Slots;
@@ -43,6 +46,8 @@ pub struct Task {
     pub model: Option<String>,
     /// Whether it starts on its own, so it leaves a place free for the tasks the reviewer asks for.
     pub in_background: bool,
+    /// How long it may take; the configured limit of a run when none.
+    pub timeout: Option<ExactDuration>,
 }
 
 impl Task {
@@ -55,6 +60,7 @@ impl Task {
             output_schema: None,
             model: None,
             in_background: false,
+            timeout: None,
         }
     }
 
@@ -75,6 +81,11 @@ impl Task {
 
     pub fn in_background(mut self, in_background: bool) -> Self {
         self.in_background = in_background;
+        self
+    }
+
+    pub fn timeout(mut self, timeout: ExactDuration) -> Self {
+        self.timeout = Some(timeout);
         self
     }
 }
@@ -118,6 +129,7 @@ pub enum ActivityKind {
     Command,
     Read,
     Search,
+    Edit,
     Other,
 }
 

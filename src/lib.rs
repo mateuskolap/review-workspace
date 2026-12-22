@@ -3,6 +3,7 @@ pub mod adherence;
 pub mod agents;
 pub mod analysis;
 mod app;
+pub mod batch;
 pub mod chat;
 pub mod config;
 mod console;
