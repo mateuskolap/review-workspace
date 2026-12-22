@@ -1,3 +1,4 @@
+use std::path::MAIN_SEPARATOR;
 use std::time::Duration;
 
 use laravel::task;
@@ -143,9 +144,8 @@ impl Progress {
 fn relative(detail: &str, root: &str) -> String {
     detail
         .strip_prefix(root)
-        .and_then(|path| path.strip_prefix('/'))
-        .unwrap_or(detail)
-        .to_owned()
+        .and_then(|path| path.strip_prefix(MAIN_SEPARATOR))
+        .map_or_else(|| detail.to_owned(), |path| path.replace(MAIN_SEPARATOR, "/"))
 }
 
 /// The end of a long output, where test runners put the result.

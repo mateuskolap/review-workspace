@@ -53,7 +53,7 @@ impl LocalRepository {
             return Err(OpenError::Relative);
         }
 
-        let path = path.canonicalize().map_err(|error| match error.kind() {
+        let path = dunce::canonicalize(path).map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => OpenError::Missing,
             _ => OpenError::Unreadable(error.to_string()),
         })?;
@@ -63,11 +63,7 @@ impl LocalRepository {
         }
 
         let repository = gix::discover(&path).map_err(|_| OpenError::NotRepository)?;
-        let root = repository
-            .workdir()
-            .ok_or(OpenError::Bare)?
-            .canonicalize()
-            .map_err(unreadable)?;
+        let root = dunce::canonicalize(repository.workdir().ok_or(OpenError::Bare)?).map_err(unreadable)?;
 
         if root != path {
             return Err(OpenError::Nested(root));

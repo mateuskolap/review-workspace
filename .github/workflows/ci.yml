@@ -14,8 +14,12 @@ concurrency:
 
 jobs:
     rust:
-        name: Rust
-        runs-on: ubuntu-latest
+        name: Rust (${{ matrix.runner }})
+        runs-on: ${{ matrix.runner }}
+        strategy:
+            fail-fast: false
+            matrix:
+                runner: [ubuntu-latest, windows-latest, macos-latest]
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0

@@ -3496,10 +3496,12 @@ dependencies = [
 
 [[package]]
 name = "review-workspace"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
+ "dunce",
  "gix",
  "laravel-rust",
+ "libc",
  "mimalloc",
  "petgraph",
  "serde",

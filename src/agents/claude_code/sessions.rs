@@ -33,9 +33,10 @@ pub fn files(config_dir: &Path, folders: &[PathBuf]) -> Vec<(String, PathBuf)> {
     let names: Vec<String> = folders.iter().map(|folder| project_name(folder)).collect();
     let is_candidate = |project: &str| {
         names.iter().any(|name| {
-            project
-                .strip_prefix(name.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+            // On Windows the drive's letter comes in either case...
+            project.split_at_checked(name.len()).is_some_and(|(start, rest)| {
+                start.eq_ignore_ascii_case(name) && (rest.is_empty() || rest.starts_with('-'))
+            })
         })
     };
 

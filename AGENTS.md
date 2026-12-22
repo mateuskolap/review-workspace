@@ -22,12 +22,15 @@ It is a full-stack Laravel for Rust application with an Inertia + React 19 + Typ
 - `src/batch/` — The end of a round: its requests as one batch for the agent's own session, the only work that may edit the reviewed code.
 - `src/requests/` — What became of the requests in the later rounds: the AI's check of each one, and the reviewer's last word.
 - `src/parts/` — Dividing a large round into parts by its dependency graph, with the titles the AI gives them.
+- `src/launcher.rs` — The program the downloadable package starts: data folder, migrations, server, and queue worker together.
 - `src/jobs/` — Queued jobs, such as the analysis of a round.
 - `database/migrations/` — Database migrations.
 - `resources/js/pages/` — Inertia React page components.
 - `resources/js/components/liquid-glass/` — The Liquid Glass kit, copied verbatim from its repository. Never edit it: customize through what it exports, with the intensity set in `resources/js/glass.ts`.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 - `docs/spec.md` — Product specification: scope, flows, data model, and the decision log. Update it whenever a decision changes.
+- `scripts/` — Builds the downloadable package of each system (`package.mjs`) and tries it (`smoke-test.mjs`), as the `Release` workflow does.
+- `docs/release-notes.md` — The notes of the next release, published with it.
 - `docs/roadmap.md` — Implementation roadmap: v1 split into sequential tasks (T00–T19), the protocol every task agent follows, and the status table. When asked to execute a task, follow its protocol and do only that task.
 
 ## Commands
@@ -47,6 +50,7 @@ It is a full-stack Laravel for Rust application with an Inertia + React 19 + Typ
 - Follow `docs/spec.md`. When an implementation needs a decision the spec does not cover, or contradicts it, ask the user and record the outcome in the spec's decision log instead of choosing silently.
 - Respect the product principles in `review-workspace-overview`. Two of them shape the code directly: the review script's order comes from static analysis, never from the AI, and AI tasks run during a review never get file-editing permissions (only the batch sent to the agent session may edit).
 - Keep everything agent-specific (Claude Code CLI flags, session file formats, resume) behind the agent adapter, so Codex and Gemini CLI can be added later without touching the rest of the app.
+- The panel runs on Windows, macOS, and Linux. Keep what depends on the system behind `cfg`, and don't assume `/` in paths of the disk.
 - Run external programs (`claude`, `git`, test commands) through the framework's `process` module with arguments passed as an array, never through a shell string built from user input.
 - The interface copy is in Brazilian Portuguese with correct accents. Code identifiers, comments (`//`, `///`, `//!`, and comments in TypeScript, CSS, and migrations), and skills are in English.
 - Check sibling files before adding new code and match the application's existing patterns. Be disciplined about creating new folders—organize cleanly by domain, keep a model's factory and policy in the same file as the model, and group small sets of events or listeners together rather than splitting every type into its own file.
