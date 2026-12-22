@@ -172,7 +172,7 @@ Outras áreas do painel:
 - **Repositórios:** cadastro e lista dos repositórios locais. Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12). Um botão ao lado do campo abre o explorador de arquivos do sistema para escolher a pasta (decisão 38).
 - **Nova revisão:** escolha da origem e vínculo com a sessão do agente, num diálogo sobre a página atual (decisão 64).
 - **Skills:** visualização (somente leitura) das skills e do `AGENTS.md` do repositório revisado. Destaca as skills que se aplicam ao passo atual e indica se o agente chegou a carregá-las na sessão.
-- **Intenção:** o prompt e o plano importados da sessão do agente, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido).
+- **Intenção:** na página da revisão, os pedidos, o plano e as skills importados da sessão do agente, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido), pedida pelo revisor, com atalhos para os passos citados.
 - **Resumo da rodada / lote:** o que vai para o agente, editável antes do envio.
 - **Histórico:** revisões anteriores por repositório, com rodadas, decisões e conversas.
 - **Aparência:** tema (sistema, claro ou escuro), fonte da interface (Inter, Geist ou a do sistema), fonte do código (JetBrains Mono, Fira Code ou a do sistema), tamanho do código (12 a 16 px) e ligaduras no código. As preferências ficam salvas no navegador.
@@ -219,7 +219,7 @@ Responsabilidades do adapter:
 | --- | --- | --- | --- |
 | Explicar passo | Nova, própria do painel | Só leitura e comandos | Sob demanda: botão "Explicar" ou tecla `e`, com o modelo escolhido |
 | Checar convenções | Nova, própria do painel | Só leitura | Segundo plano, junto ou logo após a explicação |
-| Analisar aderência à intenção | Nova, própria do painel | Só leitura | Segundo plano, uma vez por rodada |
+| Analisar aderência à intenção | Nova, própria do painel | Só leitura | Sob demanda: botão "Analisar", com o modelo escolhido (decisão 66) |
 | Chat do passo | Uma sessão por conversa, retomada a cada mensagem | Só leitura e comandos (ex.: rodar testes) | Sob demanda |
 | Chat global | Idem | Idem | Sob demanda |
 | Avaliar pedidos atendidos | Nova, própria do painel | Só leitura | Ao abrir uma nova rodada |
@@ -231,7 +231,7 @@ As tarefas do painel nunca usam a sessão original do agente, para não poluir o
 
 - Diff do passo, com cada trecho de linhas adicionadas ou removidas identificado (I1, D1...), e o código em volta de cada parte alterada (15 linhas acima e abaixo, numeradas), da versão nova do arquivo. O arquivo inteiro não vai: se precisar de mais, a IA lê o arquivo no commit revisado com `git show` (decisão 53).
 - O resumo das explicações já geradas dos passos de que ele depende.
-- Intenção (prompt e plano) da sessão do agente, se houver.
+- Intenção (pedidos e plano) da sessão do agente, se houver, cortada em 6.000 caracteres no total.
 - Skills e `AGENTS.md` aplicáveis.
 - Saída pedida em formato estruturado: resumo, explicação por inserção e por deleção, impactos, alertas de convenção. O tamanho da resposta é proporcional ao da mudança: um import ou uma linha de configuração pede uma frase, não uma análise. O prompt diz quantas linhas o passo alterou e quanto escrever, e o schema da saída limita o tamanho de cada texto e o número de impactos: até 5 linhas, 200 caracteres e 1 impacto; até 40, 400 e 2; acima disso, 700 e 4 (decisão 53).
 
@@ -251,6 +251,18 @@ Ao criar uma revisão, o painel lista as sessões do Claude Code do repositório
 2. **Branch:** a sessão trabalhou na branch de origem da revisão.
 3. **Arquivos:** os arquivos editados na sessão coincidem com os arquivos do diff.
 4. **Tempo:** a sessão terminou perto do horário dos commits revisados.
+
+Como a sugestão funciona (decisões 65 e 67):
+
+- **Diretório** é condição: só entram na lista as sessões que começaram no repositório, numa subpasta ou num worktree dele. As sessões do próprio painel (explicações, chats, análises) ficam de fora.
+- **Os outros critérios ordenam a lista**, cada um pesando mais que os seguintes juntos. A primeira sessão é sugerida se trabalhou na branch e editou algum arquivo do diff, ou se o último commit foi feito durante ela, ou se editou pelo menos metade dos arquivos. Só ter passado pela branch não basta: nesse caso a lista aparece sem sugestão.
+- **Arquivos editados** são os das ferramentas de edição, também dos subagentes, e os citados em comandos de shell que escrevem (`sed -i`, `>`, `git add`...). A leitura dos comandos é aproximada, mas sem ela a conta erraria muito, porque os agentes escrevem boa parte do código pelo shell.
+
+Ao abrir a revisão, o painel importa da sessão escolhida:
+
+- **Pedidos:** o que a pessoa escreveu, sem os comandos do Claude Code (`/clear`), avisos e resultados de ferramentas. Se a sessão passou por várias branches, entram só os pedidos atendidos na branch revisada e os feitos na base logo antes deles; a tela diz quantos ficaram de fora. Se nenhum pedido foi atendido na branch, entram todos (decisão 65).
+- **Plano:** o último que o agente apresentou nesses pedidos.
+- **Skills:** todas as que o agente carregou na sessão.
 
 O painel mostra a sugestão com o motivo ("mesma branch, editou 14 de 16 arquivos do diff") e o revisor confirma, escolhe outra sessão da lista ou segue sem sessão. Sem sessão, não há importação de intenção nem envio do lote por `--resume`. Nesse caso, o lote pode ser copiado como texto.
 
@@ -303,8 +315,8 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 ## 13. Modelo de dados (esboço)
 
 - **repositories:** `id`, `name`, `path`, `default_branch`, `settings` (JSON: limites de tamanho da seção 12.2), timestamps.
-- **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, conteúdo do patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (texto importado), `status` (`open` | `completed`), timestamps.
-- **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed` | `failed`, este quando a análise não consegue ler a mudança), `summary`, timestamps.
+- **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, conteúdo do patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (JSON com os pedidos, o plano, as skills carregadas e quantos pedidos ficaram de fora), `status` (`open` | `completed`), timestamps.
+- **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed` | `failed`, este quando a análise não consegue ler a mudança), `adherence` (JSON com o resumo, o que não foi feito, o que não foi pedido, os passos de cada item e o modelo), `adherence_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `adherence_error`, `summary`, timestamps.
 - **round_parts:** `id`, `round_id`, `position`, `title` (gerado pela IA). Existe só quando a divisão em partes é aceita.
 - **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `previous_file_path` e `previous_symbol_name` (onde estava e como se chamava um símbolo movido), `explanation` (JSON com o resumo, as notas por inserção e por deleção, os impactos e o modelo que a gerou), `explanation_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `explanation_error` (o motivo de uma falha), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
 - **step_dependencies:** `step_id`, `depends_on_step_id`.
@@ -412,3 +424,6 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 62 | Como a tela aguenta uma mudança com centenas de passos? | O roteiro, na visão geral e na tela do passo, desenha só as linhas à vista e algumas em volta. A busca do navegador (`Ctrl+F`) só encontra os passos desenhados. No código, uma linha com 2.000 caracteres ou mais, comum em arquivos minificados, aparece sem cores. |
 | 63 | Quão forte é o visual de vidro? | Discreto: do vidro fica o movimento, não o brilho. O relevo, o reflexo e a transparência no máximo destoavam das listas, dos cartões e do código. Em repouso, todo controle neutro (botão, grupo, campo, seletor) é a mesma cápsula plana, na cor da paleta e com um contorno fino; ao usar, ele continua inchando, cedendo à pressão, esticando ao ser puxado e soltando a gota de limpar o campo, e a lente das abas continua viajando. Os valores ficam num só lugar (`resources/js/glass.ts`), e as cores, nos tokens `control` de `app.css`. Botões e campos têm 40 px (32 px nas linhas compactas). Diálogos são quase opacos, com os botões na cor de destaque do painel em vez do azul da Apple. Os menus e as listas dos seletores usam uma só superfície opaca, que abre com mola, no lugar do vidro que escorria do botão. Os cantos seguem uma escala única: 24 px nos painéis, 20 px em cartões e menus, 14 px nas linhas. |
 | 64 | A nova revisão tem página própria? | Não: abre num diálogo sobre a página atual, como o cadastro de repositório (decisão 31), pela lista de revisões (botão ou tecla `n`), pela linha do repositório, que já vem escolhido, ou pelo `Ctrl+K`. A rota `create` sai do resource, e o diálogo lê os repositórios e as branches em `/review-form` cada vez que abre, porque o agente pode ter criado uma branch desde a última vez. Sem nenhum repositório, ele oferece o cadastro e continua dali. Abrir a revisão leva à página dela; um erro aparece no próprio diálogo. |
+| 65 | Que pedidos entram na intenção quando a sessão passou por várias branches? | Só os da branch revisada, e os feitos na base logo antes de o trabalho nela começar, com a contagem dos que ficaram de fora. Com a sessão inteira, um pedido sobre outra branch apareceria na análise de aderência como não feito (seção 10.5). |
+| 66 | A análise de aderência roda sozinha a cada rodada? | Não: o revisor pede, com o modelo que escolher, como nas explicações (decisão 51), para não gastar tokens sem necessidade. Ela só lê, então o diff dos passos vai no prompt, até 160.000 caracteres; se não couber tudo, a tela diz quantos passos a IA não viu (seção 10.2). |
+| 67 | Como saber que arquivos uma sessão editou? | Pelas ferramentas de edição e pelos caminhos citados em comandos de shell que escrevem. Só com as ferramentas de edição, a sessão que fez a T10 teria 10 dos 25 arquivos do diff; com os comandos, tem os 25 (seção 10.5). |
