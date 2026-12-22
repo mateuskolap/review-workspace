@@ -1,18 +1,17 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { FolderGit2, LoaderCircle, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useForm, useHttp } from '@inertiajs/react';
+import { FolderGit2, Plus } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
 import BaseField from '@/components/BaseField';
+import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import BaseSelect from '@/components/BaseSelect';
 import EmptyState from '@/components/EmptyState';
-import PageHeader from '@/components/PageHeader';
 import RepositoryDialog from '@/components/RepositoryDialog';
-import { usePreviousPage } from '@/hooks/usePreviousPage';
 import type { Repository } from '@/types/models';
 
-interface Props {
+interface Offer {
     repositories: Repository[];
     repository_id: number | null;
     branches: string[];
@@ -20,8 +19,15 @@ interface Props {
     readable: boolean;
 }
 
+interface Props {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** The repository to start from; without it, the first one. */
+    repositoryId: number | null;
+}
+
 /** Suggests the repository's default branch as the base, and the checked-out branch as the one under review. */
-function suggestedBranches({ repositories, repository_id, branches, current_branch }: Props) {
+function suggestedBranches({ repositories, repository_id, branches, current_branch }: Offer) {
     const defaultBranch = repositories.find((candidate) => candidate.id === repository_id)?.default_branch ?? '';
     const base = branches.includes(defaultBranch) ? defaultBranch : '';
     const head = current_branch && branches.includes(current_branch) && current_branch !== base ? current_branch : '';
@@ -40,58 +46,81 @@ function labelRepositories(repositories: Repository[]): Map<string, Repository> 
     );
 }
 
-export default function Create(props: Props) {
-    const { repositories, repository_id, branches, readable } = props;
+/** Opens a review in a dialog over any page. The repositories and the branches are read as it opens. */
+export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props) {
+    const formId = useId();
 
-    const form = useForm({ repository_id, ...suggestedBranches(props) });
+    const form = useForm<{ repository_id: number | null; base: string; head: string }>({
+        repository_id: null,
+        base: '',
+        head: '',
+    });
+    const reading = useHttp<{ repository: number | null }, Offer>({ repository: null });
 
-    // Cancel goes back to the page the visitor came from, such as the repository list...
-    const back = usePreviousPage('/reviews');
-
-    const [isLoadingBranches, setLoadingBranches] = useState(false);
+    const [offer, setOffer] = useState<Offer | null>(null);
+    const [hasFailed, setFailed] = useState(false);
     const [isRegistering, setRegistering] = useState(false);
     const headSelect = useRef<HTMLButtonElement>(null);
 
-    const repository = repositories.find((candidate) => candidate.id === repository_id);
+    const { repositories = [], branches = [], readable = true } = offer ?? {};
+    const repository = repositories.find((candidate) => candidate.id === form.data.repository_id);
     const labels = labelRepositories(repositories);
-    const repositoryLabel = [...labels].find(([, candidate]) => candidate.id === form.data.repository_id)?.[0] ?? '';
+    const repositoryLabel = [...labels].find(([, candidate]) => candidate.id === repository?.id)?.[0] ?? '';
+    const hasNoRepository = offer !== null && repositories.length === 0;
 
     const repositoryError =
         form.errors.repository_id ??
-        (!readable && repository
-            ? `Não foi possível ler o repositório em ${repository.path}. Confira se a pasta ainda existe ou edite o caminho em Repositórios.`
-            : undefined);
+        (hasFailed
+            ? 'Não foi possível carregar os repositórios e as branches. Feche e abra de novo para tentar outra vez.'
+            : !readable && !reading.processing && repository
+              ? `Não foi possível ler o repositório em ${repository.path}. Confira se a pasta ainda existe ou edite o caminho em Repositórios.`
+              : undefined);
 
-    const areBranchesDisabled = !readable || isLoadingBranches || branches.length === 0;
+    const areBranchesDisabled = !readable || reading.processing || branches.length === 0;
 
-    const branchPlaceholder = isLoadingBranches
+    const branchPlaceholder = reading.processing
         ? 'Lendo as branches…'
-        : readable && branches.length === 0
+        : offer && readable && branches.length === 0
           ? 'Nenhuma branch encontrada'
           : 'Escolha uma branch';
 
-    // A new repository brings its own branches, and the suggestions follow them...
-    const loadedRepository = useRef(repository_id);
-
+    // Each opening reads the branches again, as the agent may have created one since the last time.
     useEffect(() => {
-        if (loadedRepository.current === repository_id) {
+        if (!open) {
             return;
         }
 
-        loadedRepository.current = repository_id;
-        form.setData({ repository_id, ...suggestedBranches(props) });
-        form.clearErrors();
-        // The suggestions follow the repository the server answered with, not every change of the form.
-        // oxlint-disable-next-line react-hooks/exhaustive-deps
-    }, [repository_id, branches]);
+        setOffer(null);
+        form.setData({ repository_id: repositoryId, base: '', head: '' });
+        void read(repositoryId);
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- starts over only when the dialog opens
+    }, [open, repositoryId]);
+
+    // The branch under review is what is left to check once the suggestions are in.
+    const isReady = open && offer !== null && !areBranchesDisabled;
 
     useEffect(() => {
-        if (!areBranchesDisabled) {
+        if (isReady) {
             headSelect.current?.focus();
         }
-        // Only the first render picks the field to start from.
-        // oxlint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [isReady]);
+
+    /** Reads what the form offers for a repository, and fills in the suggested branches. */
+    async function read(id: number | null): Promise<void> {
+        setFailed(false);
+        form.clearErrors();
+        reading.cancel();
+        reading.transform(() => ({ repository: id }));
+
+        const result = await reading.get('/review-form', { onCancel: () => {} }).catch(() => undefined);
+
+        if (!result) {
+            return;
+        }
+
+        setOffer(result);
+        form.setData({ repository_id: result.repository_id, ...suggestedBranches(result) });
+    }
 
     function choose(label: string): void {
         const chosen = labels.get(label);
@@ -100,35 +129,37 @@ export default function Create(props: Props) {
             return;
         }
 
-        form.setData('repository_id', chosen.id);
-
-        router.get(
-            '/reviews/create',
-            { repository: chosen.id },
-            {
-                only: ['repository_id', 'branches', 'current_branch', 'readable'],
-                preserveState: true,
-                preserveScroll: true,
-                replace: true,
-                onStart: () => setLoadingBranches(true),
-                onFinish: () => setLoadingBranches(false),
-            },
-        );
+        form.setData({ repository_id: chosen.id, base: '', head: '' });
+        void read(chosen.id);
     }
 
     const branchOption = (option: string) => <span className="font-mono text-code">{option}</span>;
 
     return (
         <>
-            <Head title="Nova revisão" />
-
-            <PageHeader
+            <BaseModal
+                open={open}
+                onOpenChange={onOpenChange}
+                scrollable={false}
                 title="Nova revisão"
-                description="Escolha o repositório e as branches. A revisão cobre o que a branch de origem mudou desde que saiu da base, só com o que está commitado."
-            />
-
-            <div className="mx-auto w-full max-w-5xl px-8 py-8">
-                {repositories.length === 0 ? (
+                description="A revisão cobre o que a branch de origem mudou desde que saiu da base, só com o que está commitado."
+                footer={
+                    <>
+                        <BaseModalClose>Cancelar</BaseModalClose>
+                        {!hasNoRepository && (
+                            <BaseModalClose
+                                variant="primary"
+                                type="submit"
+                                {...{ form: formId }}
+                                disabled={form.processing || areBranchesDisabled}
+                            >
+                                {form.processing ? 'Abrindo…' : 'Abrir revisão'}
+                            </BaseModalClose>
+                        )}
+                    </>
+                }
+            >
+                {hasNoRepository ? (
                     <EmptyState
                         icon={FolderGit2}
                         title="Nenhum repositório cadastrado"
@@ -140,11 +171,12 @@ export default function Create(props: Props) {
                     </EmptyState>
                 ) : (
                     <form
-                        className="flex max-w-2xl flex-col gap-6"
+                        id={formId}
+                        className="flex flex-col gap-5 py-1"
                         noValidate
                         onSubmit={(event) => {
                             event.preventDefault();
-                            form.post('/reviews');
+                            form.post('/reviews', { onSuccess: () => onOpenChange(false) });
                         }}
                     >
                         <BaseField label="Repositório" hint={repository?.path} error={repositoryError}>
@@ -154,7 +186,7 @@ export default function Create(props: Props) {
                                     value={repositoryLabel}
                                     onChange={choose}
                                     options={[...labels.keys()]}
-                                    placeholder="Escolha um repositório"
+                                    placeholder={offer ? 'Escolha um repositório' : 'Carregando…'}
                                     searchPlaceholder="Buscar repositório…"
                                     renderOption={(option) => (
                                         <span className="flex min-w-0 items-baseline gap-2">
@@ -208,31 +240,20 @@ export default function Create(props: Props) {
                                 />
                             )}
                         </BaseField>
-
-                        <div className="flex items-center gap-2 border-t border-border pt-6">
-                            <BaseButton
-                                type="submit"
-                                variant="primary"
-                                disabled={form.processing || areBranchesDisabled}
-
-                                icon={
-                                    form.processing ? (
-                                        <LoaderCircle className="animate-spin" aria-hidden="true" />
-                                    ) : undefined
-                                }
-                            >
-                                {form.processing ? 'Abrindo…' : 'Abrir revisão'}
-                            </BaseButton>
-                            <BaseButton href={back} variant="ghost">
-                                Cancelar
-                            </BaseButton>
-                        </div>
                     </form>
                 )}
-            </div>
+            </BaseModal>
 
-            {/* Outside the empty state, which leaves once the first repository is registered: the dialog closes itself. */}
-            <RepositoryDialog open={isRegistering} onOpenChange={setRegistering} />
+            <RepositoryDialog
+                open={isRegistering}
+                onOpenChange={(next) => {
+                    setRegistering(next);
+
+                    if (!next) {
+                        void read(null);
+                    }
+                }}
+            />
         </>
     );
 }

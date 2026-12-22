@@ -1,17 +1,25 @@
 import { router, usePage } from '@inertiajs/react';
-import { CornerDownLeft, Search } from 'lucide-react';
+import { CornerDownLeft, type LucideIcon, Plus, Search } from 'lucide-react';
 import { type KeyboardEvent, useId, useState } from 'react';
 
 import { cx } from '@/classes';
 import BaseModal from '@/components/BaseModal';
 import KeyboardKey from '@/components/KeyboardKey';
+import { useReviewDialog } from '@/hooks/useReviewDialog';
 import { hasModifier } from '@/hooks/useShortcuts';
-import { type Destination, destinations, isCurrent, paletteDestinations } from '@/navigation';
+import { destinations, isCurrent } from '@/navigation';
 import { search } from '@/search';
 
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+}
+
+interface Entry {
+    label: string;
+    icon: LucideIcon;
+    isCurrent: boolean;
+    run: () => void;
 }
 
 export default function CommandPalette({ open, onOpenChange }: Props) {
@@ -25,11 +33,21 @@ export default function CommandPalette({ open, onOpenChange }: Props) {
 /** Mounted only while the palette is open, so each opening starts with an empty query. */
 function Palette({ close }: { close: () => void }) {
     const page = usePage();
+    const openReviewDialog = useReviewDialog();
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
     const listId = useId();
 
-    const results = search([...destinations, ...paletteDestinations], query, (destination) => destination.label);
+    const entries: Entry[] = [
+        ...destinations.map(({ label, icon, href }) => ({
+            label,
+            icon,
+            isCurrent: isCurrent(href, page.url),
+            run: () => router.visit(href),
+        })),
+        { label: 'Nova revisão', icon: Plus, isCurrent: false, run: () => openReviewDialog() },
+    ];
+    const results = search(entries, query, (entry) => entry.label);
 
     function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
         if (event.key === 'ArrowDown') {
@@ -55,15 +73,15 @@ function Palette({ close }: { close: () => void }) {
         }
     }
 
-    function select(destination: Destination | undefined): void {
-        if (!destination) {
+    function select(entry: Entry | undefined): void {
+        if (!entry) {
             return;
         }
 
         close();
 
-        if (!isCurrent(destination.href, page.url)) {
-            router.visit(destination.href);
+        if (!entry.isCurrent) {
+            entry.run();
         }
     }
 
@@ -95,10 +113,10 @@ function Palette({ close }: { close: () => void }) {
 
             {results.length ? (
                 <ul id={listId} role="listbox" aria-label="Páginas" className="flex flex-col gap-0.5 py-2">
-                    {results.map((destination, index) => (
+                    {results.map((entry, index) => (
                         <li
                             id={`${listId}-${index}`}
-                            key={destination.href}
+                            key={entry.label}
                             role="option"
                             aria-selected={index === activeIndex}
                             className={cx(
@@ -106,13 +124,11 @@ function Palette({ close }: { close: () => void }) {
                                 index === activeIndex ? 'bg-fill-strong text-fg' : 'text-fg-muted',
                             )}
                             onMouseMove={() => setActiveIndex(index)}
-                            onClick={() => select(destination)}
+                            onClick={() => select(entry)}
                         >
-                            <destination.icon className={index === activeIndex ? 'text-accent' : 'text-fg-subtle'} />
-                            <span className="flex-1">{destination.label}</span>
-                            {isCurrent(destination.href, page.url) && (
-                                <span className="text-xs text-fg-subtle">Página atual</span>
-                            )}
+                            <entry.icon className={index === activeIndex ? 'text-accent' : 'text-fg-subtle'} />
+                            <span className="flex-1">{entry.label}</span>
+                            {entry.isCurrent && <span className="text-xs text-fg-subtle">Página atual</span>}
                             {index === activeIndex && <CornerDownLeft className="size-3.5 text-fg-subtle" />}
                         </li>
                     ))}

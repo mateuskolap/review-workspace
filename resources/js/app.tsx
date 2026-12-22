@@ -2,10 +2,7 @@ import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { LucideProvider } from 'lucide-react';
 
-import { trackPreviousPage } from '@/hooks/usePreviousPage';
 import AppLayout from '@/layouts/AppLayout';
-
-trackPreviousPage();
 
 void createInertiaApp({
     serverHead: true,

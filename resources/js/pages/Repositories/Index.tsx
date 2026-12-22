@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { FolderGit2, GitBranch, GitPullRequestCreateArrow, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -11,6 +11,7 @@ import IconTile from '@/components/IconTile';
 import Pill from '@/components/Pill';
 import PageHeader from '@/components/PageHeader';
 import RepositoryDialog from '@/components/RepositoryDialog';
+import { useReviewDialog } from '@/hooks/useReviewDialog';
 import type { Repository } from '@/types/models';
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export default function Index({ repositories }: Props) {
+    const openReviewDialog = useReviewDialog();
     const [removing, setRemoving] = useState<Repository | null>(null);
     const [isRemoveOpen, setRemoveOpen] = useState(false);
     // Kept after the dialog closes, so its title doesn't change while it fades out.
@@ -98,9 +100,9 @@ export default function Index({ repositories }: Props) {
                                     aria-label={`Ações de ${repository.name}`}
                                 >
                                     <BaseButtonGroupItem
-                                        render={<Link href={`/reviews/create?repository=${repository.id}`} />}
                                         aria-label={`Nova revisão em ${repository.name}`}
                                         title="Nova revisão"
+                                        onClick={() => openReviewDialog(repository.id)}
                                     >
                                         <GitPullRequestCreateArrow />
                                     </BaseButtonGroupItem>

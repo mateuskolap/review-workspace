@@ -10,6 +10,7 @@ import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGro
 import PageHeader from '@/components/PageHeader';
 import ProgressBar from '@/components/ProgressBar';
 import { formatDateTime } from '@/format';
+import { useReviewDialog } from '@/hooks/useReviewDialog';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import type { Repository, Review, ReviewProgress, ReviewStatus } from '@/types/models';
 
@@ -82,10 +83,12 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
     ];
     const groups = groupByRepository(reviews);
 
-    useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => router.visit('/reviews/create') }]);
+    const openReviewDialog = useReviewDialog();
+
+    useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => openReviewDialog() }]);
 
     const createButton = (
-        <BaseButton href="/reviews/create" variant="primary" icon={<Plus />}>
+        <BaseButton variant="primary" icon={<Plus />} onClick={() => openReviewDialog()}>
             Nova revisão
         </BaseButton>
     );

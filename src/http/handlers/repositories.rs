@@ -48,7 +48,7 @@ pub async fn store(Valid(form): Valid<RepositoryForm>) -> laravel::Result<Redire
     })
     .await?;
 
-    // Back to the page the dialog was opened on, such as the new review form when there was no repository yet.
+    // Back to the page the dialog was opened on, such as the one under the new review dialog when there was no repository yet.
     Ok(Redirect::back())
 }
 

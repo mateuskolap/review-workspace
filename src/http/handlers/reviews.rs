@@ -1,10 +1,8 @@
-use std::path::Path;
-
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::actions;
-use crate::git::{LocalRepository, diff};
+use crate::git::diff;
 use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
 
 pub mod events;
@@ -15,12 +13,6 @@ pub mod steps;
 pub struct ReviewFilters {
     #[default]
     pub status: ReviewStatus,
-}
-
-#[laravel::query]
-pub struct NewReviewQuery {
-    /// The repository to review, picked in the form or linked from its row in the repository list.
-    pub repository: Option<u64>,
 }
 
 #[laravel::input]
@@ -67,30 +59,6 @@ pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page
     Ok(inertia::render(
         "Reviews/Index",
         props! { reviews, progress, filter => filters.status, open, completed },
-    ))
-}
-
-pub async fn create(Query(query): Query<NewReviewQuery>) -> laravel::Result<Page> {
-    let repositories = Repository::query()
-        .order_by(Repository::name)
-        .order_by(Repository::id)
-        .get()
-        .await?;
-
-    let repository = query
-        .repository
-        .and_then(|id| repositories.iter().find(|repository| repository.id == id))
-        .or(repositories.first());
-
-    let local = repository.and_then(|repository| LocalRepository::open(Path::new(&repository.path)).ok());
-    let readable = repository.is_none() || local.is_some();
-    let (branches, current_branch) =
-        local.map_or_else(Default::default, |local| (local.branches, local.current_branch));
-    let repository_id = repository.map(|repository| repository.id);
-
-    Ok(inertia::render(
-        "Reviews/Create",
-        props! { repositories, repository_id, branches, current_branch, readable },
     ))
 }
 

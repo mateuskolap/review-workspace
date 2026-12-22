@@ -36,7 +36,7 @@ async fn a_valid_path_registers_the_repository_and_returns_to_the_page_it_came_f
     let repository = GitRepository::new().await;
 
     app.post("/repositories")
-        .from("/reviews/create")
+        .from("/reviews")
         .form([
             ("path", format!("{}/", repository.path()).as_str()),
             ("name", "project"),

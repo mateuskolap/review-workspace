@@ -1,7 +1,9 @@
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
-use crate::http::handlers::{dashboard, diagnostics, folder_picker, repositories, repository_inspection, reviews};
+use crate::http::handlers::{
+    dashboard, diagnostics, folder_picker, repositories, repository_inspection, review_form, reviews,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", dashboard::show);
@@ -11,7 +13,9 @@ pub fn routes(route: &mut Router) {
     route.post("/folder-picker", folder_picker::store);
     route.get("/diagnostics", diagnostics::show);
     route.post("/diagnostics/test-run", diagnostics::test_run::store);
-    resource!(reviews::{index, create, store, show});
+    // The new review form is a dialog too, and reads what it offers from here as it opens.
+    route.get("/review-form", review_form::show);
+    resource!(reviews::{index, store, show});
 
     resource!(reviews::events::{index});
     resource!(reviews::messages::{store});
