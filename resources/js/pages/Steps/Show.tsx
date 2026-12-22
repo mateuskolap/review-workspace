@@ -860,7 +860,7 @@ export default function Show({
                         <AiColumn
                             chat={chat}
                             onChatChange={setChat}
-                            subject={chat === 'step' ? `step-${step.id}` : 'review'}
+                            stepId={step.id}
                             messages={live.merge(chat === 'step' ? step_messages : review_messages)}
                             models={models}
                             model={model}
