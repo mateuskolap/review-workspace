@@ -26,6 +26,13 @@ pub async fn store(review: Review, Valid(form): Valid<AdherenceRequest>) -> lara
         laravel::abort!(409, "Esta rodada não está aberta para revisão.");
     }
 
+    if round.number > 1 {
+        laravel::abort!(
+            409,
+            "A aderência só é analisada na primeira rodada, que tem a mudança inteira."
+        );
+    }
+
     if review.intent.is_none() {
         laravel::abort!(409, "Esta revisão não tem uma sessão do agente com o que foi pedido.");
     }

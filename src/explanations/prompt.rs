@@ -510,7 +510,8 @@ pub fn describe_intent(intent: &Intent, limit: usize) -> String {
     text
 }
 
-fn cut(text: &str, limit: usize) -> String {
+/// The start of a text too long to go whole, saying that it was cut.
+pub fn cut(text: &str, limit: usize) -> String {
     match text.char_indices().nth(limit) {
         Some((end, _)) => format!("{}\n[...cortado pelo painel]", &text[..end]),
         None => text.to_owned(),

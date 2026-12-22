@@ -8,8 +8,8 @@ use laravel::task;
 use serde::Serialize;
 
 use crate::models::{
-    AdherenceStatus, Conversation, Delivery, ExplanationStatus, Message, MessageStatus, Review, ReviewRound,
-    RoundStatus,
+    AdherenceStatus, Conversation, Delivery, EvaluationStatus, ExplanationStatus, Message, MessageStatus, Review,
+    ReviewRound, RoundStatus,
 };
 
 /// Something that changed in a review, for the pages showing it.
@@ -22,6 +22,11 @@ pub enum ReviewEvent {
     Adherence {
         round_id: u64,
         status: Option<AdherenceStatus>,
+    },
+    /// The check of the earlier requests in a round started, ended, or failed.
+    Evaluation {
+        round_id: u64,
+        status: Option<EvaluationStatus>,
     },
     /// A step's explanation started, ended, or failed.
     Explanation {
@@ -91,18 +96,20 @@ pub async fn index(review: Review) -> laravel::Result<EventStream> {
 struct State {
     rounds: HashMap<u64, RoundStatus>,
     adherences: HashMap<u64, Option<AdherenceStatus>>,
+    evaluations: HashMap<u64, Option<EvaluationStatus>>,
     explanations: HashMap<u64, Option<ExplanationStatus>>,
 }
 
 impl State {
     async fn of(review_id: u64) -> laravel::Result<Self> {
         let statuses = db::table("review_rounds")
-            .select(["id", "status", "adherence_status"])
+            .select(["id", "status", "adherence_status", "evaluation_status"])
             .filter(col("review_id").eq(review_id))
-            .get::<(u64, RoundStatus, Option<AdherenceStatus>)>()
+            .get::<(u64, RoundStatus, Option<AdherenceStatus>, Option<EvaluationStatus>)>()
             .await?;
-        let rounds: HashMap<u64, RoundStatus> = statuses.iter().map(|&(id, status, _)| (id, status)).collect();
-        let adherences = statuses.iter().map(|&(id, _, adherence)| (id, adherence)).collect();
+        let rounds: HashMap<u64, RoundStatus> = statuses.iter().map(|&(id, status, ..)| (id, status)).collect();
+        let adherences = statuses.iter().map(|&(id, _, adherence, _)| (id, adherence)).collect();
+        let evaluations = statuses.iter().map(|&(id, .., evaluation)| (id, evaluation)).collect();
         let ids: Vec<u64> = rounds.keys().copied().collect();
 
         let explanations = db::table("steps")
@@ -116,6 +123,7 @@ impl State {
         Ok(Self {
             rounds,
             adherences,
+            evaluations,
             explanations,
         })
     }
@@ -133,13 +141,23 @@ impl State {
             .filter(|(id, status)| self.adherences.get(id).is_some_and(|seen| seen != *status))
             .map(|(&round_id, &status)| ReviewEvent::Adherence { round_id, status });
 
+        let evaluations = now
+            .evaluations
+            .iter()
+            .filter(|(id, status)| self.evaluations.get(id).is_some_and(|seen| seen != *status))
+            .map(|(&round_id, &status)| ReviewEvent::Evaluation { round_id, status });
+
         let explanations = now
             .explanations
             .iter()
             .filter(|(id, status)| self.explanations.get(id).is_some_and(|seen| seen != *status))
             .map(|(&step_id, &status)| ReviewEvent::Explanation { step_id, status });
 
-        rounds.chain(adherences).chain(explanations).collect()
+        rounds
+            .chain(adherences)
+            .chain(evaluations)
+            .chain(explanations)
+            .collect()
     }
 }
 

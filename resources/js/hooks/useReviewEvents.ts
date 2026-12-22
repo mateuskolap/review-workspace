@@ -1,11 +1,19 @@
 import { useEffect, useRef } from 'react';
 
-import type { AdherenceStatus, Delivery, ExplanationStatus, Message, RoundStatus } from '@/types/models';
+import type {
+    AdherenceStatus,
+    Delivery,
+    EvaluationStatus,
+    ExplanationStatus,
+    Message,
+    RoundStatus,
+} from '@/types/models';
 
 /** Something that changed in a review, as the server pushes it. */
 export type ReviewEvent =
     | { type: 'round'; round_id: number; status: RoundStatus }
     | { type: 'adherence'; round_id: number; status: AdherenceStatus | null }
+    | { type: 'evaluation'; round_id: number; status: EvaluationStatus | null }
     | { type: 'explanation'; step_id: number; status: ExplanationStatus | null }
     /** A message arrived in the chat of a step, or of the whole review (no step), or an answer grew or ended. */
     | { type: 'message'; step_id: number | null; message: Message }

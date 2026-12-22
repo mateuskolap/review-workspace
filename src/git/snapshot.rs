@@ -51,6 +51,72 @@ impl Snapshot {
     }
 }
 
+impl Snapshot {
+    /// Snapshots what the branch got since the `reviewed` commit, or none when it got nothing: `branches` are the names
+    /// it may have, as for [`new_tip`]. `folder` is where the branch is worked on, whose uncommitted files are listed.
+    pub async fn since(
+        root: &Path,
+        reviewed: &str,
+        branches: &[String],
+        folder: &Path,
+    ) -> Result<Option<Self>, SnapshotError> {
+        let Some(head_ref) = new_tip(root, reviewed, branches)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(Self {
+            diff: diff(root, reviewed, &head_ref).await?,
+            base_ref: reviewed.to_owned(),
+            head_ref,
+            uncommitted_files: uncommitted_files(folder).await?,
+        }))
+    }
+}
+
+/// The commit the first of the `branches` with something new since the `reviewed` commit points at. One that is behind
+/// it, or whose files are the same, has nothing new; one whose history was rewritten has.
+pub fn new_tip(root: &Path, reviewed: &str, branches: &[String]) -> Result<Option<String>, SnapshotError> {
+    let repository = gix::open(root).map_err(unreadable)?;
+    let reviewed = gix::ObjectId::from_hex(reviewed.as_bytes()).map_err(unreadable)?;
+    let files = |commit: gix::ObjectId| {
+        let commit = repository.find_commit(commit).map_err(unreadable)?;
+
+        commit.tree_id().map(|id| id.detach()).map_err(unreadable)
+    };
+    let reviewed_files = files(reviewed)?;
+    let mut unknown = Vec::new();
+
+    for branch in branches {
+        let tip = match tip(&repository, branch) {
+            Err(SnapshotError::UnknownBranch(branch)) => {
+                unknown.push(branch);
+                continue;
+            }
+            tip => tip?,
+        };
+
+        if files(tip)? == reviewed_files {
+            continue;
+        }
+
+        let is_behind = repository
+            .merge_base(reviewed, tip)
+            .map_err(unreadable)?
+            .is_some_and(|merge_base| merge_base == tip);
+
+        if !is_behind {
+            return Ok(Some(tip.to_string()));
+        }
+    }
+
+    // A branch may be known by only some of its names...
+    if unknown.len() == branches.len() {
+        return Err(SnapshotError::UnknownBranch(unknown.swap_remove(0)));
+    }
+
+    Ok(None)
+}
+
 /// The merge base of the two branches and the tip of `head`.
 pub(super) fn commits(root: &Path, base: &str, head: &str) -> Result<(String, String), SnapshotError> {
     let repository = gix::open(root).map_err(unreadable)?;

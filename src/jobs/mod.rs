@@ -1,10 +1,11 @@
 use laravel::queue::{Queueable, job};
 
 use crate::models::{Delivery, Message, ReviewRound, Step};
-use crate::{actions, adherence, batch, chat, explanations};
+use crate::{actions, adherence, batch, chat, explanations, requests};
 
 /// Builds the review script of a round from its diff, in the background. Then `model` starts comparing the change with
-/// what was asked for; the steps wait for the reviewer to ask about them.
+/// what was asked for: in the agent's session, for the first round, or in the last batch, for the ones after it. The
+/// steps wait for the reviewer to ask about them.
 #[derive(Queueable)]
 pub struct AnalyzeRound {
     pub round: ReviewRound,
@@ -14,8 +15,19 @@ pub struct AnalyzeRound {
 #[job]
 impl AnalyzeRound {
     async fn handle(self) -> laravel::Result<()> {
-        let round_id = self.round.id;
+        let (round_id, number) = (self.round.id, self.round.number);
         actions::rounds::analyze(self.round).await?;
+
+        if number > 1 {
+            if let Err(error) = requests::start(round_id, &self.model).await {
+                tracing::error!(round = round_id, %error, "the requests could not start being evaluated");
+
+                let round = ReviewRound::find_or_fail(round_id).await?;
+                requests::fail(round, "A avaliação não pôde começar.").await?;
+            }
+
+            return Ok(());
+        }
 
         // The script is ready to review with or without the AI...
         if let Err(error) = adherence::start(round_id, &self.model).await {
@@ -94,6 +106,27 @@ impl AnalyzeAdherence {
         tracing::error!(round = self.round.id, %error, "the adherence could not be analyzed");
 
         adherence::fail(self.round, "A análise foi interrompida antes de terminar.").await
+    }
+}
+
+/// Checks whether a round has what was asked for in the ones before it.
+#[derive(Queueable)]
+pub struct EvaluateRequests {
+    pub round: ReviewRound,
+    pub model: String,
+}
+
+// As above, the time limit is the agent's own...
+#[job(timeout = 1.hours())]
+impl EvaluateRequests {
+    async fn handle(self) -> laravel::Result<()> {
+        requests::evaluate(self.round, &self.model).await
+    }
+
+    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
+        tracing::error!(round = self.round.id, %error, "the requests could not be evaluated");
+
+        requests::fail(self.round, "A avaliação foi interrompida antes de terminar.").await
     }
 }
 

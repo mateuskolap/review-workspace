@@ -2,18 +2,20 @@ use std::fmt::Write;
 
 use crate::batch::Destination;
 use crate::git::diff::FileDiff;
-use crate::models::{ChangeRequest, RequestKind, ReviewRound, Step};
+use crate::models::{RequestKind, ReviewRound, Step};
+use crate::requests::Asked;
 
 /// How many files a list names before it only counts the rest.
 const LISTED_FILES: usize = 20;
 
 /// The round's requests, numbered, and how to work on them. It goes on with the session that wrote the code, so it says
 /// where each request is, and not what the code is.
-pub fn batch(round: &ReviewRound, requests: &[(Step, ChangeRequest)], destination: &Destination) -> String {
+pub fn batch(round: &ReviewRound, requests: &[Asked], destination: &Destination) -> String {
     let branch = &destination.branch;
-    let (changes, reverts): (Vec<_>, Vec<_>) = requests
-        .iter()
-        .partition(|(_, request)| request.kind == RequestKind::Change);
+    let (own, unmet): (Vec<_>, Vec<_>) = requests.iter().partition(|asked| asked.round.id == round.id);
+    let (changes, reverts): (Vec<_>, Vec<_>) = own
+        .into_iter()
+        .partition(|asked| asked.request.kind == RequestKind::Change);
 
     let mut text = format!(
         "A revisão do que você fez na branch `{branch}` terminou, e a pessoa que revisou pediu as correções abaixo. \
@@ -30,13 +32,54 @@ pub fn batch(round: &ReviewRound, requests: &[(Step, ChangeRequest)], destinatio
 
     let mut number = 0;
 
+    if !unmet.is_empty() {
+        text.push_str(
+            "\n## Pedidos de antes, ainda não atendidos\n\n\
+             Já foram pedidos numa rodada anterior, e o que você fez depois não resolveu. As linhas são as do commit \
+             citado em cada um.\n",
+        );
+
+        for asked in unmet {
+            number += 1;
+            let _ = write!(text, "\n{number}. {}", place(&asked.step));
+
+            if let Some(head_ref) = &asked.round.head_ref {
+                let _ = write!(text, ", no commit {}", short(head_ref));
+            }
+
+            text.push('\n');
+
+            if asked.request.kind == RequestKind::Revert {
+                text.push_str("   Desfaça a mudança");
+
+                if let Some(base_ref) = &asked.round.base_ref {
+                    let _ = write!(text, ", deixando o código como era no commit {}", short(base_ref));
+                }
+
+                text.push_str(".\n");
+            }
+
+            text.push_str(&indented(asked.request.body.as_deref().unwrap_or_default()));
+
+            // A note that says it was met is one the reviewer disagreed with...
+            if let Some(evaluation) = asked
+                .request
+                .evaluation
+                .as_ref()
+                .filter(|evaluation| !evaluation.addressed)
+            {
+                text.push_str(&indented(&format!("O que falta: {}", evaluation.note)));
+            }
+        }
+    }
+
     if !changes.is_empty() {
         text.push_str("\n## Alterações pedidas\n");
 
-        for (step, request) in changes {
+        for asked in changes {
             number += 1;
-            let _ = write!(text, "\n{number}. {}\n", place(step));
-            text.push_str(&indented(request.body.as_deref().unwrap_or_default()));
+            let _ = write!(text, "\n{number}. {}\n", place(&asked.step));
+            text.push_str(&indented(asked.request.body.as_deref().unwrap_or_default()));
         }
     }
 
@@ -49,10 +92,10 @@ pub fn batch(round: &ReviewRound, requests: &[(Step, ChangeRequest)], destinatio
 
         text.push_str(", e ajuste o que dependia dela.\n");
 
-        for (step, request) in reverts {
+        for asked in reverts {
             number += 1;
-            let _ = write!(text, "\n{number}. {}\n", place(step));
-            text.push_str(&indented(request.body.as_deref().unwrap_or_default()));
+            let _ = write!(text, "\n{number}. {}\n", place(&asked.step));
+            text.push_str(&indented(asked.request.body.as_deref().unwrap_or_default()));
         }
     }
 
@@ -103,7 +146,7 @@ pub fn commit(destination: &Destination, uncommitted_before: &[String]) -> Strin
 }
 
 /// The step's symbol and where its changed lines are, as in "`Cart::total`, em src/cart.rs, linhas 10 a 14".
-fn place(step: &Step) -> String {
+pub fn place(step: &Step) -> String {
     let files: Vec<String> = step
         .file_diffs()
         .iter()

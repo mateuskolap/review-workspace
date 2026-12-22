@@ -18,7 +18,7 @@ use crate::models::{
     ConventionFinding, Explanation, ExplanationStatus, Repository, Review, ReviewRound, RunPurpose, Step, StepKind,
 };
 use prompt::Violation;
-pub use prompt::{change_label, describe_intent};
+pub use prompt::{change_label, cut, describe_intent};
 
 /// Whether `model` is one the reviewer may pick for the AI's tasks.
 pub fn offers(model: &str) -> bool {

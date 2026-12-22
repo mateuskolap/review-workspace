@@ -12,7 +12,7 @@ use gix::refs::TargetRef;
 
 pub use change::Change;
 pub use commits::{CommitFiles, CommitFilesError};
-pub use snapshot::{Snapshot, SnapshotError, uncommitted_files};
+pub use snapshot::{Snapshot, SnapshotError, new_tip, uncommitted_files};
 
 /// What the panel needs to know about a repository on disk to register it.
 #[derive(Debug)]

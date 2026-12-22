@@ -91,6 +91,7 @@ pub async fn open(
         agent_session_id: session.as_ref().map(|session| session.session_id.clone()),
         session_match_reason: session.as_ref().map(|session| session.reason.clone()),
         intent: session.map(|session| session.intent),
+        model,
         rounds: [ReviewRound {
             number: 1u32,
             base_ref: snapshot.base_ref,

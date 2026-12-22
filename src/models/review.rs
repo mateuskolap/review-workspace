@@ -20,6 +20,8 @@ pub struct Review {
     /// What was asked in the session; only the page that shows it reads it, as it can be long...
     #[serde(skip)]
     pub intent: Option<Intent>,
+    /// The model picked when the review was opened, for what the AI does on its own.
+    pub model: Option<String>,
     #[default]
     pub status: ReviewStatus,
     pub created_at: Timestamp,

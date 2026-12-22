@@ -69,9 +69,24 @@ export interface ReviewRound {
     adherence_status: AdherenceStatus | null;
     /** Why the last comparison failed. */
     adherence_error: string | null;
+    /** Null in a round with no earlier requests to check. */
+    evaluation_status: EvaluationStatus | null;
+    /** Why the last check failed. */
+    evaluation_error: string | null;
     created_at: string;
     updated_at: string;
 }
+
+/** A round without its diff, for moving between the rounds of a review. */
+export interface RoundSummary {
+    id: number;
+    number: number;
+    status: RoundStatus;
+    base_ref: string | null;
+    head_ref: string | null;
+}
+
+export type EvaluationStatus = 'generating' | 'ready' | 'failed';
 
 export type AdherenceStatus = 'generating' | 'ready' | 'failed';
 
@@ -139,7 +154,25 @@ export interface ChangeRequest {
     step_id: number;
     kind: 'change' | 'revert';
     body: string | null;
-    status: 'pending' | 'sent';
+    status: 'pending' | 'sent' | 'addressed' | 'not_addressed' | 'dismissed';
+    /** The last round that looked at whether it was met. */
+    evaluated_in_round_id: number | null;
+    evaluation: Evaluation | null;
+}
+
+/** The AI's opinion on whether a request was met; the request's status has the reviewer's last word. */
+export interface Evaluation {
+    model: string;
+    addressed: boolean;
+    note: string;
+    /** The ids of the steps that answer the request. */
+    steps: number[];
+}
+
+/** A request with the step it was made on and that step's round. */
+export interface AskedRequest extends ChangeRequest {
+    step: Step;
+    round: RoundSummary;
 }
 
 export interface Step {

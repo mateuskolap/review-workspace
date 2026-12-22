@@ -2,25 +2,35 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use self::steps::explanation::OfferedModel;
-use crate::actions;
 use crate::agents::{Agent, ClaudeCode};
 use crate::explanations;
 use crate::git::diff;
-use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
+use crate::models::{Repository, Review, ReviewStatus, RoundStatus, Step};
+use crate::requests;
+use crate::{actions, batch as deliveries};
 
 pub mod adherence;
 pub mod batch;
+pub mod change_requests;
 pub mod closure;
 pub mod commit_request;
 pub mod conventions;
+pub mod evaluation;
 pub mod events;
 pub mod messages;
+pub mod rounds;
 pub mod steps;
 
 #[laravel::query]
 pub struct ReviewFilters {
     #[default]
     pub status: ReviewStatus,
+}
+
+/// Which of the review's rounds a page shows; the latest when none.
+#[laravel::query]
+pub struct PickedRound {
+    pub round: Option<u32>,
 }
 
 #[laravel::input]
@@ -83,14 +93,12 @@ pub async fn store(Valid(form): Valid<NewReview>) -> laravel::Result<Redirect> {
     Ok(redirect!(show, &review))
 }
 
-pub async fn show(mut review: Review) -> laravel::Result<Page> {
+pub async fn show(mut review: Review, Query(picked): Query<PickedRound>) -> laravel::Result<Page> {
     review.load(Review::repository).await?;
 
-    let round = review
-        .rounds()
-        .order_by(ReviewRound::number.desc())
-        .first_or_fail()
-        .await?;
+    let round = actions::rounds::numbered(&review, picked.round).await?;
+    let rounds = actions::rounds::summaries(review.id).await?;
+    let requests = requests::followed_in(&round).await?;
 
     let files = diff::files(&round.diff_snapshot);
     let steps = round.steps().order_by(Step::position).get().await?;
@@ -98,10 +106,17 @@ pub async fn show(mut review: Review) -> laravel::Result<Page> {
     let intent = review.intent.clone();
     let adherence = round.adherence.clone();
     let models = ClaudeCode::configured().models();
+    // Another round only follows the latest one, once it is over and the branch went on...
+    let is_over = rounds.last().is_some_and(|latest| latest.id == round.id)
+        && matches!(round.status, RoundStatus::BatchSent | RoundStatus::Closed)
+        && !deliveries::is_with_agent(&round).await?;
+    let has_news = is_over && actions::rounds::has_news(&review, &review.repository, &round);
 
     Ok(inertia::render(
         "Reviews/Show",
-        props! { review, round, files, steps, dependencies, intent, adherence, models },
+        props! {
+            review, round, rounds, requests, files, steps, dependencies, intent, adherence, models, has_news
+        },
     ))
 }
 
