@@ -1,5 +1,6 @@
 import { CircleCheck, TriangleAlert } from 'lucide-react';
 
+import { cx } from '@/classes';
 import Prose from '@/components/Prose';
 import { conventionName } from '@/conventions';
 import { plural } from '@/steps';
@@ -9,12 +10,14 @@ interface Props {
     findings: ConventionFinding[];
     /** The paths of the documents that apply to the step; null when the step was not checked. */
     applied: string[] | null;
+    /** Just checked, in front of the reviewer. */
+    isArriving: boolean;
     /** Opens the text of one of them. */
     onOpen: (path: string) => void;
 }
 
 /** How the step compares to the conventions of the reviewed repository: each rule it breaks, and where the rule is. */
-export default function StepConventions({ findings, applied, onOpen }: Props) {
+export default function StepConventions({ findings, applied, isArriving, onOpen }: Props) {
     if (applied === null) {
         return null;
     }
@@ -22,13 +25,19 @@ export default function StepConventions({ findings, applied, onOpen }: Props) {
     const others = applied.filter((path) => !findings.some((finding) => finding.skill_path === path));
 
     return (
-        <section aria-labelledby="step-conventions" className="flex flex-col gap-3">
+        <section aria-labelledby="step-conventions" className={cx('flex flex-col gap-3', isArriving && 'arrive')}>
             <h2 id="step-conventions" className="font-semibold text-fg">
                 Convenções
             </h2>
 
             {findings.length > 0 ? (
-                <div role="note" className="flex gap-3 rounded-card bg-warning-soft px-5 py-4">
+                <div
+                    role="note"
+                    className={cx(
+                        'flex gap-3 rounded-card bg-warning-soft px-5 py-4',
+                        isArriving && 'sheen [--sheen:var(--warning)]',
+                    )}
+                >
                     <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
                     <div className="flex min-w-0 flex-1 flex-col gap-4">
                         <p className="font-medium text-fg">

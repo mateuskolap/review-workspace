@@ -429,6 +429,87 @@
     }
 }
 
+/*
+ * A result that arrives (see useArrival): each block rises out of a soft blur and settles on a spring, one after the
+ * other, as what changes inside the kit's buttons does.
+ */
+@utility arrive {
+    @media (prefers-reduced-motion: no-preference) {
+        & > * {
+            animation: arrive 560ms var(--ease-spring) backwards;
+            animation-delay: 560ms;
+        }
+
+        & > :nth-child(1) {
+            animation-delay: 0ms;
+        }
+
+        & > :nth-child(2) {
+            animation-delay: 80ms;
+        }
+
+        & > :nth-child(3) {
+            animation-delay: 160ms;
+        }
+
+        & > :nth-child(4) {
+            animation-delay: 240ms;
+        }
+
+        & > :nth-child(5) {
+            animation-delay: 320ms;
+        }
+
+        & > :nth-child(6) {
+            animation-delay: 400ms;
+        }
+
+        & > :nth-child(7) {
+            animation-delay: 480ms;
+        }
+    }
+}
+
+/* The light that ran around the drop, let go: it crosses the card of a result once as it arrives.
+   `--sheen` tints it for a card of another colour. */
+@utility sheen {
+    @media (prefers-reduced-motion: no-preference) {
+        position: relative;
+
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            background: linear-gradient(
+                    105deg,
+                    transparent 40%,
+                    color-mix(in oklab, var(--sheen, var(--accent)) 16%, transparent) 47%,
+                    light-dark(oklch(1 0 0 / 0.75), oklch(1 0 0 / 0.12)) 50%,
+                    color-mix(in oklab, var(--sheen, var(--accent)) 16%, transparent) 53%,
+                    transparent 60%
+                )
+                100% 0 / 300% 100% no-repeat;
+            animation: sheen 1100ms cubic-bezier(0.3, 0, 0.2, 1) both;
+        }
+    }
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+        filter: blur(6px);
+        transform: translateY(12px) scale(0.98);
+    }
+}
+
+@keyframes sheen {
+    to {
+        background-position: 0 0;
+    }
+}
+
 @keyframes turn {
     to {
         rotate: 1turn;
@@ -473,20 +554,11 @@
 
     --animate-dialog-in: dialog-in 160ms cubic-bezier(0.2, 0, 0, 1);
     --animate-fade-in: fade-in 160ms ease-out;
-    --animate-answer-in: answer-in 420ms cubic-bezier(0.2, 0, 0, 1);
 
     @keyframes dialog-in {
         from {
             opacity: 0;
             transform: translateY(6px) scale(0.98);
-        }
-    }
-
-    @keyframes answer-in {
-        from {
-            opacity: 0;
-            filter: blur(4px);
-            transform: translateY(6px);
         }
     }
 

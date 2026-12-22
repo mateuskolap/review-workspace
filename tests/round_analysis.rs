@@ -3,8 +3,8 @@ mod support;
 use app::actions;
 use app::http::handlers::reviews;
 use app::jobs::AnalyzeRound;
-use app::models::{Repository, Review, ReviewRound, RoundStatus, Step, StepKind, SymbolKind};
-use laravel::model::create;
+use app::models::{AdherenceStatus, Repository, Review, ReviewRound, RoundStatus, Step, StepKind, SymbolKind};
+use laravel::model::{create, update};
 use laravel::queue;
 use laravel::testing::prelude::*;
 use support::GitRepository;
@@ -212,9 +212,16 @@ async fn a_repository_that_cannot_be_read_fails_the_analysis(app: Application) -
     assert_eq!(round.steps().count().await?, 0);
 
     // What the queue does once the job has given up...
+    let mut round = round;
+    update!(round {
+        adherence_status: AdherenceStatus::Generating
+    })
+    .await?;
     actions::rounds::fail_analysis(round.clone()).await?;
 
-    assert_eq!(ReviewRound::find_or_fail(round.id).await?.status, RoundStatus::Failed);
+    let round = ReviewRound::find_or_fail(round.id).await?;
+    assert_eq!(round.status, RoundStatus::Failed);
+    assert_eq!(round.adherence_status, None);
 
     app.get(&route!(reviews::show, &review)?)
         .await

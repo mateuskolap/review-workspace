@@ -37,6 +37,7 @@ import StepList from '@/components/StepList';
 import SymbolLinks from '@/components/SymbolLinks';
 import { decisions } from '@/decisions';
 import { useAiModel } from '@/hooks/useAiModel';
+import { useArrival } from '@/hooks/useArrival';
 import { useChatMessages } from '@/hooks/useChatMessages';
 import { type ChangeNavigation, useChangeNavigation } from '@/hooks/useChangeNavigation';
 import { useFullscreen } from '@/hooks/useFullscreen';
@@ -148,6 +149,7 @@ export default function Show({
     const [columns] = useState(createResizableController);
     const [conventions, setConventions] = useState<{ open: boolean; path: string | null }>({ open: false, path: null });
     const live = useChatMessages();
+    const isArriving = useArrival(step.explanation_status === 'generating', step.id);
     const changes = useChangeNavigation(codeArea, `${step.id}:${showCollapsed}`, isFullscreen);
 
     useEffect(() => {
@@ -912,6 +914,7 @@ export default function Show({
                                 <StepConventions
                                     findings={convention_findings}
                                     applied={explanation.conventions}
+                                    isArriving={isArriving}
                                     onOpen={(path) => setConventions({ open: true, path })}
                                 />
                             )}
@@ -921,6 +924,7 @@ export default function Show({
                                 models={models}
                                 canRequest={canExplain}
                                 requesting={requesting}
+                                isArriving={isArriving}
                                 onRequest={requestExplanation}
                             />
                         </AiColumn>

@@ -20,6 +20,9 @@ impl AnalyzeRound {
         // The script is ready to review with or without the AI...
         if let Err(error) = adherence::start(round_id, &self.model).await {
             tracing::error!(round = round_id, %error, "the adherence could not start being analyzed");
+
+            let round = ReviewRound::find_or_fail(round_id).await?;
+            adherence::fail(round, "A análise não pôde começar.").await?;
         }
 
         if let Err(error) = explanations::explain_script(round_id, &self.model, 0).await {

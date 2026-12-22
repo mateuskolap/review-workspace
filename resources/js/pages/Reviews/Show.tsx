@@ -77,7 +77,7 @@ export default function Show({ review, round, files, steps, dependencies, intent
     // ended...
     useReviewEvents(review.id, (event) => {
         if (event.type === 'round' || (event.type === 'resync' && round.status === 'analyzing')) {
-            router.reload({ only: ['round', 'steps', 'dependencies'] });
+            router.reload({ only: ['round', 'steps', 'dependencies', 'adherence'] });
         } else if (event.type === 'adherence' || (event.type === 'resync' && round.adherence_status === 'generating')) {
             router.reload({ only: ['round', 'adherence'] });
         }

@@ -1,5 +1,6 @@
 import { CircleAlert, Clock, RotateCw, Sparkles } from 'lucide-react';
 
+import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
@@ -15,11 +16,21 @@ interface Props {
     /** Explanations are asked for only while the round is open. */
     canRequest: boolean;
     requesting: boolean;
+    /** Just written, in front of the reviewer. */
+    isArriving: boolean;
     onRequest: () => void;
 }
 
 /** The AI's explanation of the step, which comes in its turn, or as soon as the reviewer asks for it. */
-export default function StepExplanation({ step, explanation, models, canRequest, requesting, onRequest }: Props) {
+export default function StepExplanation({
+    step,
+    explanation,
+    models,
+    canRequest,
+    requesting,
+    isArriving,
+    onRequest,
+}: Props) {
     if (step.kind === 'generated' || step.kind === 'moved') {
         return (
             <EmptyState
@@ -112,7 +123,7 @@ export default function StepExplanation({ step, explanation, models, canRequest,
 
             {status === 'ready' && explanation && (
                 <>
-                    <Ready step={step} explanation={explanation} />
+                    <Ready step={step} explanation={explanation} isArriving={isArriving} />
                     <div className="flex flex-wrap items-center justify-between gap-2 text-fg-muted">
                         {explanation.model && <span>Gerada com {labelOf(explanation.model)}</span>}
                         {canRequest && (
@@ -133,9 +144,9 @@ export default function StepExplanation({ step, explanation, models, canRequest,
     );
 }
 
-function Ready({ step, explanation }: { step: Step; explanation: Explanation }) {
+function Ready({ step, explanation, isArriving }: { step: Step; explanation: Explanation; isArriving: boolean }) {
     return (
-        <article className="flex flex-col gap-6">
+        <article className={cx('flex flex-col gap-6', isArriving && 'arrive')}>
             <section className="flex flex-col gap-2" aria-labelledby="explanation-summary">
                 <h3 id="explanation-summary" className="font-semibold text-fg">
                     Resumo

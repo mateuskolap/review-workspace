@@ -8,6 +8,7 @@ import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } fr
 import Pill from '@/components/Pill';
 import Working from '@/components/Working';
 import { decisions } from '@/decisions';
+import { useArrival } from '@/hooks/useArrival';
 import { useVirtualRows } from '@/hooks/useVirtualRows';
 import { changeTypes, dependenciesOf, estimateHeight, isCollapsed, kindLabel, plural } from '@/steps';
 import type { Dependencies, RoundStatus, Step } from '@/types/models';
@@ -20,6 +21,8 @@ interface Props {
 }
 
 export default function ReviewScript({ reviewId, status, steps, dependencies }: Props) {
+    const isArriving = useArrival(status === 'analyzing');
+
     if (status === 'analyzing') {
         return (
             <Working
@@ -54,10 +57,10 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
         return <EmptyState title="Nenhum passo na revisão" />;
     }
 
-    return <Script reviewId={reviewId} steps={steps} dependencies={dependencies} />;
+    return <Script reviewId={reviewId} steps={steps} dependencies={dependencies} isArriving={isArriving} />;
 }
 
-function Script({ reviewId, steps, dependencies }: Omit<Props, 'status'>) {
+function Script({ reviewId, steps, dependencies, isArriving }: Omit<Props, 'status'> & { isArriving: boolean }) {
     const list = useVirtualRows({
         count: steps.length,
         id: `script:${steps[0]?.round_id}`,
@@ -81,7 +84,12 @@ function Script({ reviewId, steps, dependencies }: Omit<Props, 'status'>) {
     });
 
     return (
-        <GroupedList as="ol" ref={list.ref} style={list.style} className="@container">
+        <GroupedList
+            as="ol"
+            ref={list.ref}
+            style={list.style}
+            className={cx('@container', isArriving && 'arrive sheen')}
+        >
             {list.rows.map((row) => {
                 const step = steps[row.index];
                 const change = changeTypes[step.change_type];

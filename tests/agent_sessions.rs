@@ -4,8 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use app::http::handlers::reviews;
-use app::models::{AgentRun, Repository, Review, ReviewedAgent, RunPurpose};
+use app::models::{AdherenceStatus, AgentRun, Repository, Review, ReviewedAgent, RunPurpose};
 use laravel::model::create;
+use laravel::queue;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::Value;
@@ -386,9 +387,14 @@ async fn opening_a_review_imports_what_was_asked_for_the_branch(app: Application
         ],
     );
 
+    let _queue = queue::fake();
     let response = open_review(&app, &repository, "made-it").await;
     let review = Review::query().first_or_fail().await?;
     response.assert_redirect_to_route(reviews::show, &review);
+
+    // The page waits for the script and for the adherence at once...
+    let round = review.rounds().first_or_fail().await?;
+    assert_eq!(round.adherence_status, Some(AdherenceStatus::Generating));
 
     assert_eq!(review.agent, Some(ReviewedAgent::ClaudeCode));
     assert_eq!(review.agent_session_id.as_deref(), Some("made-it"));
@@ -515,6 +521,7 @@ async fn a_review_can_go_on_without_a_session_but_not_with_an_unknown_one(app: A
 
     assert_eq!(review.agent_session_id, None);
     assert_eq!(review.intent, None);
+    assert_eq!(review.rounds().first_or_fail().await?.adherence_status, None);
 
     Ok(())
 }

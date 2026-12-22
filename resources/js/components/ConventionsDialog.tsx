@@ -9,6 +9,7 @@ import Markdown from '@/components/Markdown';
 import Pill from '@/components/Pill';
 import Working from '@/components/Working';
 import { pressable } from '@/components/GroupedList';
+import { useArrival } from '@/hooks/useArrival';
 import type { Convention } from '@/types/models';
 
 interface Props {
@@ -61,6 +62,7 @@ export default function ConventionsDialog({ reviewId, open, onOpenChange, path =
         ...conventions.filter(applies),
         ...conventions.filter((convention) => !applies(convention)),
     ];
+    const isArriving = useArrival(open && !list && !hasFailed);
     const picked = list?.find((convention) => convention.path === pickedPath) ?? list?.[0];
 
     useEffect(() => {
@@ -104,7 +106,10 @@ export default function ConventionsDialog({ reviewId, open, onOpenChange, path =
                 <div className="grid h-[min(65dvh,44rem)] grid-cols-[minmax(10rem,17rem)_minmax(0,1fr)] gap-5">
                     <ul
                         aria-label="Documentos"
-                        className="flex flex-col gap-0.5 overflow-y-auto rounded-card bg-fill p-1.5"
+                        className={cx(
+                            'flex flex-col gap-0.5 overflow-y-auto rounded-card bg-fill p-1.5',
+                            isArriving && 'arrive',
+                        )}
                     >
                         {list.map((convention) => (
                             <li key={convention.path}>
@@ -132,7 +137,12 @@ export default function ConventionsDialog({ reviewId, open, onOpenChange, path =
                         ))}
                     </ul>
 
-                    <article ref={text} tabIndex={0} aria-label={picked.name} className="overflow-y-auto pr-2">
+                    <article
+                        ref={text}
+                        tabIndex={0}
+                        aria-label={picked.name}
+                        className={cx('overflow-y-auto pr-2', isArriving && 'arrive')}
+                    >
                         <header className="mb-5 flex flex-col gap-2 border-b border-border pb-4">
                             <p className="font-mono text-code break-all text-fg-muted">{picked.path}</p>
                             {picked.description && <p className="text-fg-muted">{picked.description}</p>}

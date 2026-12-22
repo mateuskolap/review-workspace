@@ -9,8 +9,8 @@ use serde::Serialize;
 use crate::git::{Change, Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
 use crate::models::{
-    Conversation, Decision, Message, MessageStatus, Repository, Review, ReviewRound, ReviewedAgent, RoundStatus,
-    Source, SourceType,
+    AdherenceStatus, Conversation, Decision, Message, MessageStatus, Repository, Review, ReviewRound, ReviewedAgent,
+    RoundStatus, Source, SourceType,
 };
 use crate::sessions;
 
@@ -81,6 +81,8 @@ pub async fn open(
         None => None,
     };
 
+    // It waits for the script, and the page shows both on their way from the start...
+    let adherence_status = session.is_some().then_some(AdherenceStatus::Generating);
     let review = create!(Review {
         repository,
         source_type: SourceType::Branches,
@@ -96,6 +98,7 @@ pub async fn open(
             diff_snapshot: snapshot.diff,
             uncommitted_files: snapshot.uncommitted_files,
             status: RoundStatus::Analyzing,
+            adherence_status,
         }],
     })
     .await?;
