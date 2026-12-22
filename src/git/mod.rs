@@ -12,7 +12,7 @@ use gix::refs::TargetRef;
 
 pub use change::Change;
 pub use commits::{CommitFiles, CommitFilesError};
-pub use snapshot::{Snapshot, SnapshotError};
+pub use snapshot::{Snapshot, SnapshotError, uncommitted_files};
 
 /// What the panel needs to know about a repository on disk to register it.
 #[derive(Debug)]
@@ -112,6 +112,20 @@ pub fn checkouts(root: &Path) -> Vec<PathBuf> {
     }
 
     folders
+}
+
+/// The folder `branch` is checked out in: `root`, or one of its worktrees.
+pub fn checkout_of(root: &Path, branch: &str) -> Option<PathBuf> {
+    checkouts(root)
+        .into_iter()
+        .find(|folder| current_branch(folder).as_deref() == Some(branch))
+}
+
+/// The local branch checked out in the folder, unless its `HEAD` is detached.
+pub fn current_branch(folder: &Path) -> Option<String> {
+    let head = gix::open(folder).ok()?.head_name().ok()??;
+
+    Some(head.shorten().to_string())
 }
 
 /// The name a branch has when checked out: `origin/feature` is worked on as `feature`.

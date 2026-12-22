@@ -9,8 +9,8 @@ use serde::Serialize;
 use crate::git::{Change, Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
 use crate::models::{
-    AdherenceStatus, Conversation, Decision, Message, MessageStatus, Repository, Review, ReviewRound, ReviewedAgent,
-    RoundStatus, Source, SourceType,
+    AdherenceStatus, Conversation, Decision, Delivery, DeliveryStatus, Message, MessageStatus, Repository, Review,
+    ReviewRound, ReviewedAgent, RoundStatus, Source, SourceType,
 };
 use crate::sessions;
 
@@ -119,7 +119,7 @@ pub async fn open(
 /// starts on its own, and the explanations don't hold it: what they bring is dropped once the review is gone.
 pub async fn delete(review: Review) -> laravel::Result<()> {
     if is_in_progress(&review).await? {
-        invalid!(review => "A revisão está sendo analisada ou a IA ainda está respondendo nela. Espere terminar para excluir.");
+        invalid!(review => "A revisão está sendo analisada, a IA ainda está respondendo nela ou o agente está aplicando o lote. Espere terminar para excluir.");
     }
 
     review.delete().await?;
@@ -127,15 +127,20 @@ pub async fn delete(review: Review) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Whether a round is being analyzed into steps, or the AI is answering in a chat.
+/// Whether a round is being analyzed into steps, the agent has its batch, or the AI is answering in a chat.
 async fn is_in_progress(review: &Review) -> laravel::Result<bool> {
     let is_being_analyzed = review
         .rounds()
         .filter(ReviewRound::status.eq(RoundStatus::Analyzing))
         .exists()
         .await?;
+    let is_with_agent = review
+        .rounds()
+        .has_where(ReviewRound::deliveries, Delivery::status.eq(DeliveryStatus::Sending))
+        .exists()
+        .await?;
 
-    if is_being_analyzed {
+    if is_being_analyzed || is_with_agent {
         return Ok(true);
     }
 

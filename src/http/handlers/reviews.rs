@@ -9,6 +9,9 @@ use crate::git::diff;
 use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
 
 pub mod adherence;
+pub mod batch;
+pub mod closure;
+pub mod commit_request;
 pub mod conventions;
 pub mod events;
 pub mod messages;

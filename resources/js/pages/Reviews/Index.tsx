@@ -65,6 +65,14 @@ function RoundProgress({ progress }: { progress?: ReviewProgress }) {
         return <span className="text-danger">A análise falhou</span>;
     }
 
+    if (progress?.status === 'batch_sent') {
+        return <span className="text-accent">Lote enviado</span>;
+    }
+
+    if (progress?.status === 'closed') {
+        return <span className="text-fg-muted">Rodada fechada</span>;
+    }
+
     if (!progress?.steps) {
         return null;
     }

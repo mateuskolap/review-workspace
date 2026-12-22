@@ -1,7 +1,7 @@
 use laravel::queue::{Queueable, job};
 
-use crate::models::{Message, ReviewRound, Step};
-use crate::{actions, adherence, chat, explanations};
+use crate::models::{Delivery, Message, ReviewRound, Step};
+use crate::{actions, adherence, batch, chat, explanations};
 
 /// Builds the review script of a round from its diff, in the background. Then `model` starts comparing the change with
 /// what was asked for; the steps wait for the reviewer to ask about them.
@@ -94,5 +94,25 @@ impl AnalyzeAdherence {
         tracing::error!(round = self.round.id, %error, "the adherence could not be analyzed");
 
         adherence::fail(self.round, "A análise foi interrompida antes de terminar.").await
+    }
+}
+
+/// Hands a round's batch, or the request to commit what it left, to the agent's own session.
+#[derive(Queueable)]
+pub struct Deliver {
+    pub delivery: Delivery,
+}
+
+// Longer than the most a batch may take, plus the wait for its turn...
+#[job(timeout = 3.hours())]
+impl Deliver {
+    async fn handle(self) -> laravel::Result<()> {
+        batch::deliver(self.delivery).await
+    }
+
+    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
+        tracing::error!(delivery = self.delivery.id, %error, "the agent's work was interrupted");
+
+        batch::fail(self.delivery, "O agente foi interrompido antes de terminar.").await
     }
 }

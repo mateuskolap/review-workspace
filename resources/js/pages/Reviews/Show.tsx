@@ -14,6 +14,8 @@ import { useState } from 'react';
 import BaseButton from '@/components/BaseButton';
 import ConventionsDialog from '@/components/ConventionsDialog';
 import DeleteReviewDialog from '@/components/DeleteReviewDialog';
+import FileDisclosure from '@/components/FileDisclosure';
+import FilePath from '@/components/FilePath';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import Pill, { type PillTone } from '@/components/Pill';
 import PageHeader from '@/components/PageHeader';
@@ -54,18 +56,6 @@ const statuses: Record<FileChange['status'], { label: string; tone: PillTone }> 
 
 function short(sha: string | null): string {
     return sha?.slice(0, 7) ?? '—';
-}
-
-/** A path with its folder shown quieter than the file name the eye looks for. */
-function Path({ path }: { path: string }) {
-    const slash = path.lastIndexOf('/');
-
-    return (
-        <>
-            <span className="text-fg-muted">{path.slice(0, slash + 1)}</span>
-            <span className="text-fg">{path.slice(slash + 1)}</span>
-        </>
-    );
 }
 
 export default function Show({ review, round, files, steps, dependencies, intent, adherence, models }: Props) {
@@ -156,8 +146,21 @@ export default function Show({ review, round, files, steps, dependencies, intent
                             onClick={() => setDeleteOpen(true)}
                         />
                         {round.status === 'in_review' && resume.step && (
-                            <BaseButton variant="primary" href={`/reviews/${review.id}/steps/${resume.step.id}`}>
+                            <BaseButton
+                                variant={pending ? 'primary' : 'secondary'}
+                                href={`/reviews/${review.id}/steps/${resume.step.id}`}
+                            >
                                 {resume.label}
+                            </BaseButton>
+                        )}
+                        {round.status === 'in_review' && !pending && (
+                            <BaseButton variant="primary" href={`/reviews/${review.id}/batch`}>
+                                Fechar a rodada
+                            </BaseButton>
+                        )}
+                        {(round.status === 'batch_sent' || round.status === 'closed') && (
+                            <BaseButton variant="primary" href={`/reviews/${review.id}/batch`}>
+                                {round.status === 'batch_sent' ? 'Ver o lote' : 'Ver o fechamento'}
                             </BaseButton>
                         )}
                         <Pill tone={review.status === 'open' ? 'accent' : 'neutral'} className="px-3 py-1 text-base">
@@ -216,7 +219,7 @@ export default function Show({ review, round, files, steps, dependencies, intent
                                                         <span className="sr-only">para</span>
                                                     </>
                                                 )}
-                                                <Path path={file.path} />
+                                                <FilePath path={file.path} />
                                             </span>
                                             {file.binary ? (
                                                 <span className="shrink-0 text-fg-muted">binário</span>
@@ -279,23 +282,7 @@ export default function Show({ review, round, files, steps, dependencies, intent
                                     <p className="text-fg-muted">
                                         Para incluí-las, faça o commit na branch e abra uma nova revisão.
                                     </p>
-                                    <details className="group mt-2">
-                                        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
-                                            <ChevronRight
-                                                className="transition-transform group-open:rotate-90"
-                                                aria-hidden="true"
-                                            />
-                                            <span className="group-open:hidden">Ver os arquivos</span>
-                                            <span className="hidden group-open:inline">Ocultar os arquivos</span>
-                                        </summary>
-                                        <ul className="mt-2 flex flex-col gap-1 pl-5">
-                                            {round.uncommitted_files.map((path) => (
-                                                <li key={path} className="font-mono text-code break-all">
-                                                    <Path path={path} />
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </details>
+                                    <FileDisclosure files={round.uncommitted_files} />
                                 </div>
                             </div>
                         )}

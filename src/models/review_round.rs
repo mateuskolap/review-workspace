@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Review, Step};
+use crate::models::{Delivery, Review, Step};
 
 #[model]
 pub struct ReviewRound {
@@ -33,6 +33,8 @@ pub struct ReviewRound {
     pub review: BelongsTo<Review>,
     #[has_many(foreign_key = "round_id")]
     pub steps: HasMany<Step>,
+    #[has_many(foreign_key = "round_id")]
+    pub deliveries: HasMany<Delivery>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -40,7 +42,9 @@ pub struct ReviewRound {
 pub enum RoundStatus {
     Analyzing,
     InReview,
+    /// The requests went to the agent, whether it is still working on them or not.
     BatchSent,
+    /// The reviewer closed it with nothing to ask for.
     Closed,
     /// The analysis could not read the change, so the round has no script.
     Failed,
