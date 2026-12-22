@@ -23,7 +23,8 @@
 
                 document.documentElement.dataset.theme = theme;
 
-                if (localStorage.getItem('sidebar') === 'closed') {
+                // The page where a step is reviewed always opens with it closed (see useSidebar).
+                if ({{ 'true' if page.component == 'Steps/Show' else 'false' }} || localStorage.getItem('sidebar') === 'closed') {
                     document.documentElement.dataset.sidebar = 'closed';
                 }
             } catch (error) {
