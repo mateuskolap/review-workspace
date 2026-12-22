@@ -74,6 +74,13 @@ pub fn about_review(
         repository.name, round.number
     );
 
+    if round.number > 1 {
+        prompt.push_str(
+            "Esta rodada traz só o que o agente mudou depois da anterior, para atender aos pedidos da pessoa. Os \
+             passos têm uma numeração nova.\n\n",
+        );
+    }
+
     for step in steps {
         let _ = write!(
             prompt,

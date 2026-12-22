@@ -13,6 +13,7 @@ pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
     let round = round_of(&review, &step).await?;
     review.load(Review::repository).await?;
 
+    let rounds = actions::rounds::summaries(review.id).await?;
     let steps = round.steps().order_by(Step::position).get().await?;
     let change_request = step
         .change_requests()
@@ -32,14 +33,14 @@ pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
     Ok(inertia::render(
         "Steps/Show",
         props! {
-            review, round, steps, dependencies, step, diff, files, explanation, convention_findings, models,
+            review, round, rounds, steps, dependencies, step, diff, files, explanation, convention_findings, models,
             change_request, callers, callees, step_messages, review_messages
         },
     ))
 }
 
 /// The round a step belongs to, which must be one of the review in the URL.
-async fn round_of(review: &Review, step: &Step) -> laravel::Result<ReviewRound> {
+pub(super) async fn round_of(review: &Review, step: &Step) -> laravel::Result<ReviewRound> {
     let round = ReviewRound::find_or_fail(step.round_id).await?;
 
     laravel::abort_if(round.review_id != review.id, 404)?;

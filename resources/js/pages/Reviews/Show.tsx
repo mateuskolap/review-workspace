@@ -5,7 +5,6 @@ import {
     ChevronRight,
     FolderGit2,
     GitCommitHorizontal,
-    Layers,
     Trash2,
     TriangleAlert,
 } from 'lucide-react';
@@ -19,25 +18,34 @@ import FilePath from '@/components/FilePath';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import Pill, { type PillTone } from '@/components/Pill';
 import PageHeader from '@/components/PageHeader';
+import ReviewRequests from '@/components/ReviewRequests';
 import ReviewIntent from '@/components/ReviewIntent';
 import ReviewScript from '@/components/ReviewScript';
+import RoundMenu from '@/components/RoundMenu';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { formatDateTime } from '@/format';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { plural } from '@/steps';
 import type {
     Adherence,
     AgentModel,
+    AskedRequest,
     Dependencies,
     FileChange,
     Intent,
     Review,
     ReviewRound,
+    RoundSummary,
     Step,
 } from '@/types/models';
 
 interface Props {
     review: Review;
     round: ReviewRound;
+    /** All of the review's, the first one first. */
+    rounds: RoundSummary[];
+    /** The earlier requests this round answers for. */
+    requests: AskedRequest[];
     files: FileChange[];
     steps: Step[];
     dependencies: Dependencies;
@@ -45,6 +53,8 @@ interface Props {
     intent: Intent | null;
     adherence: Adherence | null;
     models: AgentModel[];
+    /** Whether the branch got commits since this round, the latest, for another one to show. */
+    has_news: boolean;
 }
 
 const statuses: Record<FileChange['status'], { label: string; tone: PillTone }> = {
@@ -58,20 +68,52 @@ function short(sha: string | null): string {
     return sha?.slice(0, 7) ?? '—';
 }
 
-export default function Show({ review, round, files, steps, dependencies, intent, adherence, models }: Props) {
+export default function Show({
+    review,
+    round,
+    rounds,
+    requests,
+    files,
+    steps,
+    dependencies,
+    intent,
+    adherence,
+    models,
+    has_news,
+}: Props) {
+    const [isOpening, setOpening] = useState(false);
     const [isDeleteOpen, setDeleteOpen] = useState(false);
     const [areConventionsOpen, setConventionsOpen] = useState(false);
 
     // The analysis runs in the background; the server says when the round's status changes, and the page then reads
-    // the script. A connection that opens while the round is analyzing reads it too, as the analysis may have just
-    // ended...
+    // everything, as it may be another round. A connection that opens while the round is analyzing reads it too, as the
+    // analysis may have just ended...
     useReviewEvents(review.id, (event) => {
         if (event.type === 'round' || (event.type === 'resync' && round.status === 'analyzing')) {
-            router.reload({ only: ['round', 'steps', 'dependencies', 'adherence'] });
+            router.reload();
         } else if (event.type === 'adherence' || (event.type === 'resync' && round.adherence_status === 'generating')) {
             router.reload({ only: ['round', 'adherence'] });
+        } else if (
+            event.type === 'evaluation' ||
+            (event.type === 'resync' && round.evaluation_status === 'generating')
+        ) {
+            router.reload({ only: ['round', 'requests'] });
         }
     });
+
+    function openNextRound(): void {
+        router.post(
+            `/reviews/${review.id}/rounds`,
+            {},
+            {
+                onStart: () => setOpening(true),
+                onError: (errors) => toast.error(errors.round ?? 'Não foi possível abrir a rodada.'),
+                onFinish: () => setOpening(false),
+            },
+        );
+    }
+
+    const batchUrl = `/reviews/${review.id}/batch?round=${round.number}`;
 
     // Where the review goes on: the first step still waiting for a decision, or the start of the script...
     const pending = steps.find((step) => step.decision === 'pending');
@@ -91,7 +133,10 @@ export default function Show({ review, round, files, steps, dependencies, intent
             ? '1 arquivo com alterações não commitadas não faz parte desta revisão.'
             : `${uncommitted} arquivos com alterações não commitadas não fazem parte desta revisão.`;
 
-    const commitsHint = `De ${round.base_ref}, onde ${review.source.head} saiu de ${review.source.base},\naté ${round.head_ref}, a ponta de ${review.source.head} ao abrir a revisão.`;
+    const commitsHint =
+        round.number === 1
+            ? `De ${round.base_ref}, onde ${review.source.head} saiu de ${review.source.base},\naté ${round.head_ref}, a ponta de ${review.source.head} ao abrir a revisão.`
+            : `De ${round.base_ref}, o último commit da rodada anterior,\naté ${round.head_ref}, a ponta de ${review.source.head} ao abrir esta rodada.`;
 
     return (
         <>
@@ -108,8 +153,7 @@ export default function Show({ review, round, files, steps, dependencies, intent
                             {review.repository?.name}
                         </li>
                         <li className="flex items-center gap-2">
-                            <Layers className="text-fg-subtle" aria-hidden="true" />
-                            Rodada {round.number}
+                            <RoundMenu reviewId={review.id} round={round} rounds={rounds} />
                         </li>
                         <li className="flex items-center gap-2" title={commitsHint}>
                             <GitCommitHorizontal className="text-fg-subtle" aria-hidden="true" />
@@ -154,13 +198,23 @@ export default function Show({ review, round, files, steps, dependencies, intent
                             </BaseButton>
                         )}
                         {round.status === 'in_review' && !pending && (
-                            <BaseButton variant="primary" href={`/reviews/${review.id}/batch`}>
+                            <BaseButton variant="primary" href={batchUrl}>
                                 Fechar a rodada
                             </BaseButton>
                         )}
                         {(round.status === 'batch_sent' || round.status === 'closed') && (
-                            <BaseButton variant="primary" href={`/reviews/${review.id}/batch`}>
+                            <BaseButton variant={has_news ? 'secondary' : 'primary'} href={batchUrl}>
                                 {round.status === 'batch_sent' ? 'Ver o lote' : 'Ver o fechamento'}
+                            </BaseButton>
+                        )}
+                        {has_news && (
+                            <BaseButton
+                                variant="primary"
+                                loading={isOpening}
+                                title="Revisar os commits que a branch ganhou depois desta rodada"
+                                onClick={openNextRound}
+                            >
+                                Abrir a rodada {round.number + 1}
                             </BaseButton>
                         )}
                         <Pill tone={review.status === 'open' ? 'accent' : 'neutral'} className="px-3 py-1 text-base">
@@ -280,11 +334,22 @@ export default function Show({ review, round, files, steps, dependencies, intent
                                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                                     <p className="font-medium text-fg">{uncommittedWarning}</p>
                                     <p className="text-fg-muted">
-                                        Para incluí-las, faça o commit na branch e abra uma nova revisão.
+                                        Faça o commit delas na branch, e elas entram na próxima rodada.
                                     </p>
                                     <FileDisclosure files={round.uncommitted_files} />
                                 </div>
                             </div>
+                        )}
+
+                        {requests.length > 0 && (
+                            <ReviewRequests
+                                reviewId={review.id}
+                                round={round}
+                                requests={requests}
+                                steps={steps}
+                                models={models}
+                                isCurrent={rounds.at(-1)?.id === round.id && review.status === 'open'}
+                            />
                         )}
 
                         <ReviewIntent

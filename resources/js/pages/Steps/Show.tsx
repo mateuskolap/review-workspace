@@ -31,6 +31,7 @@ import KeyboardKey from '@/components/KeyboardKey';
 import ProgressBar from '@/components/ProgressBar';
 import Pill from '@/components/Pill';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import RoundMenu from '@/components/RoundMenu';
 import StepConventions from '@/components/StepConventions';
 import StepExplanation from '@/components/StepExplanation';
 import StepList from '@/components/StepList';
@@ -56,6 +57,7 @@ import type {
     Message,
     Review,
     ReviewRound,
+    RoundSummary,
     Step,
     StepLink,
 } from '@/types/models';
@@ -63,6 +65,8 @@ import type {
 interface Props {
     review: Review;
     round: ReviewRound;
+    /** All of the review's, the first one first. */
+    rounds: RoundSummary[];
     steps: Step[];
     dependencies: Dependencies;
     step: Step;
@@ -103,6 +107,7 @@ function enqueue(work: () => Promise<void>): Promise<void> {
 export default function Show({
     review,
     round,
+    rounds,
     steps,
     dependencies,
     step,
@@ -257,6 +262,7 @@ export default function Show({
                     router.reload({
                         only: [
                             'round',
+                            'rounds',
                             'steps',
                             'step',
                             'explanation',
@@ -517,7 +523,7 @@ export default function Show({
                     <h1 className="min-w-0 truncate font-semibold tracking-tight text-fg" title={title}>
                         {title}
                     </h1>
-                    <span className="shrink-0 text-fg-muted">Rodada {round.number}</span>
+                    <RoundMenu reviewId={review.id} round={round} rounds={rounds} />
 
                     {/* The glass merges bodies that sit close, hidden or not: under the full-screen bar, this group
                         would bleed into the bar's own... */}
@@ -537,7 +543,7 @@ export default function Show({
                                 <BaseButton
                                     variant={isOpen ? 'primary' : 'secondary'}
                                     size="sm"
-                                    href={`/reviews/${review.id}/batch`}
+                                    href={`/reviews/${review.id}/batch?round=${round.number}`}
                                 >
                                     {isOpen ? 'Fechar a rodada' : 'Ver o lote'}
                                 </BaseButton>

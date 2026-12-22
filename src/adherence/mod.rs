@@ -5,6 +5,8 @@ mod prompt;
 
 use laravel::model::update;
 
+pub use prompt::script;
+
 use crate::agents::{self, AgentFailed, ClaudeCode, Permissions, Task};
 use crate::jobs::AnalyzeAdherence;
 use crate::models::{Adherence, AdherenceStatus, Repository, Review, ReviewRound, RunPurpose, Step};

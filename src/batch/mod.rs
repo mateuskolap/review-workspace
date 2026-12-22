@@ -3,6 +3,8 @@
 
 mod prompt;
 
+pub use prompt::place;
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -11,14 +13,16 @@ use laravel::model::{create, update};
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::actions::rounds;
 use crate::agents::{self, AgentFailed, ClaudeCode, Draft, Permissions, Progress, Task};
 use crate::config::agents::Agents;
 use crate::git;
 use crate::jobs::Deliver;
 use crate::models::{
     ChangeRequest, Decision, Delivery, DeliveryKind, DeliveryStatus, Repository, RequestStatus, Review, ReviewRound,
-    RoundStatus, RunPurpose, Source, Step,
+    ReviewStatus, RoundStatus, RunPurpose, Source, Step,
 };
+use crate::requests::{self, Asked};
 
 /// How often what the agent does is saved. A batch takes minutes and does a lot, so less often than a chat.
 const SAVE_EVERY: Duration = Duration::from_secs(1);
@@ -60,27 +64,8 @@ impl Destination {
     }
 }
 
-/// The requests the reviewer made in the round, in script order, each with its step.
-pub async fn requests(round: &ReviewRound) -> laravel::Result<Vec<(Step, ChangeRequest)>> {
-    let steps = round.steps().order_by(Step::position).get().await?;
-    let ids: Vec<u64> = steps.iter().map(|step| step.id).collect();
-    let mut requests = ChangeRequest::query()
-        .filter(ChangeRequest::step_id.is_in(&ids))
-        .get()
-        .await?;
-
-    Ok(steps
-        .into_iter()
-        .filter_map(|step| {
-            let index = requests.iter().position(|request| request.step_id == step.id)?;
-
-            Some((step, requests.swap_remove(index)))
-        })
-        .collect())
-}
-
 /// The text of the batch, for the reviewer to edit before it goes.
-pub fn compose(round: &ReviewRound, requests: &[(Step, ChangeRequest)], destination: &Destination) -> String {
+pub fn compose(round: &ReviewRound, requests: &[Asked], destination: &Destination) -> String {
     prompt::batch(round, requests, destination)
 }
 
@@ -102,7 +87,7 @@ pub async fn send(
 
     refuse_undecided(&round).await?;
 
-    let requests = requests(&round).await?;
+    let requests = requests::of_batch(&round).await?;
 
     if requests.is_empty() {
         invalid!(batch => "Esta rodada não tem pedidos para enviar.");
@@ -128,7 +113,7 @@ pub async fn send(
         }
 
         if by_hand {
-            mark_sent(&round).await?;
+            mark_sent(&requests).await?;
         }
 
         create!(Delivery {
@@ -184,20 +169,39 @@ pub async fn ask_to_commit(review: &Review, round: &ReviewRound) -> laravel::Res
     Ok(())
 }
 
-/// Closes a round that asks for nothing.
-pub async fn close(mut round: ReviewRound) -> laravel::Result<()> {
+/// Completes the review from its latest round, once the agent owes nothing. After a batch, that takes the reviewer
+/// giving up on what it didn't do.
+pub async fn complete(mut review: Review, mut round: ReviewRound) -> laravel::Result<()> {
     refuse_undecided(&round).await?;
 
-    if !requests(&round).await?.is_empty() {
-        invalid!(batch => "Esta rodada tem pedidos: envie o lote ao agente para fechá-la.");
+    if requests::has_outstanding(review.id).await? {
+        invalid!(batch => "Ainda há pedidos que o agente não atendeu: envie o lote ou dispense-os para concluir a revisão.");
     }
 
-    update!(round {
-        status: RoundStatus::Closed
-    })
-    .await?;
+    if round.status == RoundStatus::BatchSent {
+        let repository = Repository::find_or_fail(review.repository_id).await?;
 
-    Ok(())
+        if rounds::has_news(&review, &repository, &round) {
+            invalid!(batch => "A branch tem commits que você ainda não revisou: abra a próxima rodada.");
+        }
+    }
+
+    db::transaction(async |_| {
+        if round.status == RoundStatus::InReview {
+            update!(round {
+                status: RoundStatus::Closed
+            })
+            .await?;
+        }
+
+        update!(review {
+            status: ReviewStatus::Completed
+        })
+        .await?;
+
+        Ok(())
+    })
+    .await
 }
 
 /// Whether the agent is working on something the round handed to it.
@@ -209,7 +213,8 @@ pub async fn is_with_agent(round: &ReviewRound) -> laravel::Result<bool> {
         .await
 }
 
-/// Hands the delivery to the agent and follows its work to the end, or records why it did not finish.
+/// Hands the delivery to the agent and follows its work to the end, or records why it did not finish. What the agent
+/// committed goes to a new round right away, unless it left something uncommitted, which that round would miss.
 pub async fn deliver(delivery: Delivery) -> laravel::Result<()> {
     if let Err(error) = apply(delivery.clone()).await {
         tracing::warn!(delivery = delivery.id, %error, "the agent did not finish the delivery");
@@ -219,7 +224,30 @@ pub async fn deliver(delivery: Delivery) -> laravel::Result<()> {
             None => format!("O agente não pôde começar: {error}."),
         };
 
-        fail(delivery, reason).await?;
+        return fail(delivery, reason).await;
+    }
+
+    // The agent's work is done either way, and the reviewer can still open the round...
+    if let Err(error) = open_next_round(&delivery).await {
+        tracing::error!(delivery = delivery.id, %error, "the next round could not be opened");
+    }
+
+    Ok(())
+}
+
+async fn open_next_round(delivery: &Delivery) -> laravel::Result<()> {
+    let round = ReviewRound::find_or_fail(delivery.round_id).await?;
+    let review = Review::find_or_fail(round.review_id).await?;
+    let repository = Repository::find_or_fail(review.repository_id).await?;
+    let destination = Destination::of(&review, &repository).await;
+
+    let has_leftovers = destination
+        .uncommitted_files
+        .iter()
+        .any(|file| !delivery.uncommitted_before.contains(file));
+
+    if !has_leftovers {
+        rounds::open_next(&review, &round).await?;
     }
 
     Ok(())
@@ -275,7 +303,7 @@ async fn apply(mut delivery: Delivery) -> laravel::Result<()> {
     // Once the agent starts, the requests are in its session, even if it doesn't get to the end...
     if let Some(resumed) = &progress.session_id {
         if delivery.kind == DeliveryKind::Batch {
-            mark_sent(&round).await?;
+            mark_sent(&requests::of_batch(&round).await?).await?;
         }
 
         if *resumed != session_id {
@@ -324,7 +352,8 @@ fn check(review: &Review, destination: &Destination) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Every step needs a decision before the round closes, and a doubt is a decision still to make.
+/// Every step needs a decision before the round closes, and a doubt is a decision still to make. So does every request
+/// of the earlier rounds, which goes in the batch or not depending on whether it was met.
 async fn refuse_undecided(round: &ReviewRound) -> laravel::Result<()> {
     let undecided = round
         .steps()
@@ -334,6 +363,15 @@ async fn refuse_undecided(round: &ReviewRound) -> laravel::Result<()> {
 
     if undecided {
         invalid!(batch => "Ainda há passos pendentes ou com dúvida. Decida sobre eles para fechar a rodada.");
+    }
+
+    // Once the batch goes out, they are with the agent again...
+    if round.status == RoundStatus::InReview {
+        let followed = requests::followed_in(round).await?;
+
+        if followed.iter().any(|asked| asked.request.status == RequestStatus::Sent) {
+            invalid!(batch => "Ainda há pedidos da rodada anterior sem avaliação. Avalie-os para fechar a rodada.");
+        }
     }
 
     Ok(())
@@ -359,11 +397,10 @@ async fn last_delivery(round: &ReviewRound) -> laravel::Result<Option<Delivery>>
     round.deliveries().order_by(Delivery::id.desc()).first().await
 }
 
-async fn mark_sent(round: &ReviewRound) -> laravel::Result<()> {
-    let steps = round.steps().get().await?;
-    let ids: Vec<u64> = steps.iter().map(|step| step.id).collect();
+async fn mark_sent(requests: &[Asked]) -> laravel::Result<()> {
+    let ids: Vec<u64> = requests.iter().map(|asked| asked.request.id).collect();
 
-    update!(ChangeRequest::query().filter(ChangeRequest::step_id.is_in(&ids)) {
+    update!(ChangeRequest::query().filter(ChangeRequest::id.is_in(&ids)) {
         status: RequestStatus::Sent,
     })
     .await?;

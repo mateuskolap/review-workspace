@@ -1,18 +1,28 @@
 use laravel::prelude::*;
 
-use super::batch::latest_round;
+use super::batch::page_of;
+use crate::actions::rounds;
 use crate::batch;
-use crate::models::{Review, RoundStatus};
+use crate::models::{Review, ReviewStatus, RoundStatus};
 
-/// Closes the latest round when there is nothing in it to ask the agent for.
+/// Completes the review from its latest round, when there is nothing left to ask the agent for.
 pub async fn store(review: Review) -> laravel::Result<Redirect> {
-    let round = latest_round(&review).await?;
+    let round = rounds::numbered(&review, None).await?;
 
-    if round.status != RoundStatus::InReview {
+    if review.status == ReviewStatus::Completed {
+        laravel::abort!(409, "Esta revisão já foi concluída.");
+    }
+
+    if matches!(round.status, RoundStatus::Analyzing | RoundStatus::Failed) {
         laravel::abort!(409, "Esta rodada não está aberta para revisão.");
     }
 
-    batch::close(round).await?;
+    if batch::is_with_agent(&round).await? {
+        laravel::abort!(409, "O agente ainda está trabalhando nesta rodada.");
+    }
 
-    Ok(redirect!(super::batch::show, &review))
+    let number = round.number;
+    batch::complete(review.clone(), round).await?;
+
+    Ok(page_of(&review, number))
 }

@@ -141,7 +141,17 @@ async fn converse(mut message: Message) -> laravel::Result<()> {
     };
 
     if let Some(session_id) = &conversation.agent_session_id {
-        let resumed = task(prompt::follow_up(&question.content)).resume(session_id);
+        // A round that opened since the last answer has another script and other commits...
+        let prompt = if is_outdated(&conversation, &earlier, &review).await? {
+            [
+                opening(&conversation, &review, &repository).await?,
+                prompt::question(&question.content),
+            ]
+            .concat()
+        } else {
+            prompt::follow_up(&question.content)
+        };
+        let resumed = task(prompt).resume(session_id);
         let (outcome, progress) = run(resumed, &review, &message).await?;
 
         // An agent that fails before it starts no longer has the session (Claude Code deletes old ones), so the
@@ -162,7 +172,21 @@ async fn converse(mut message: Message) -> laravel::Result<()> {
     finish(&mut conversation, &mut message, outcome, progress).await
 }
 
-/// What the agent is told before the first question.
+/// Whether the conversation about the whole review went on without the latest round. The ones about a step never leave
+/// the step's own round.
+async fn is_outdated(conversation: &Conversation, earlier: &[Message], review: &Review) -> laravel::Result<bool> {
+    let Some(last) = earlier.last().filter(|_| conversation.step_id.is_none()) else {
+        return Ok(false);
+    };
+
+    review
+        .rounds()
+        .filter(ReviewRound::created_at.gt(last.created_at))
+        .exists()
+        .await
+}
+
+/// What the agent is told before the first question, and again when another round opens.
 async fn opening(conversation: &Conversation, review: &Review, repository: &Repository) -> laravel::Result<String> {
     if let Some(step_id) = conversation.step_id {
         let step = Step::find_or_fail(step_id).await?;

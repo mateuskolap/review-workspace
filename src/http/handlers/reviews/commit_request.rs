@@ -1,12 +1,13 @@
 use laravel::prelude::*;
 
-use super::batch::latest_round;
+use super::batch::page_of;
+use crate::actions::rounds;
 use crate::batch;
 use crate::models::{Review, RoundStatus};
 
 /// Asks the agent to commit what the batch left uncommitted.
 pub async fn store(review: Review) -> laravel::Result<Redirect> {
-    let round = latest_round(&review).await?;
+    let round = rounds::numbered(&review, None).await?;
 
     if round.status != RoundStatus::BatchSent {
         laravel::abort!(409, "O lote desta rodada ainda não foi enviado.");
@@ -18,5 +19,5 @@ pub async fn store(review: Review) -> laravel::Result<Redirect> {
 
     batch::ask_to_commit(&review, &round).await?;
 
-    Ok(redirect!(super::batch::show, &review))
+    Ok(page_of(&review, round.number))
 }

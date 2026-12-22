@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use laravel::process::Process;
+use laravel::process::{self, FakeResult, Invocation, Process};
 use tempfile::TempDir;
 
 pub mod script;
@@ -83,17 +83,35 @@ impl GitRepository {
     }
 }
 
+/// Git without the machine's settings.
+const GIT_ENV: [(&str, &str); 6] = [
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_AUTHOR_NAME", "Reviewer"),
+    ("GIT_AUTHOR_EMAIL", "reviewer@example.com"),
+    ("GIT_COMMITTER_NAME", "Reviewer"),
+    ("GIT_COMMITTER_EMAIL", "reviewer@example.com"),
+];
+
+/// Runs git for real while the other programs are faked, as a fake answers every command: `.with("git *", real_git)`.
+pub fn real_git(process: &Invocation) -> FakeResult {
+    let output = std::process::Command::new("git")
+        .args(process.arguments())
+        .current_dir(process.path())
+        .envs(GIT_ENV)
+        .output()
+        .expect("git to start");
+
+    process::result()
+        .output(output.stdout)
+        .error_output(output.stderr)
+        .exit_code(output.status.code().unwrap_or(1))
+}
+
 async fn git_in(dir: &Path, args: &[&str]) -> String {
     Process::new(std::iter::once("git").chain(args.iter().copied()))
         .path(dir)
-        .envs([
-            ("GIT_CONFIG_GLOBAL", "/dev/null"),
-            ("GIT_CONFIG_NOSYSTEM", "1"),
-            ("GIT_AUTHOR_NAME", "Reviewer"),
-            ("GIT_AUTHOR_EMAIL", "reviewer@example.com"),
-            ("GIT_COMMITTER_NAME", "Reviewer"),
-            ("GIT_COMMITTER_EMAIL", "reviewer@example.com"),
-        ])
+        .envs(GIT_ENV)
         .run()
         .await
         .expect("git to start")

@@ -26,6 +26,8 @@ import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } fr
 import { toast } from '@/components/liquid-glass/glass-toast';
 import PageHeader from '@/components/PageHeader';
 import Prose from '@/components/Prose';
+import ReviewRequests from '@/components/ReviewRequests';
+import RoundMenu from '@/components/RoundMenu';
 import { cx } from '@/classes';
 import { decisions } from '@/decisions';
 import { formatDateTime } from '@/format';
@@ -34,20 +36,26 @@ import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { plural } from '@/steps';
 import type {
     AgentModel,
-    ChangeRequest,
+    AskedRequest,
     Delivery,
     Destination,
     MessageStatus,
     Review,
     ReviewRound,
+    RoundSummary,
     Step,
 } from '@/types/models';
 
 interface Props {
     review: Review;
     round: ReviewRound;
+    /** All of the review's, the first one first. */
+    rounds: RoundSummary[];
     steps: Step[];
-    requests: ChangeRequest[];
+    /** The requests that go in the batch: the round's own, and the earlier ones that were not met. */
+    requests: AskedRequest[];
+    /** The round's own requests and the earlier ones it answers for, whatever became of them. */
+    asked: AskedRequest[];
     destination: Destination;
     /** The text of the batch: as the panel writes it, or as it was last sent. */
     body: string;
@@ -56,6 +64,8 @@ interface Props {
     /** The agent's name. */
     agent: string;
     models: AgentModel[];
+    /** Whether the branch got something since the round, for the next one to show. */
+    has_news: boolean;
 }
 
 const answerStatus: Record<Delivery['status'], MessageStatus> = {
@@ -69,13 +79,16 @@ const answerStatus: Record<Delivery['status'], MessageStatus> = {
 export default function Batch({
     review,
     round,
+    rounds,
     steps,
     requests,
+    asked,
     destination,
     body,
     deliveries: loaded,
     agent,
     models,
+    has_news,
 }: Props) {
     const [pushed, setPushed] = useState<Record<number, Delivery>>({});
     const [isBusy, setBusy] = useState(false);
@@ -90,6 +103,24 @@ export default function Batch({
     const undecided = steps.filter((step) => step.decision === 'pending' || step.decision === 'doubt');
     const title = `${review.source.head} → ${review.source.base}`;
 
+    // Only the latest round goes on: to another batch, to the next round, or to the end of the review...
+    const latest = rounds.at(-1) ?? round;
+    const isLatest = latest.id === round.id;
+    const isOver = isLatest && !isWithAgent && (round.status === 'batch_sent' || round.status === 'closed');
+    const earlier = asked.filter((request) => request.round.id !== round.id);
+    const isUnevaluated = isOpen && earlier.some((request) => request.status === 'sent');
+    const isOwed = asked.some((request) => request.status !== 'addressed' && request.status !== 'dismissed');
+    const hasLeftovers = destination.uncommitted_files.some(
+        (path) => !(deliveries[0]?.uncommitted_before ?? []).includes(path),
+    );
+    // Without a commit there is no next round, so the batch goes again or the reviewer gives up on it...
+    const isStuck = isOver && round.status === 'batch_sent' && !has_news;
+    const canResend =
+        round.status === 'batch_sent' &&
+        isLatest &&
+        !isWithAgent &&
+        (lastBatch?.status === 'failed' || (isStuck && lastBatch?.status === 'done' && !hasLeftovers && isOwed));
+
     useReviewEvents(review.id, (event) => {
         if (event.type === 'delivery') {
             setPushed((current) => ({ ...current, [event.delivery.id]: event.delivery }));
@@ -99,7 +130,7 @@ export default function Batch({
         const mayHaveEnded = event.type === 'resync' && isWithAgent;
 
         // An open round keeps the text being written...
-        if (hasEnded || mayHaveEnded || (event.type === 'round' && !isOpen)) {
+        if (hasEnded || mayHaveEnded || event.type === 'evaluation' || (event.type === 'round' && !isOpen)) {
             router.reload();
         }
     });
@@ -130,13 +161,23 @@ export default function Batch({
             body={body}
             agent={agent}
             models={models}
-            canSend={undecided.length === 0}
+            canSend={undecided.length === 0 && !isUnevaluated}
             hasSession={review.agent_session_id !== null}
             hasFolder={destination.folder !== null}
             isRetry={!isOpen}
             isBusy={isBusy}
             onSend={send}
         />
+    );
+
+    const completeButton = (
+        <BaseButton
+            variant="primary"
+            loading={isBusy}
+            onClick={() => post('closure', {}, 'Não foi possível concluir a revisão.')}
+        >
+            Concluir a revisão
+        </BaseButton>
     );
 
     return (
@@ -164,8 +205,7 @@ export default function Batch({
                             {review.repository?.name}
                         </li>
                         <li className="flex items-center gap-2">
-                            <Layers className="text-fg-subtle" aria-hidden="true" />
-                            Rodada {round.number}
+                            <RoundMenu reviewId={review.id} round={round} rounds={rounds} />
                         </li>
                     </ul>
                 }
@@ -184,47 +224,137 @@ export default function Batch({
 
                         {isOpen && undecided.length > 0 && <Undecided reviewId={review.id} steps={undecided} />}
 
+                        {isOpen && earlier.length > 0 && (
+                            <>
+                                {isUnevaluated && round.evaluation_status !== 'generating' && (
+                                    <Notice title="Há pedidos sem avaliação.">
+                                        <p className="text-fg-muted">
+                                            Eles impedem o fechamento. Diga se cada um foi atendido, ou dispense-o.
+                                        </p>
+                                    </Notice>
+                                )}
+                                <ReviewRequests
+                                    reviewId={review.id}
+                                    round={round}
+                                    requests={earlier}
+                                    steps={steps}
+                                    models={models}
+                                    isCurrent={isLatest}
+                                />
+                            </>
+                        )}
+
                         {isOpen && requests.length > 0 && editor}
 
-                        {isOpen && requests.length === 0 && undecided.length === 0 && (
+                        {isOpen && requests.length === 0 && undecided.length === 0 && !isUnevaluated && (
                             <EmptyState
                                 icon={CircleCheck}
                                 title="Nenhum pedido nesta rodada"
-                                description="Não há nada para o agente corrigir. Ao fechar a rodada, as decisões não mudam mais."
+                                description="Não há nada para o agente corrigir. Ao concluir a revisão, as decisões não mudam mais."
                             >
-                                <BaseButton
-                                    variant="primary"
-                                    loading={isBusy}
-                                    onClick={() => post('closure', {}, 'Não foi possível fechar a rodada.')}
-                                >
-                                    Fechar a rodada
-                                </BaseButton>
+                                {completeButton}
                             </EmptyState>
                         )}
 
                         {round.status === 'closed' && (
                             <EmptyState
                                 icon={CircleCheck}
-                                title="Rodada fechada"
-                                description="Nenhum passo teve pedido de alteração ou de reversão."
-                            />
+                                title={
+                                    isLatest && review.status === 'completed' ? 'Revisão concluída' : 'Rodada fechada'
+                                }
+                                description="Não ficou nenhum pedido para o agente."
+                            >
+                                {isLatest && review.status === 'open' && !has_news && completeButton}
+                            </EmptyState>
                         )}
 
                         {deliveries.map((delivery) => (
                             <Handed key={delivery.id} delivery={delivery} agent={agent} models={models} />
                         ))}
 
-                        {!isWithAgent && deliveries.length > 0 && destination.uncommitted_files.length > 0 && (
-                            <Leftovers
-                                files={destination.uncommitted_files}
-                                before={deliveries[0].uncommitted_before}
-                                canAsk={review.agent_session_id !== null && lastBatch?.status !== 'by_hand'}
-                                isBusy={isBusy}
-                                onAsk={() => post('commit-request', {}, 'Não foi possível pedir o commit.')}
+                        {isLatest &&
+                            !isWithAgent &&
+                            deliveries.length > 0 &&
+                            destination.uncommitted_files.length > 0 && (
+                                <Leftovers
+                                    files={destination.uncommitted_files}
+                                    before={deliveries[0].uncommitted_before}
+                                    canAsk={review.agent_session_id !== null && lastBatch?.status !== 'by_hand'}
+                                    isBusy={isBusy}
+                                    onAsk={() => post('commit-request', {}, 'Não foi possível pedir o commit.')}
+                                />
+                            )}
+
+                        {!isLatest && (
+                            <NextStep
+                                title={`A rodada ${latest.number} já foi aberta`}
+                                description="Ela mostra só o que mudou depois desta."
+                            >
+                                <BaseButton variant="primary" href={`/reviews/${review.id}`}>
+                                    Ir para a rodada {latest.number}
+                                </BaseButton>
+                            </NextStep>
+                        )}
+
+                        {isOver && has_news && (
+                            <NextStep
+                                title="A branch tem commits novos"
+                                description={`A rodada ${round.number + 1} mostra só o que mudou depois desta${
+                                    review.status === 'completed' ? ', e a revisão volta a ficar aberta' : ''
+                                }.`}
+                            >
+                                <BaseButton
+                                    variant="primary"
+                                    loading={isBusy}
+                                    onClick={() => post('rounds', {}, 'Não foi possível abrir a rodada.')}
+                                >
+                                    Abrir a rodada {round.number + 1}
+                                </BaseButton>
+                            </NextStep>
+                        )}
+
+                        {isStuck && review.status === 'completed' && (
+                            <NextStep
+                                title="Revisão concluída"
+                                description="Se a branch ganhar commits novos, dá para abrir outra rodada."
                             />
                         )}
 
-                        {round.status === 'batch_sent' && lastBatch?.status === 'failed' && !isWithAgent && editor}
+                        {isStuck && review.status === 'open' && (
+                            <>
+                                <NextStep
+                                    title={
+                                        lastBatch?.status === 'by_hand'
+                                            ? 'Esperando os commits do agente'
+                                            : 'Ainda não há commits novos na branch'
+                                    }
+                                    description={
+                                        isOwed
+                                            ? `A próxima rodada se abre com o que for commitado em ${destination.branch}. Para concluir a revisão sem isso, dispense os pedidos.`
+                                            : 'Nenhum pedido ficou por atender.'
+                                    }
+                                >
+                                    <BaseButton
+                                        icon={<RotateCw />}
+                                        variant={isOwed ? 'secondary' : 'ghost'}
+                                        onClick={() => router.reload()}
+                                    >
+                                        Conferir de novo
+                                    </BaseButton>
+                                    {!isOwed && completeButton}
+                                </NextStep>
+                                <ReviewRequests
+                                    reviewId={review.id}
+                                    round={round}
+                                    requests={asked.filter((request) => request.status !== 'addressed')}
+                                    steps={steps}
+                                    models={models}
+                                    isCurrent
+                                />
+                            </>
+                        )}
+
+                        {canResend && editor}
                     </div>
 
                     <aside
@@ -251,6 +381,22 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
                 {children}
             </div>
         </div>
+    );
+}
+
+/** Where the review goes from a round that is over. */
+function NextStep({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
+    return (
+        <section
+            aria-label="Próxima rodada"
+            className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card bg-fill px-5 py-4"
+        >
+            <div className="flex min-w-0 flex-1 basis-72 flex-col gap-0.5">
+                <h2 className="font-medium text-fg">{title}</h2>
+                <p className="text-fg-muted">{description}</p>
+            </div>
+            {children && <div className="flex flex-wrap items-center gap-3">{children}</div>}
+        </section>
     );
 }
 

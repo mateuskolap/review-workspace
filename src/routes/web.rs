@@ -25,6 +25,9 @@ pub fn routes(route: &mut Router) {
     resource!(reviews::batch::{show, store}).single();
     resource!(reviews::commit_request::{store}).single();
     resource!(reviews::closure::{store}).single();
+    resource!(reviews::rounds::{store});
+    resource!(reviews::evaluation::{store}).single();
+    resource!(reviews::change_requests::{update});
 
     resource!(reviews::steps::{show});
     resource!(reviews::steps::explanation::{store}).single();

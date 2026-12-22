@@ -26,6 +26,10 @@ pub struct ReviewRound {
     pub adherence_status: Option<AdherenceStatus>,
     /// Why the last analysis failed, for the reviewer.
     pub adherence_error: Option<String>,
+    /// Where the check of the earlier requests is; none in a round with no earlier requests.
+    pub evaluation_status: Option<EvaluationStatus>,
+    /// Why the last check failed, for the reviewer.
+    pub evaluation_error: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -53,6 +57,14 @@ pub enum RoundStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum AdherenceStatus {
+    Generating,
+    Ready,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum EvaluationStatus {
     Generating,
     Ready,
     Failed,

@@ -1,10 +1,13 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
+use super::PickedRound;
 use super::steps::explanation::OfferedModel;
+use crate::actions::rounds;
 use crate::agents::{Agent, ClaudeCode};
 use crate::batch::{self, Destination};
-use crate::models::{Delivery, DeliveryKind, DeliveryStatus, Review, ReviewRound, RoundStatus, Step};
+use crate::models::{Delivery, DeliveryKind, DeliveryStatus, Repository, Review, ReviewRound, RoundStatus, Step};
+use crate::requests;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -21,13 +24,14 @@ pub struct Batch {
     pub by_hand: Option<bool>,
 }
 
-/// The end of the latest round: what was decided, the batch to send, and what the agent did with it.
-pub async fn show(mut review: Review) -> laravel::Result<Page> {
+/// The end of a round: what was decided, the batch to send, and what the agent did with it.
+pub async fn show(mut review: Review, Query(picked): Query<PickedRound>) -> laravel::Result<Page> {
     review.load(Review::repository).await?;
 
-    let round = latest_round(&review).await?;
+    let round = rounds::numbered(&review, picked.round).await?;
     let steps = round.steps().order_by(Step::position).get().await?;
-    let requests = batch::requests(&round).await?;
+    let requests = requests::of_batch(&round).await?;
+    let asked = requests::around(&round).await?;
     let destination = Destination::of(&review, &review.repository).await;
     let deliveries = round.deliveries().order_by(Delivery::id).get().await?;
 
@@ -36,23 +40,26 @@ pub async fn show(mut review: Review) -> laravel::Result<Page> {
         Some(last) => last.body.clone(),
         None => batch::compose(&round, &requests, &destination),
     };
-    let requests: Vec<_> = requests.into_iter().map(|(_, request)| request).collect();
+    let has_news = rounds::has_news(&review, &review.repository, &round);
+    let rounds = rounds::summaries(review.id).await?;
     let claude = ClaudeCode::configured();
     let (agent, models) = (claude.name(), claude.models());
 
     Ok(inertia::render(
         "Reviews/Batch",
-        props! { review, round, steps, requests, destination, body, deliveries, agent, models },
+        props! {
+            review, round, rounds, steps, requests, asked, destination, body, deliveries, agent, models, has_news
+        },
     ))
 }
 
 /// Sends the round's requests to the agent, or records that the reviewer did.
 pub async fn store(review: Review, Valid(form): Valid<Batch>) -> laravel::Result<Redirect> {
-    let round = latest_round(&review).await?;
+    let round = rounds::numbered(&review, None).await?;
 
     let can_send = match round.status {
         RoundStatus::InReview => true,
-        RoundStatus::BatchSent => last_batch_failed(&round).await?,
+        RoundStatus::BatchSent => did_nothing(&review, &round).await?,
         _ => false,
     };
 
@@ -61,20 +68,19 @@ pub async fn store(review: Review, Valid(form): Valid<Batch>) -> laravel::Result
     }
 
     let by_hand = form.by_hand.unwrap_or(false);
+    let number = round.number;
     batch::send(&review, round, form.body.trim(), form.model.as_deref(), by_hand).await?;
 
-    Ok(redirect!(show, &review))
+    Ok(page_of(&review, number))
 }
 
-pub(super) async fn latest_round(review: &Review) -> laravel::Result<ReviewRound> {
-    review
-        .rounds()
-        .order_by(ReviewRound::number.desc())
-        .first_or_fail()
-        .await
+/// The page of the round's end. It names the round, so the next one doesn't take its place while the reviewer reads.
+pub(super) fn page_of(review: &Review, number: u32) -> Redirect {
+    redirect!(show, review).with_query([("round", number)])
 }
 
-async fn last_batch_failed(round: &ReviewRound) -> laravel::Result<bool> {
+/// Whether the batch can go again: the agent failed, or ended without a commit for the next round to show.
+async fn did_nothing(review: &Review, round: &ReviewRound) -> laravel::Result<bool> {
     let last = round
         .deliveries()
         .filter(Delivery::kind.eq(DeliveryKind::Batch))
@@ -82,5 +88,13 @@ async fn last_batch_failed(round: &ReviewRound) -> laravel::Result<bool> {
         .first()
         .await?;
 
-    Ok(last.is_some_and(|delivery| delivery.status == DeliveryStatus::Failed))
+    match last.map(|delivery| delivery.status) {
+        Some(DeliveryStatus::Failed) => Ok(true),
+        Some(DeliveryStatus::Done) => {
+            let repository = Repository::find_or_fail(review.repository_id).await?;
+
+            Ok(!rounds::has_news(review, &repository, round))
+        }
+        _ => Ok(false),
+    }
 }

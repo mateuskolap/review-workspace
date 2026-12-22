@@ -7,7 +7,8 @@ use app::http::handlers::reviews::{self, batch};
 use app::jobs::Deliver;
 use app::models::{
     ChangeRequest, ChangeType, Decision, Delivery, DeliveryKind, DeliveryStatus, Repository, RequestKind,
-    RequestStatus, Review, ReviewRound, ReviewedAgent, RoundStatus, Source, SourceType, Step, StepKind, SymbolKind,
+    RequestStatus, Review, ReviewRound, ReviewStatus, ReviewedAgent, RoundStatus, Source, SourceType, Step, StepKind,
+    SymbolKind,
 };
 use laravel::model::{create, update};
 use laravel::process::{self, Invocation};
@@ -15,7 +16,7 @@ use laravel::queue;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::GitRepository;
+use support::{GitRepository, real_git};
 
 /// The session that wrote the code.
 const SESSION: &str = "5b1f0c7e-4d2a-4a8e-9f3b-0c1d2e3f4a5b";
@@ -114,6 +115,11 @@ async fn decided_review() -> laravel::Result<Fixture> {
 impl Fixture {
     fn url(&self) -> String {
         format!("/reviews/{}/batch", self.review.id)
+    }
+
+    /// Where the actions of the page lead: the same page, pinned to the round.
+    fn end_url(&self) -> String {
+        format!("{}?round=1", self.url())
     }
 
     fn commit_url(&self) -> String {
@@ -242,7 +248,7 @@ async fn sending_resumes_the_session_that_wrote_the_code_with_leave_to_edit(app:
     fixture
         .send(&app, &[("body", "Corrija o total."), ("model", "opus")])
         .await
-        .assert_redirect_to_route(batch::show, &fixture.review);
+        .assert_redirect_to(fixture.end_url());
 
     processes.assert_ran_where(|process| {
         option(process, "--resume").as_deref() == Some(SESSION)
@@ -394,7 +400,7 @@ async fn without_a_session_the_reviewer_takes_the_batch_to_the_agent(app: Applic
     fixture
         .send(&app, &[("body", "Corrija o total."), ("by_hand", "true")])
         .await
-        .assert_redirect_to_route(batch::show, &fixture.review);
+        .assert_redirect_to(fixture.end_url());
 
     let delivery = Delivery::query().first_or_fail().await?;
 
@@ -440,7 +446,7 @@ async fn what_the_agent_leaves_uncommitted_shows_and_it_can_be_asked_to_commit(
     app.post(fixture.commit_url())
         .from(&fixture.url())
         .await
-        .assert_redirect_to_route(batch::show, &fixture.review);
+        .assert_redirect_to(fixture.end_url());
 
     let delivery = Delivery::query().order_by(Delivery::id.desc()).first_or_fail().await?;
 
@@ -489,7 +495,7 @@ async fn a_batch_the_agent_never_got_can_be_sent_again(app: Application) -> lara
         "type": "result", "subtype": "error_during_execution", "is_error": true, "session_id": SESSION,
         "errors": [format!("No conversation found with session ID: {SESSION}")],
     })]);
-    let _processes = process::fake().with(
+    let _processes = process::fake().with("git *", real_git).with(
         "*claude *",
         process::sequence([
             process::result().output(missing).exit_code(1),
@@ -514,7 +520,8 @@ async fn a_batch_the_agent_never_got_can_be_sent_again(app: Application) -> lara
     assert_eq!(request_statuses().await?, [RequestStatus::Sent; 2]);
     assert_eq!(Delivery::query().count().await?, 2);
 
-    // Once the agent did it, there is nothing left to send...
+    // Once the agent committed, what is left goes in the next round...
+    fixture.git.commit_files("Fix the total", &[("src/cart.rs", "")]).await;
     fixture
         .send(&app, &[("body", "Corrija o total.")])
         .await
@@ -524,7 +531,7 @@ async fn a_batch_the_agent_never_got_can_be_sent_again(app: Application) -> lara
 }
 
 #[laravel::test]
-async fn a_round_that_asks_for_nothing_just_closes(app: Application) -> laravel::Result<()> {
+async fn a_round_that_asks_for_nothing_closes_and_completes_the_review(app: Application) -> laravel::Result<()> {
     let fixture = decided_review().await?;
     let url = format!("/reviews/{}/closure", fixture.review.id);
 
@@ -543,14 +550,20 @@ async fn a_round_that_asks_for_nothing_just_closes(app: Application) -> laravel:
         .send(&app, &[("body", "Corrija o total.")])
         .await
         .assert_invalid(&["batch"]);
-    app.post(&url)
-        .await
-        .assert_redirect_to_route(batch::show, &fixture.review);
+    app.post(&url).await.assert_redirect_to(fixture.end_url());
 
     assert_eq!(fixture.round_status().await?, RoundStatus::Closed);
+    assert_eq!(
+        Review::find_or_fail(fixture.review.id).await?.status,
+        ReviewStatus::Completed
+    );
     app.post(&url).await.assert_status(409);
 
     // Nor does it close with a doubt...
+    update!(Review::query() {
+        status: ReviewStatus::Open
+    })
+    .await?;
     update!(ReviewRound::query() {
         status: RoundStatus::InReview
     })

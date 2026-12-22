@@ -75,13 +75,16 @@ export default function ReviewIntent({ review, round, steps, intent, adherence, 
                         </div>
                     )}
 
-                    <ReviewAdherence
-                        reviewId={review.id}
-                        round={round}
-                        steps={steps}
-                        adherence={adherence}
-                        models={models}
-                    />
+                    {/* A later round has only the corrections, which say nothing about the whole of what was asked... */}
+                    {round.number === 1 && (
+                        <ReviewAdherence
+                            reviewId={review.id}
+                            round={round}
+                            steps={steps}
+                            adherence={adherence}
+                            models={models}
+                        />
+                    )}
                 </>
             )}
         </section>

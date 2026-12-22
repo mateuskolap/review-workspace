@@ -12,14 +12,16 @@ mod step_link;
 mod user;
 
 pub use agent_run::{AgentRun, AgentRunFactory, RunPurpose, RunStatus};
-pub use change_request::{ChangeRequest, ChangeRequestFactory, RequestKind, RequestStatus};
+pub use change_request::{ChangeRequest, ChangeRequestFactory, Evaluation, RequestKind, RequestStatus};
 pub use convention_finding::{ConventionFinding, ConventionFindingFactory};
 pub use conversation::{Conversation, ConversationFactory};
 pub use delivery::{Delivery, DeliveryFactory, DeliveryKind, DeliveryStatus};
 pub use message::{Message, MessageFactory, MessageRole, MessageStatus, ToolStatus, ToolUse};
 pub use repository::{Repository, RepositoryFactory};
 pub use review::{Intent, Request, Review, ReviewFactory, ReviewStatus, ReviewedAgent, Source, SourceType};
-pub use review_round::{Adherence, AdherenceNote, AdherenceStatus, ReviewRound, ReviewRoundFactory, RoundStatus};
+pub use review_round::{
+    Adherence, AdherenceNote, AdherenceStatus, EvaluationStatus, ReviewRound, ReviewRoundFactory, RoundStatus,
+};
 pub use step::{
     ChangeNote, ChangeType, Decision, Explanation, ExplanationStatus, LineChange, Step, StepFactory, StepKind,
     SymbolKind,
