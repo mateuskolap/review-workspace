@@ -5,7 +5,7 @@ use app::chat;
 use app::jobs::AnswerMessage;
 use app::models::{
     ChangeType, Conversation, Explanation, Message, MessageRole, MessageStatus, Repository, Review, ReviewRound,
-    RoundStatus, Source, SourceType, Step, StepKind, SymbolKind, ToolStatus, ToolUse,
+    RoundPart, RoundStatus, Source, SourceType, Step, StepKind, SymbolKind, ToolStatus, ToolUse,
 };
 use laravel::model::{create, update};
 use laravel::process::{self, Invocation};
@@ -400,6 +400,46 @@ async fn the_review_chat_knows_the_whole_script_and_has_its_own_conversation(app
 
     assert_eq!(of_review[1].content, "Da revisão.");
     assert_eq!(of_step[1].content, "Do passo.");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_review_chat_learns_the_new_numbers_of_the_steps(app: Application) -> laravel::Result<()> {
+    let mut fixture = open_review().await?;
+
+    {
+        let _processes = process::fake().with("*claude *", answer(SESSION, "O retorno."));
+        fixture.ask_review(&app, "O que mudou?").await;
+    }
+
+    app.travel(1.minutes());
+    let part = create!(RoundPart {
+        round: &fixture.round,
+        position: 1u32,
+        title: "Retorno de one",
+    })
+    .await?;
+    update!(fixture.step { part_id: part.id }).await?;
+    update!(fixture.round {
+        numbered_at: laravel::now()
+    })
+    .await?;
+    app.travel(1.minutes());
+
+    let processes = process::fake().with("*claude *", answer(SESSION, "Sim."));
+    fixture.ask_review(&app, "E o passo 1?").await;
+    fixture.ask_review(&app, "Só isso?").await;
+
+    processes.assert_ran_where(|process| {
+        let prompt = input(process);
+
+        option(process, "--resume").as_deref() == Some(SESSION)
+            && prompt.contains("A numeração dos passos mudou")
+            && prompt.contains("### Parte 1: Retorno de one\n\n1. `one`")
+            && prompt.contains("E o passo 1?")
+    });
+    processes.assert_ran_where(|process| input(process).starts_with("Só isso?"));
 
     Ok(())
 }

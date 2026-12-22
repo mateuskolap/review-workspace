@@ -35,6 +35,8 @@ pub fn routes(route: &mut Router) {
     resource!(reviews::closure::{store}).single();
     resource!(reviews::rounds::{store}).middleware(LimitBody::megabytes(PATCH_LIMIT));
     resource!(reviews::evaluation::{store}).single();
+    resource!(reviews::split::{update}).single();
+    resource!(reviews::part_titles::{store}).single();
     resource!(reviews::change_requests::{update});
 
     resource!(reviews::steps::{show});

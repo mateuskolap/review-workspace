@@ -2,7 +2,9 @@ use std::fmt::Write;
 
 use crate::adherence::script;
 use crate::explanations::{PATCH_ONLY, change_label};
-use crate::models::{ConventionFinding, Message, MessageRole, Repository, Review, ReviewRound, Source, Step};
+use crate::models::{
+    ConventionFinding, Message, MessageRole, Repository, Review, ReviewRound, RoundPart, Source, Step,
+};
 use crate::sessions::TALKING;
 
 /// The message that opens the conversation about a step: `description` is the same the explanation gets.
@@ -53,7 +55,13 @@ pub fn about_step(step: &Step, head_ref: Option<&str>, description: &str, findin
 /// The message that opens the conversation about the whole review: the script goes whole, and the code is a command
 /// away, since a large diff would cost a lot in a conversation that may not need it. A patch has no commits to read it
 /// from, so its code goes along.
-pub fn about_review(review: &Review, repository: &Repository, round: &ReviewRound, steps: &[Step]) -> String {
+pub fn about_review(
+    review: &Review,
+    repository: &Repository,
+    round: &ReviewRound,
+    steps: &[Step],
+    parts: &[RoundPart],
+) -> String {
     let change = match &review.source {
         Source::Branches { base, head } => format!("a branch `{head}` contra a `{base}`"),
         Source::Patch { name } => format!("um patch, \"{name}\""),
@@ -83,7 +91,29 @@ pub fn about_review(review: &Review, repository: &Repository, round: &ReviewRoun
         );
     }
 
+    if round.numbered_at.is_some() {
+        prompt.push_str(
+            "A numeração dos passos mudou desde que a rodada foi aberta. Vale a que está aqui, e não a que tiver \
+             aparecido antes na conversa.\n\n",
+        );
+    }
+
+    let mut part_id = None;
+
     for step in steps {
+        if step.part_id != part_id
+            && let Some(part) = parts.iter().find(|part| Some(part.id) == step.part_id)
+        {
+            let title = part
+                .title
+                .as_deref()
+                .map(|title| format!(": {title}"))
+                .unwrap_or_default();
+            let _ = writeln!(prompt, "\n### Parte {}{title}\n", part.position);
+        }
+
+        part_id = step.part_id;
+
         let _ = write!(
             prompt,
             "{}. `{}` em {} ({}, linhas alteradas: {})",

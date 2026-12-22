@@ -1,7 +1,7 @@
 mod support;
 
 use app::http::handlers::repositories;
-use app::models::{Repository, Review, ReviewRound};
+use app::models::{Repository, RepositorySettings, Review, ReviewRound};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use support::GitRepository;
@@ -50,7 +50,7 @@ async fn a_valid_path_registers_the_repository_and_returns_to_the_page_it_came_f
     assert_eq!(registered.name, "project");
     assert_eq!(registered.path, repository.path());
     assert_eq!(registered.default_branch, "main");
-    assert_eq!(registered.settings, json!({}));
+    assert_eq!(registered.settings, RepositorySettings::default());
 
     Ok(())
 }
@@ -190,6 +190,50 @@ async fn a_moved_repository_can_point_at_its_new_path(app: Application) -> larav
         .assert_redirect_back_without_errors();
 
     assert_eq!(Repository::find_or_fail(registered.id).await?.path, moved.path());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_repository_has_its_own_limits_for_a_large_round(app: Application) -> laravel::Result<()> {
+    let git = GitRepository::new().await;
+    let registered = create!(Repository {
+        name: "project",
+        path: git.path(),
+        default_branch: "main",
+    })
+    .await?;
+    let save = |settings: Option<serde_json::Value>| {
+        let mut form = json!({ "path": git.path(), "name": "project", "default_branch": "main" });
+
+        if let Some(settings) = settings {
+            form["settings"] = settings;
+        }
+
+        app.put(format!("/repositories/{}", registered.id))
+            .from("/repositories")
+            .json(form)
+    };
+    let settings = async || Ok::<_, laravel::Error>(Repository::find_or_fail(registered.id).await?.settings);
+
+    assert_eq!(settings().await?, RepositorySettings::default());
+
+    let limits = RepositorySettings {
+        max_steps: 15,
+        max_minutes: 25,
+    };
+
+    save(Some(json!(limits))).await;
+    assert_eq!(settings().await?, limits);
+
+    // A form without them leaves them alone...
+    save(None).await;
+    assert_eq!(settings().await?, limits);
+
+    save(Some(json!({ "max_steps": 0, "max_minutes": 5000 })))
+        .await
+        .assert_invalid(&["settings.max_steps", "settings.max_minutes"]);
+    assert_eq!(settings().await?, limits);
 
     Ok(())
 }

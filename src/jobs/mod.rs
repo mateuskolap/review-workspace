@@ -1,7 +1,7 @@
 use laravel::queue::{Queueable, job};
 
 use crate::models::{Delivery, Message, ReviewRound, Step};
-use crate::{actions, adherence, batch, chat, explanations, requests};
+use crate::{actions, adherence, batch, chat, explanations, parts, requests};
 
 /// Builds the review script of a round from its diff, in the background. Then `model` starts comparing the change with
 /// what was asked for: in the agent's session, for the first round, or in the last batch, for the ones after it. The
@@ -127,6 +127,28 @@ impl EvaluateRequests {
         tracing::error!(round = self.round.id, %error, "the requests could not be evaluated");
 
         requests::fail(self.round, "A avaliação foi interrompida antes de terminar.").await
+    }
+}
+
+/// Names the parts of a round the reviewer divided.
+#[derive(Queueable)]
+pub struct TitleParts {
+    pub round: ReviewRound,
+    pub model: String,
+}
+
+// As above, the time limit is the agent's own...
+#[job(timeout = 1.hours())]
+impl TitleParts {
+    async fn handle(self) -> laravel::Result<()> {
+        parts::title(self.round, &self.model).await
+    }
+
+    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
+        tracing::error!(round = self.round.id, %error, "the parts could not be named");
+
+        let parts = parts::of(&self.round).await?;
+        parts::fail(&parts, "A geração dos títulos foi interrompida antes de terminar.").await
     }
 }
 
