@@ -58,7 +58,7 @@ async fn open_review(app: &Application, repository: &Repository) -> laravel::Res
 }
 
 #[laravel::test]
-async fn a_review_is_explained_with_the_picked_model(app: Application) -> laravel::Result<()> {
+async fn a_review_is_opened_with_the_picked_model(app: Application) -> laravel::Result<()> {
     let (_git, repository) = repository_with_feature().await;
     let queue = queue::fake();
     let open_with = |model: &'static str| {

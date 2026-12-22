@@ -41,7 +41,7 @@ pub struct Task {
     pub output_schema: Option<Value>,
     /// The model to run, one of [`Agent::models`]; the agent's own default when none.
     pub model: Option<String>,
-    /// Whether nobody is waiting for it, so it leaves a place free for the tasks the reviewer asks for.
+    /// Whether it starts on its own, so it leaves a place free for the tasks the reviewer asks for.
     pub in_background: bool,
 }
 

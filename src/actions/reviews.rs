@@ -17,7 +17,7 @@ use crate::sessions;
 /// Opens a review of what `head` changed since it diverged from `base`, with round 1 holding the snapshot of
 /// that change, which a job then analyzes into steps. Branches that can't be compared, or that already have a review
 /// in this repository, are rejected as validation errors on `base` or `head`. With `session_id`, what was asked in that
-/// session of the agent is imported as the intent of the change. `model` compares the change with that intent and explains the steps, once there are any.
+/// session of the agent is imported as the intent of the change. `model` compares the change with that intent, once there are steps.
 pub async fn open(
     repository: &Repository,
     base: &str,
@@ -115,8 +115,8 @@ pub async fn open(
 }
 
 /// Deletes a review with its rounds, steps, requests, chats, and runs of the agent, which go along in the database.
-/// It is refused while a job works on the review, so the job is never left writing to what is gone. What the AI does on
-/// its own as a review opens is the exception, as it would hold the review for long: it stops once the review is gone.
+/// It is refused while a job works on the review, so the job is never left writing to what is gone. The adherence, which
+/// starts on its own, and the explanations don't hold it: what they bring is dropped once the review is gone.
 pub async fn delete(review: Review) -> laravel::Result<()> {
     if is_in_progress(&review).await? {
         invalid!(review => "A revisão está sendo analisada ou a IA ainda está respondendo nela. Espere terminar para excluir.");

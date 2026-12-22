@@ -1,4 +1,4 @@
-import { CircleAlert, Clock, Sparkles } from 'lucide-react';
+import { CircleAlert, Sparkles } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 import Spinner from '@/components/Spinner';
@@ -13,7 +13,6 @@ export interface ExplanationStyle {
 
 /** How each state of a step's explanation shows in the script. */
 export const explanationStatuses: Record<ExplanationStatus, ExplanationStyle> = {
-    queued: { label: 'Explicação na fila', icon: Clock, className: 'text-fg-subtle' },
     generating: {
         label: 'Gerando a explicação',
         icon: Spinner,

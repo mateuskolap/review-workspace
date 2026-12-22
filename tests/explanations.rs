@@ -2,9 +2,9 @@ mod support;
 
 use app::explanations;
 use app::http::handlers::reviews::steps;
-use app::jobs::{AnalyzeRound, ExplainScript, ExplainStep};
+use app::jobs::{AnalyzeRound, ExplainStep};
 use app::models::{
-    AgentRun, ChangeNote, ChangeType, Explanation, ExplanationStatus, Intent, LineChange, Repository, Request, Review,
+    ChangeNote, ChangeType, Explanation, ExplanationStatus, Intent, LineChange, Repository, Request, Review,
     ReviewRound, RoundStatus, Step, StepKind, SymbolKind,
 };
 use laravel::model::{create, update};
@@ -147,35 +147,11 @@ fn option(process: &Invocation, flag: &str) -> Option<String> {
     arguments.get(position + 1).cloned()
 }
 
-/// A round open for review with `count` steps waiting for their explanations, in a repository that can't be read.
-async fn waiting_round(count: u32) -> laravel::Result<ReviewRound> {
-    let round = ReviewRound::factory().create().await?;
-
-    for position in 1..=count {
-        Step::factory()
-            .for_(Step::round, &round)
-            .state(move |step, _| step.position(position).explanation_status(ExplanationStatus::Queued))
-            .create()
-            .await?;
-    }
-
-    Ok(round)
-}
-
-async fn statuses(round: &ReviewRound) -> laravel::Result<Vec<Option<ExplanationStatus>>> {
-    let steps = round.steps().order_by(Step::position).get().await?;
-
-    Ok(steps.into_iter().map(|step| step.explanation_status).collect())
-}
-
 #[laravel::test]
-async fn the_script_is_explained_in_order_once_it_is_ready(app: Application) -> laravel::Result<()> {
+async fn no_step_is_explained_until_the_reviewer_asks(app: Application) -> laravel::Result<()> {
     let (_git, repository) = repository_with_feature().await;
     let (_review, round) = analyzed_review(&app, &repository).await?;
-    let processes = process::fake().with(
-        "*claude *",
-        answer(json!({ "summary": "Muda o cálculo.", "changes": {}, "impacts": [] })),
-    );
+    let queue = queue::fake();
 
     app.job(AnalyzeRound {
         round: round.clone(),
@@ -184,76 +160,20 @@ async fn the_script_is_explained_in_order_once_it_is_ready(app: Application) -> 
     .await
     .assert_succeeded();
 
-    // The lockfile, which comes first, never goes to the AI...
-    assert_eq!(
-        statuses(&round).await?,
-        [None, Some(ExplanationStatus::Ready), Some(ExplanationStatus::Ready)]
-    );
-    assert_eq!(AgentRun::query().count().await?, 2);
-    processes.assert_ran_where(|process| {
-        option(process, "--model").as_deref() == Some("haiku")
-            && input(process).contains("- Símbolo: `one` (function)")
-            && input(process).contains("- Passo 2, `helper` (src/lib.rs): Muda o cálculo.")
-    });
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn the_script_gives_up_after_three_failures_in_a_row(_app: Application) -> laravel::Result<()> {
-    let round = waiting_round(5).await?;
-
-    explanations::explain_script(round.id, "sonnet", 0).await?;
-
-    let failed = Some(ExplanationStatus::Failed);
-    assert_eq!(statuses(&round).await?, [failed, failed, failed, None, None]);
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn a_round_that_closes_stops_its_explanations(_app: Application) -> laravel::Result<()> {
-    let mut round = waiting_round(2).await?;
-    let queue = queue::fake();
-    update!(round {
-        status: RoundStatus::Closed
-    })
-    .await?;
-
-    explanations::explain_script(round.id, "sonnet", 0).await?;
-
-    assert_eq!(statuses(&round).await?, [None, None]);
+    let steps = round.steps().get().await?;
+    assert!(!steps.is_empty());
+    assert!(steps.iter().all(|step| step.explanation_status.is_none()));
     queue.assert_nothing_pushed();
 
     Ok(())
 }
 
 #[laravel::test]
-async fn a_step_can_be_explained_ahead_of_its_turn(app: Application) -> laravel::Result<()> {
-    let round = waiting_round(2).await?;
-    let review = Review::find_or_fail(round.review_id).await?;
-    let steps = round.steps().order_by(Step::position).get().await?;
-    let queue = queue::fake();
-
-    app.post(explanation_url(&review, &steps[0]))
-        .form([("model", "opus")])
-        .await
-        .assert_redirect_to_route(steps::show, (&review, &steps[0]));
-    explanations::explain_script(round.id, "sonnet", 0).await?;
-
-    queue.assert_pushed_where::<ExplainStep>(|job| job.step.id == steps[0].id && job.model == "opus");
-    queue.assert_pushed_where::<ExplainScript>(|job| job.step.id == steps[1].id && job.model == "sonnet");
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn an_explanation_stops_quietly_when_its_review_is_deleted(_app: Application) -> laravel::Result<()> {
-    let round = waiting_round(2).await?;
-    let step = round.steps().order_by(Step::position).first_or_fail().await?;
-    Review::find_or_fail(round.review_id).await?.delete().await?;
+    let (review, _round, step) = open_review(StepKind::Symbol).await?;
+    review.delete().await?;
 
-    explanations::explain_in_turn(step, "sonnet", 0).await?;
+    explanations::explain(step, "sonnet").await?;
 
     assert_eq!(Step::query().count().await?, 0);
 

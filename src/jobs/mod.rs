@@ -4,7 +4,7 @@ use crate::models::{Message, ReviewRound, Step};
 use crate::{actions, adherence, chat, explanations};
 
 /// Builds the review script of a round from its diff, in the background. Then `model` starts comparing the change with
-/// what was asked for, and explaining the script.
+/// what was asked for; the steps wait for the reviewer to ask about them.
 #[derive(Queueable)]
 pub struct AnalyzeRound {
     pub round: ReviewRound,
@@ -23,10 +23,6 @@ impl AnalyzeRound {
 
             let round = ReviewRound::find_or_fail(round_id).await?;
             adherence::fail(round, "A análise não pôde começar.").await?;
-        }
-
-        if let Err(error) = explanations::explain_script(round_id, &self.model, 0).await {
-            tracing::error!(round = round_id, %error, "the script could not start being explained");
         }
 
         Ok(())
@@ -57,31 +53,6 @@ impl ExplainStep {
         tracing::error!(step = self.step.id, %error, "the step could not be explained");
 
         explanations::fail(self.step, "A explicação foi interrompida antes de terminar.").await
-    }
-}
-
-/// Explains a step of a script whose turn has come, and goes on to the next one.
-#[derive(Queueable)]
-pub struct ExplainScript {
-    pub step: Step,
-    pub model: String,
-    /// How many steps right before this one failed.
-    pub failures: u32,
-}
-
-// As above, the time limit is the agent's own...
-#[job(timeout = 1.hours())]
-impl ExplainScript {
-    async fn handle(self) -> laravel::Result<()> {
-        explanations::explain_in_turn(self.step, &self.model, self.failures).await
-    }
-
-    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
-        tracing::error!(step = self.step.id, %error, "the step could not be explained");
-
-        let round_id = self.step.round_id;
-        explanations::fail(self.step, "A explicação foi interrompida antes de terminar.").await?;
-        explanations::explain_script(round_id, &self.model, self.failures + 1).await
     }
 }
 

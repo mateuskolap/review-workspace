@@ -1,6 +1,5 @@
-//! The AI's explanation of the steps of a review script, checked against the repository's conventions along the way. Once
-//! the script is ready its steps are explained on their own, one after the other, and the reviewer may ask for any of
-//! them sooner, or again with another model.
+//! The AI's explanation of a step of a review script, checked against the repository's conventions along the way. Made
+//! only when the reviewer asks for it, with the model they picked.
 
 mod prompt;
 
@@ -14,17 +13,12 @@ use crate::actions;
 use crate::agents::{self, Agent, AgentFailed, ClaudeCode, Permissions, Task};
 use crate::conventions::{self, Document};
 use crate::git::CommitFiles;
-use crate::jobs::{ExplainScript, ExplainStep};
+use crate::jobs::ExplainStep;
 use crate::models::{
-    ConventionFinding, Explanation, ExplanationStatus, Repository, Review, ReviewRound, RoundStatus, RunPurpose, Step,
-    StepKind,
+    ConventionFinding, Explanation, ExplanationStatus, Repository, Review, ReviewRound, RunPurpose, Step, StepKind,
 };
 use prompt::Violation;
 pub use prompt::{change_label, describe_intent};
-
-/// How many steps in a row may fail before the rest of the script is left alone: by then the reason is likely the same
-/// for all, such as a usage limit.
-const MAX_FAILURES: u32 = 3;
 
 /// Whether `model` is one the reviewer may pick for the AI's tasks.
 pub fn offers(model: &str) -> bool {
@@ -39,7 +33,7 @@ pub fn default_model() -> &'static str {
     ClaudeCode::configured().models()[0].id
 }
 
-/// Starts explaining the step in the background with `model`, ahead of the ones waiting for their turn.
+/// Starts explaining the step in the background with `model`.
 pub async fn request(mut step: Step, model: &str) -> laravel::Result<Step> {
     update!(step {
         explanation_status: ExplanationStatus::Generating,
@@ -57,75 +51,10 @@ pub async fn request(mut step: Step, model: &str) -> laravel::Result<Step> {
     Ok(step)
 }
 
-/// Starts explaining the next step of the round's script that waits for its turn, if any. Each step starts the next one
-/// as it ends, so the queue never fills up with a whole script, and a round that closes or goes away stops it.
-/// `failures` counts the steps right before it that failed.
-pub async fn explain_script(round_id: u64, model: &str, failures: u32) -> laravel::Result<()> {
-    let waiting = || {
-        Step::query()
-            .filter(Step::round_id.eq(round_id))
-            .filter(Step::explanation_status.eq(ExplanationStatus::Queued))
-    };
-
-    let is_open = ReviewRound::query()
-        .filter(ReviewRound::id.eq(round_id))
-        .filter(ReviewRound::status.eq(RoundStatus::InReview))
-        .exists()
-        .await?;
-
-    if !is_open || failures >= MAX_FAILURES {
-        update!(waiting() {
-            explanation_status: None::<ExplanationStatus>
-        })
-        .await?;
-
-        return Ok(());
-    }
-
-    while let Some(step) = waiting().order_by(Step::position).first().await? {
-        // The reviewer may ask for this very step at the same time...
-        let taken = update!(waiting().filter(Step::id.eq(step.id)) {
-            explanation_status: ExplanationStatus::Generating,
-        })
-        .await?;
-
-        if taken > 0 {
-            return ExplainScript {
-                step,
-                model: model.to_owned(),
-                failures,
-            }
-            .dispatch()
-            .await
-            .map(drop);
-        }
-    }
-
-    Ok(())
-}
-
-/// Asks the agent to explain the step, for the reviewer who waits for it, and saves the explanation, or why it could not
-/// be made.
+/// Asks the agent to explain the step and saves the explanation, or why it could not be made.
 pub async fn explain(step: Step, model: &str) -> laravel::Result<()> {
-    make(step, model, false).await.map(drop)
-}
-
-/// Explains a step of the script whose turn has come, and goes on to the next one.
-pub async fn explain_in_turn(step: Step, model: &str, failures: u32) -> laravel::Result<()> {
-    let round_id = step.round_id;
-    let is_ready = make(step, model, true).await?;
-
-    explain_script(round_id, model, if is_ready { 0 } else { failures + 1 }).await
-}
-
-/// Explains the step, and says whether it could.
-async fn make(step: Step, model: &str, in_background: bool) -> laravel::Result<bool> {
-    match generate(&step, model, in_background).await {
-        Ok((explanation, findings)) => {
-            save(step, explanation, findings).await?;
-
-            Ok(true)
-        }
+    match generate(&step, model).await {
+        Ok((explanation, findings)) => save(step, explanation, findings).await,
         Err(error) => {
             tracing::warn!(step = step.id, %error, "the step could not be explained");
 
@@ -134,9 +63,7 @@ async fn make(step: Step, model: &str, in_background: bool) -> laravel::Result<b
                 None => format!("Não foi possível gerar a explicação: {error}"),
             };
 
-            fail(step, message).await?;
-
-            Ok(false)
+            fail(step, message).await
         }
     }
 }
@@ -268,7 +195,7 @@ pub async fn context_of(step: &Step) -> laravel::Result<StepContext> {
     })
 }
 
-async fn generate(step: &Step, model: &str, in_background: bool) -> laravel::Result<(Explanation, Vec<Finding>)> {
+async fn generate(step: &Step, model: &str) -> laravel::Result<(Explanation, Vec<Finding>)> {
     let StepContext {
         review,
         repository,
@@ -284,8 +211,7 @@ async fn generate(step: &Step, model: &str, in_background: bool) -> laravel::Res
         Permissions::ReadAndCommands,
     )
     .model(model)
-    .output_schema(prompt::output_schema(&blocks, &conventions, prompt::Size::of(step)))
-    .in_background(in_background);
+    .output_schema(prompt::output_schema(&blocks, &conventions, prompt::Size::of(step)));
 
     let outcome = agents::run(
         &ClaudeCode::configured(),

@@ -26,7 +26,7 @@ impl Slots {
         Self::new(laravel::config().section::<Agents>().max_concurrent_runs)
     }
 
-    /// The places work nobody is waiting for may take: all but one, kept for what the reviewer asks meanwhile.
+    /// The places work that starts on its own may take: all but one, kept for what the reviewer asks meanwhile.
     pub fn in_background(self) -> Self {
         Self::new(self.limit - 1)
     }

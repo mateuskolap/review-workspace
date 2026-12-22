@@ -92,7 +92,9 @@ async fn generate(round: &ReviewRound, model: &str) -> laravel::Result<Adherence
         Permissions::ReadOnly,
     )
     .model(model)
-    .output_schema(prompt::output_schema());
+    .output_schema(prompt::output_schema())
+    // It starts on its own, so what the reviewer asks meanwhile never waits for it...
+    .in_background(true);
 
     let outcome = agents::run(
         &ClaudeCode::configured(),

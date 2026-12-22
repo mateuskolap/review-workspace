@@ -167,7 +167,7 @@ export interface Step {
     explanation_error: string | null;
 }
 
-export type ExplanationStatus = 'queued' | 'generating' | 'ready' | 'failed';
+export type ExplanationStatus = 'generating' | 'ready' | 'failed';
 
 /** What a run of added or removed lines does, and why. */
 export interface ChangeNote {

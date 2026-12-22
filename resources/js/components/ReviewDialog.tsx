@@ -372,7 +372,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
 
                         <BaseField
                             label="Modelo da IA"
-                            hint="Assim que a revisão abre, explica os passos, confere as convenções do projeto e, com uma sessão do agente, compara a mudança com o pedido."
+                            hint="Com uma sessão do agente, compara a mudança com o pedido assim que a revisão abre. Nos passos, a IA só trabalha quando você pede."
                             error={form.errors.model}
                         >
                             {(control) => (
