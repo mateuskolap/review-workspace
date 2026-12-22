@@ -21,7 +21,7 @@ interface Props {
 export default function ReviewScript({ reviewId, status, steps, dependencies }: Props) {
     if (status === 'analyzing') {
         return (
-            <div role="status" className="flex items-center gap-3 rounded-[20px] bg-fill px-5 py-6 text-fg-muted">
+            <div role="status" className="flex items-center gap-3 rounded-card bg-fill px-5 py-6 text-fg-muted">
                 <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
                 Analisando a mudança e montando o roteiro…
             </div>
@@ -30,7 +30,7 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
 
     if (status === 'failed') {
         return (
-            <div role="alert" className="flex gap-3 rounded-[20px] bg-warning-soft px-5 py-4">
+            <div role="alert" className="flex gap-3 rounded-card bg-warning-soft px-5 py-4">
                 <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
                 <div className="flex flex-col gap-1">
                     <p className="font-medium text-fg">Não foi possível analisar esta mudança.</p>

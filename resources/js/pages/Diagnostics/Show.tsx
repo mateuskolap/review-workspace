@@ -135,7 +135,7 @@ export default function Show({ installation, max_concurrent_runs, test_run }: Pr
                     {test_run ? (
                         <TestRun run={test_run} />
                     ) : (
-                        <p className="rounded-[20px] bg-fill px-5 py-4 text-fg-muted">Nenhum teste executado ainda.</p>
+                        <p className="rounded-card bg-fill px-5 py-4 text-fg-muted">Nenhum teste executado ainda.</p>
                     )}
                 </section>
             </div>

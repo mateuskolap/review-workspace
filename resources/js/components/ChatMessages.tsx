@@ -16,7 +16,7 @@ export default function ChatMessages({ messages, models }: Props) {
             {messages.map((message) => (
                 <li key={message.id} className="flex min-w-0 flex-col">
                     {message.role === 'user' ? (
-                        <div className="max-w-[90%] self-end rounded-[20px] bg-accent-soft px-4 py-2.5">
+                        <div className="max-w-[90%] self-end rounded-card bg-accent-soft px-4 py-2.5">
                             <span className="sr-only">Você perguntou:</span>
                             <p className="break-words whitespace-pre-wrap text-fg">{message.content}</p>
                         </div>
@@ -56,7 +56,7 @@ function Answer({ message, model }: { message: Message; model: string | null }) 
             )}
 
             {message.status === 'failed' && (
-                <div role="alert" className="flex gap-3 rounded-[20px] bg-fill px-4 py-3">
+                <div role="alert" className="flex gap-3 rounded-card bg-fill px-4 py-3">
                     <CircleAlert className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <p className="font-medium text-fg">A IA não terminou a resposta</p>
@@ -135,7 +135,7 @@ function Tool({ event, isAnswering }: { event: ToolUse; isAnswering: boolean }) 
                     aria-hidden="true"
                 />
             </summary>
-            <pre className="mt-2 max-h-72 overflow-auto rounded-2xl bg-fill px-4 py-3 font-mono text-code text-fg">
+            <pre className="mt-2 max-h-72 overflow-auto rounded-card bg-fill px-4 py-3 font-mono text-code text-fg">
                 {event.output}
             </pre>
         </details>

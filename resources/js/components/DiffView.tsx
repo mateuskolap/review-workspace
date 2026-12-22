@@ -139,7 +139,7 @@ function CodeBlock({ hunks: plain, filePath, language, scroll }: CodeBlockProps)
         <div
             ref={box}
             data-code-box=""
-            className={`relative overflow-x-auto rounded-2xl border border-border bg-raised font-mono text-code ${scroll ? scrolls[scroll] : ''}`}
+            className={`relative overflow-x-auto rounded-card border border-panel-border bg-raised font-mono text-code ${scroll ? scrolls[scroll] : ''}`}
         >
             <div className="min-w-max py-2">
                 {hunks.map((hunk, hunkIndex) => (

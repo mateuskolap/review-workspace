@@ -3,13 +3,12 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, us
 
 import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
-import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
+import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGroup';
 import BaseField from '@/components/BaseField';
 import BaseSelect from '@/components/BaseSelect';
 import BaseTextarea from '@/components/BaseTextarea';
 import ChatMessages from '@/components/ChatMessages';
 import KeyboardKey from '@/components/KeyboardKey';
-import { GlassButtonGroup } from '@/components/liquid-glass';
 import type { AgentModel, Message } from '@/types/models';
 
 /** What the chat is about: the step on the screen, or the whole review. */
@@ -114,22 +113,19 @@ export default function AiColumn({
         // itself scrolls, instead of cutting them and the question off...
         <section aria-label="IA" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
             <div className="flex shrink-0 flex-col gap-4 border-b border-border p-4">
-                <GlassButtonGroup className="w-full bg-raised text-fg" aria-label="Assunto da conversa com a IA">
+                <BaseButtonGroup className="w-full" aria-label="Assunto da conversa com a IA">
                     {chats.map(({ value, label, key }) => (
                         <BaseButtonGroupItem
                             key={value}
                             aria-pressed={chat === value}
-                            className={cx(
-                                'flex-1 justify-center gap-2',
-                                chat === value && 'rounded-full bg-fill-strong',
-                            )}
+                            className={cx('flex-1', chat === value ? 'bg-fill-strong' : 'text-fg-muted')}
                             onClick={() => onChatChange(value)}
                         >
                             {label}
                             <KeyboardKey>{key}</KeyboardKey>
                         </BaseButtonGroupItem>
                     ))}
-                </GlassButtonGroup>
+                </BaseButtonGroup>
 
                 {canAsk && (
                     <BaseField label="Modelo da IA">

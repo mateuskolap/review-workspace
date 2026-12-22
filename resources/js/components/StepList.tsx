@@ -82,7 +82,7 @@ export default memo(function StepList({ reviewId, steps, dependencies, currentId
                     >
                         <div
                             className={cx(
-                                'relative flex items-start gap-2.5 rounded-[14px] py-2.5 pr-2.5 pl-1.5',
+                                'relative flex items-start gap-2.5 rounded-row py-2.5 pr-2.5 pl-1.5',
                                 pressable,
                                 isCurrent && 'bg-fill-strong hover:bg-fill-strong',
                             )}

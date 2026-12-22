@@ -26,7 +26,7 @@ const components: Components = {
         <code className="rounded-md bg-fill-strong px-1 py-px font-mono text-code break-words">{children}</code>
     ),
     pre: ({ children }) => (
-        <pre className="overflow-x-auto rounded-2xl bg-fill px-4 py-3 [&_code]:bg-transparent [&_code]:p-0 [&_code]:break-normal">
+        <pre className="overflow-x-auto rounded-card bg-fill px-4 py-3 [&_code]:bg-transparent [&_code]:p-0 [&_code]:break-normal">
             {children}
         </pre>
     ),

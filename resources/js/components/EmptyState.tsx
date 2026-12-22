@@ -12,7 +12,7 @@ interface Props {
 
 export default function EmptyState({ title, description, icon: Icon, children }: Props) {
     return (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-[20px] bg-fill px-6 py-16 text-center">
+        <div className="flex flex-col items-center justify-center gap-3 rounded-card bg-fill px-6 py-16 text-center">
             {Icon && <IconTile icon={Icon} size="lg" />}
             <div className="flex flex-col gap-1">
                 <p className="font-medium text-fg">{title}</p>

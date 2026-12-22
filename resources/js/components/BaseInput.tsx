@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 
 import { cx } from '@/classes';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
+import { controlGlass } from '@/glass';
 
 interface Props extends Omit<ComponentProps<typeof GlassInput>, 'value' | 'onChange' | 'onValueChange'> {
     value: string;
@@ -10,14 +11,20 @@ interface Props extends Omit<ComponentProps<typeof GlassInput>, 'value' | 'onCha
     placeholder: string;
 }
 
-/** A short text field of Liquid Glass, with a clear button while it holds text. */
-export default function BaseInput({ value, onChange, className, ...props }: Props) {
+/** A short text field, with a clear button that pinches off its end while it holds text. */
+export default function BaseInput({ value, onChange, className, inputClassName = 'text-base', ...props }: Props) {
     return (
         <GlassInput
             {...props}
-            size="lg"
+            size="md"
+            material="tinted"
+            optics={controlGlass}
             clearLabel="Limpar"
-            className={cx('w-full', className)}
+            className={cx(
+                'control w-full text-fg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-accent',
+                className,
+            )}
+            inputClassName={cx('font-normal! placeholder:text-fg-subtle!', inputClassName)}
             value={value}
             onValueChange={(next: string) => onChange(next)}
         />

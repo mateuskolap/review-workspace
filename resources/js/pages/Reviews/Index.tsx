@@ -6,8 +6,7 @@ import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
 import { GroupedList, GroupedListItem, GroupedListLink } from '@/components/GroupedList';
 import IconTile from '@/components/IconTile';
-import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
-import { GlassButtonGroup } from '@/components/liquid-glass';
+import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGroup';
 import PageHeader from '@/components/PageHeader';
 import ProgressBar from '@/components/ProgressBar';
 import { formatDateTime } from '@/format';
@@ -102,7 +101,7 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
             />
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-8 py-8">
-                <GlassButtonGroup className="w-fit bg-raised text-fg" aria-label="Situação das revisões">
+                <BaseButtonGroup className="w-fit" aria-label="Situação das revisões">
                     {tabs.map((tab) => {
                         const isPicked = tab.status === filter;
 
@@ -110,7 +109,7 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                             <BaseButtonGroupItem
                                 key={tab.status}
                                 aria-pressed={isPicked}
-                                className={cx('gap-2', isPicked ? 'bg-selected' : 'text-fg-muted')}
+                                className={cx(isPicked ? 'bg-fill-strong' : 'text-fg-muted')}
                                 onClick={() => !isPicked && router.visit(tab.href)}
                             >
                                 {tab.label}
@@ -120,7 +119,7 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                             </BaseButtonGroupItem>
                         );
                     })}
-                </GlassButtonGroup>
+                </BaseButtonGroup>
 
                 {groups.length === 0 &&
                     (filter === 'open' ? (

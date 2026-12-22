@@ -122,7 +122,7 @@ export default function Show({ review, round, files, steps, dependencies }: Prop
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-8 py-8">
                 {uncommitted > 0 && (
-                    <div role="note" className="flex gap-3 rounded-[20px] bg-warning-soft px-5 py-4">
+                    <div role="note" className="flex gap-3 rounded-card bg-warning-soft px-5 py-4">
                         <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
                         <div className="flex min-w-0 flex-1 flex-col gap-1">
                             <p className="font-medium text-fg">{uncommittedWarning}</p>

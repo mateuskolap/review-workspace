@@ -4,12 +4,13 @@ import { type ReactNode, useRef, useState } from 'react';
 
 import AppearanceDialog from '@/components/AppearanceDialog';
 import BaseButton from '@/components/BaseButton';
+import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGroup';
 import CommandPalette from '@/components/CommandPalette';
 import KeyboardKey from '@/components/KeyboardKey';
-import { GlassButtonGroup, GlassTabs } from '@/components/liquid-glass';
-import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
+import { GlassTabs } from '@/components/liquid-glass';
 import { GlassToaster } from '@/components/liquid-glass/glass-toast';
 import ShortcutsDialog from '@/components/ShortcutsDialog';
+import { surfaceGlass } from '@/glass';
 import { useShortcutKeys, useShortcuts } from '@/hooks/useShortcuts';
 import { useSidebar } from '@/hooks/useSidebar';
 import { destinations, isCurrent } from '@/navigation';
@@ -93,7 +94,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         </BaseButton>
                     </div>
 
-                    {/* The page in view wears the same glass lens as the tabs, and the lens travels to the next one. */}
+                    {/* The page in view wears the same lens as the tabs, and the lens travels to the next one. */}
                     <nav aria-label="Navegação principal" className="px-3">
                         <GlassTabs
                             aria-label="Páginas do painel"
@@ -101,6 +102,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             value={current}
                             onValueChange={(href) => router.visit(href)}
                             className="w-full !bg-transparent !p-0"
+                            highlightClassName="bg-selected"
                             options={destinations.map((item) => ({
                                 value: item.href,
                                 label: (
@@ -116,25 +118,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     </nav>
 
                     <div className="mt-auto p-3">
-                        <GlassButtonGroup
-                            size="sm"
-                            material="clear"
-                            className="w-full text-fg-muted"
-                            aria-label="Preferências"
-                        >
-                            <BaseButtonGroupItem className="flex-1 gap-2" onClick={() => setAppearanceOpen(true)}>
+                        <BaseButtonGroup size="sm" className="w-full text-fg-muted" aria-label="Preferências">
+                            <BaseButtonGroupItem className="flex-1" onClick={() => setAppearanceOpen(true)}>
                                 <Palette />
                                 Aparência
                             </BaseButtonGroupItem>
                             <BaseButtonGroupItem
-                                className="flex-1 gap-2"
+                                className="flex-1"
                                 title="Atalhos de teclado (?)"
                                 onClick={() => setHelpOpen((open) => !open)}
                             >
                                 <Keyboard />
                                 Atalhos
                             </BaseButtonGroupItem>
-                        </GlassButtonGroup>
+                        </BaseButtonGroup>
                     </div>
                 </div>
             </aside>
@@ -166,6 +163,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <AppearanceDialog open={isAppearanceOpen} onOpenChange={setAppearanceOpen} />
             <CommandPalette open={isPaletteOpen} onOpenChange={setPaletteOpen} />
             <GlassToaster
+                {...surfaceGlass}
                 side="bottom"
                 align="center"
                 aria-label="Avisos"

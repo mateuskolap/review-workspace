@@ -19,6 +19,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { cx } from '@/classes';
 import AiColumn, { type Chat } from '@/components/AiColumn';
 import BaseButton from '@/components/BaseButton';
+import BaseButtonGroup, { BaseButtonGroupItem, BaseButtonGroupText } from '@/components/BaseButtonGroup';
 import BaseField from '@/components/BaseField';
 import BaseTextarea from '@/components/BaseTextarea';
 import ColumnHandle from '@/components/ColumnHandle';
@@ -27,8 +28,6 @@ import DiffView from '@/components/DiffView';
 import KeyboardKey from '@/components/KeyboardKey';
 import ProgressBar from '@/components/ProgressBar';
 import Pill from '@/components/Pill';
-import { GlassButtonGroup, GlassButtonGroupText } from '@/components/liquid-glass';
-import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import StepExplanation from '@/components/StepExplanation';
 import StepList from '@/components/StepList';
@@ -418,7 +417,7 @@ export default function Show({
     ]);
 
     const stepNavigation = (
-        <GlassButtonGroup size="sm" className="shrink-0 bg-raised text-fg" aria-label="Passos">
+        <BaseButtonGroup size="sm" aria-label="Passos">
             <BaseButtonGroupItem
                 aria-label="Passo anterior"
                 title="Passo anterior (k)"
@@ -427,9 +426,9 @@ export default function Show({
             >
                 <ChevronUp />
             </BaseButtonGroupItem>
-            <GlassButtonGroupText className="min-w-24 text-center text-fg-muted tabular-nums">
+            <BaseButtonGroupText className="min-w-24 text-center text-fg-muted tabular-nums">
                 Passo {step.position} de {steps.length}
-            </GlassButtonGroupText>
+            </BaseButtonGroupText>
             <BaseButtonGroupItem
                 aria-label="Próximo passo"
                 title="Próximo passo (j)"
@@ -438,7 +437,7 @@ export default function Show({
             >
                 <ChevronDown />
             </BaseButtonGroupItem>
-        </GlassButtonGroup>
+        </BaseButtonGroup>
     );
 
     const fullscreenToggle = (
@@ -455,14 +454,14 @@ export default function Show({
 
     const code =
         step.kind === 'generated' && !showCollapsed ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-fill px-5 py-4">
                 <p className="text-fg-muted">
                     Arquivo gerado, com {plural(step.lines_changed, 'linha alterada', 'linhas alteradas')}.
                 </p>
                 <BaseButton onClick={() => setShowCollapsed(true)}>Mostrar o diff</BaseButton>
             </div>
         ) : step.kind === 'moved' && !showCollapsed ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-fill px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-fill px-5 py-4">
                 <p className="flex min-w-0 items-center gap-3 break-all text-fg-muted">
                     <MoveRight className="shrink-0" aria-hidden="true" />
                     {movedSummary(step)}
@@ -595,9 +594,8 @@ export default function Show({
                                                 </p>
                                             )}
                                         </div>
-                                        <GlassButtonGroup
+                                        <BaseButtonGroup
                                             size="sm"
-                                            className="shrink-0 bg-raised text-fg"
                                             aria-label="Decisão sobre o passo"
                                             disabled={!isOpen}
                                         >
@@ -611,14 +609,14 @@ export default function Show({
                                                         aria-label={action.label}
                                                         aria-pressed={isPicked}
                                                         title={`${action.label} (${action.key})`}
-                                                        className={cx(isPicked && `rounded-full ${style.active}`)}
+                                                        className={cx(isPicked && style.active)}
                                                         onClick={action.run}
                                                     >
                                                         <style.icon className={style.text} aria-hidden="true" />
                                                     </BaseButtonGroupItem>
                                                 );
                                             })}
-                                        </GlassButtonGroup>
+                                        </BaseButtonGroup>
                                         <ChangeControls changes={changes} />
                                         {stepNavigation}
                                         {fullscreenToggle}
@@ -672,12 +670,9 @@ export default function Show({
                                             )}
                                         </div>
 
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <GlassButtonGroup
-                                                className="bg-raised text-fg"
-                                                aria-label="Decisão sobre o passo"
-                                                disabled={!isOpen}
-                                            >
+                                        {/* With little room the actions keep their icon and key, and get their words back as it grows. */}
+                                        <div className="@container flex flex-wrap items-center gap-2">
+                                            <BaseButtonGroup aria-label="Decisão sobre o passo" disabled={!isOpen}>
                                                 {actions.map((action) => {
                                                     const style = decisions[action.decision];
                                                     const isPicked = step.decision === action.decision;
@@ -685,20 +680,21 @@ export default function Show({
                                                     return (
                                                         <BaseButtonGroupItem
                                                             key={action.decision}
+                                                            aria-label={action.label}
                                                             aria-pressed={isPicked}
-                                                            className={cx(
-                                                                'gap-2',
-                                                                isPicked && `rounded-full ${style.active}`,
-                                                            )}
+                                                            title={`${action.label} (${action.key})`}
+                                                            className={cx(isPicked && style.active)}
                                                             onClick={action.run}
                                                         >
                                                             <style.icon className={style.text} aria-hidden="true" />
-                                                            {action.label}
-                                                            <KeyboardKey>{action.key}</KeyboardKey>
+                                                            <span className="hidden @lg:inline">{action.label}</span>
+                                                            <KeyboardKey className="@lg:hidden @2xl:inline-flex">
+                                                                {action.key}
+                                                            </KeyboardKey>
                                                         </BaseButtonGroupItem>
                                                     );
                                                 })}
-                                            </GlassButtonGroup>
+                                            </BaseButtonGroup>
                                             {step.decision !== 'pending' && (
                                                 <BaseButton
                                                     variant="ghost"
@@ -719,7 +715,7 @@ export default function Show({
                                         {change_request && (
                                             <div
                                                 className={cx(
-                                                    'flex gap-3 rounded-[20px] px-5 py-4',
+                                                    'flex gap-3 rounded-card px-5 py-4',
                                                     decisions[step.decision].active,
                                                 )}
                                             >
@@ -745,7 +741,7 @@ export default function Show({
                                         )}
 
                                         {step.kind === 'cycle_group' && (
-                                            <div className="flex gap-3 rounded-[20px] bg-fill px-5 py-4">
+                                            <div className="flex gap-3 rounded-card bg-fill px-5 py-4">
                                                 <Repeat className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
                                                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                                                     <p className="font-medium text-fg">
@@ -766,7 +762,7 @@ export default function Show({
 
                                         {step.kind === 'symbol' &&
                                             (step.previous_file_path || step.previous_symbol_name) && (
-                                                <div className="flex gap-3 rounded-[20px] bg-fill px-5 py-4">
+                                                <div className="flex gap-3 rounded-card bg-fill px-5 py-4">
                                                     <MoveRight
                                                         className="mt-0.5 shrink-0 text-fg-muted"
                                                         aria-hidden="true"
@@ -801,7 +797,7 @@ export default function Show({
 
                             {requestKind && (
                                 <form
-                                    className="flex shrink-0 flex-col gap-3 border-t border-border-strong bg-raised px-8 py-4"
+                                    className="flex shrink-0 flex-col gap-3 border-t border-border px-8 py-4"
                                     onSubmit={(event) => {
                                         event.preventDefault();
                                         void submitRequest();
@@ -897,7 +893,7 @@ function ChangeControls({ changes }: { changes: ChangeNavigation }) {
     }
 
     return (
-        <GlassButtonGroup size="sm" className="shrink-0 bg-raised text-fg" aria-label="Mudanças do passo">
+        <BaseButtonGroup size="sm" aria-label="Mudanças do passo">
             <BaseButtonGroupItem
                 aria-label="Mudança anterior"
                 title="Mudança anterior (p)"
@@ -906,9 +902,9 @@ function ChangeControls({ changes }: { changes: ChangeNavigation }) {
             >
                 <ChevronUp />
             </BaseButtonGroupItem>
-            <GlassButtonGroupText className="min-w-28 text-center text-fg-muted tabular-nums">
+            <BaseButtonGroupText className="min-w-28 text-center text-fg-muted tabular-nums">
                 Mudança {changes.current + 1} de {changes.total}
-            </GlassButtonGroupText>
+            </BaseButtonGroupText>
             <BaseButtonGroupItem
                 aria-label="Próxima mudança"
                 title="Próxima mudança (n)"
@@ -917,7 +913,7 @@ function ChangeControls({ changes }: { changes: ChangeNavigation }) {
             >
                 <ChevronDown />
             </BaseButtonGroupItem>
-        </GlassButtonGroup>
+        </BaseButtonGroup>
     );
 }
 
@@ -932,7 +928,7 @@ function RemainingReferences({ reviewId, callers, steps }: RemainingReferencesPr
     const positions = new Map(steps.map((candidate) => [candidate.id, candidate.position]));
 
     return (
-        <div role="alert" className="flex gap-3 rounded-[20px] bg-warning-soft px-5 py-4">
+        <div role="alert" className="flex gap-3 rounded-card bg-warning-soft px-5 py-4">
             <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <div className="flex flex-col gap-1">

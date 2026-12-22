@@ -7,7 +7,7 @@ export interface DecisionStyle {
     icon: LucideIcon;
     /** Text color for the icon and the label. */
     text: string;
-    /** Border and tint of the toolbar button once the decision is picked. */
+    /** Tint of the toolbar button once the decision is picked. */
     active: string;
 }
 
@@ -17,30 +17,30 @@ export const decisions: Record<Decision, DecisionStyle> = {
         label: 'Pendente',
         icon: CircleDashed,
         text: 'text-fg-subtle',
-        active: 'border-border-strong bg-selected',
+        active: 'bg-selected',
     },
     approved: {
         label: 'Aprovado',
         icon: CircleCheck,
         text: 'text-success',
-        active: 'border-success/50 bg-success/10',
+        active: 'bg-success/10',
     },
     change_requested: {
         label: 'Alteração pedida',
         icon: Pencil,
         text: 'text-accent',
-        active: 'border-accent/50 bg-accent-soft',
+        active: 'bg-accent-soft',
     },
     doubt: {
         label: 'Dúvida',
         icon: CircleHelp,
         text: 'text-warning',
-        active: 'border-warning/50 bg-warning-soft',
+        active: 'bg-warning-soft',
     },
     revert_requested: {
         label: 'Reversão pedida',
         icon: Undo2,
         text: 'text-danger',
-        active: 'border-danger/50 bg-danger/10',
+        active: 'bg-danger/10',
     },
 };

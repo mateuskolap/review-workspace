@@ -10,7 +10,7 @@ interface Props<T extends string> {
     onChange: (value: T) => void;
 }
 
-/** One choice among a few, whose selection travels as a Liquid Glass lens. */
+/** One choice among a few, whose selection travels as a lens. */
 export default function SegmentedControl<T extends string>({ name, label, options, value, onChange }: Props<T>) {
     return (
         <GlassTabs
@@ -18,7 +18,8 @@ export default function SegmentedControl<T extends string>({ name, label, option
             name={name}
             value={value}
             onValueChange={onChange}
-            className="w-full"
+            className="w-full bg-fill! [&>[role=radio]]:flex-1"
+            highlightClassName="bg-control shadow-[0_0_0_1px_var(--control-border)]"
             options={options.map(({ value: optionValue, label: optionLabel, icon: Icon }) => ({
                 value: optionValue,
                 label: optionLabel,
