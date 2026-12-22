@@ -1,4 +1,5 @@
 import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 // Headings are set like strong paragraphs: in a narrow column, a scale of titles only gets in the way...
 const heading: Components['h1'] = ({ children }) => <p className="font-semibold text-fg">{children}</p>;
@@ -30,6 +31,13 @@ const components: Components = {
             {children}
         </pre>
     ),
+    table: ({ children }) => (
+        <div className="overflow-x-auto rounded-card bg-fill">
+            <table className="w-full text-left">{children}</table>
+        </div>
+    ),
+    th: ({ children }) => <th className="px-4 py-2 font-semibold">{children}</th>,
+    td: ({ children }) => <td className="border-t border-separator px-4 py-2 align-top">{children}</td>,
     blockquote: ({ children }) => (
         <blockquote className="flex flex-col gap-3 border-l-2 border-border-strong pl-3 text-fg-muted">
             {children}
@@ -37,11 +45,11 @@ const components: Components = {
     ),
 };
 
-/** Text the AI wrote in Markdown. HTML in it stays text, and images are left out, as they would load from outside. */
+/** Text in Markdown, from the AI or from the reviewed repository. HTML in it stays text, and images are left out, as they would load from outside. */
 export default function Markdown({ text }: { text: string }) {
     return (
         <div className="flex min-w-0 flex-col gap-3 text-fg">
-            <ReactMarkdown components={components} disallowedElements={['img']}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} disallowedElements={['img']}>
                 {text}
             </ReactMarkdown>
         </div>

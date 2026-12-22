@@ -18,8 +18,8 @@ interface Props {
     description?: ReactNode;
     /** A question to answer before anything else: narrower, and closed only by its answers. */
     alert?: boolean;
-    /** The pane's width: the kit's 28rem for a short form, wider for settings and lists. */
-    width?: 'md' | 'lg';
+    /** The pane's width: the kit's 28rem for a short form, wider for settings and lists, and widest for long texts. */
+    width?: 'md' | 'lg' | 'xl';
     /** Keeps the title for screen readers only, for panes that lay out their own top, such as the command palette. */
     bare?: boolean;
     /**
@@ -34,7 +34,7 @@ interface Props {
 }
 
 // The kit's own classes come first in the pane, so ours have to win outright.
-const widths = { md: '', lg: 'w-[min(40rem,calc(100%-2rem))]!' };
+const widths = { md: '', lg: 'w-[min(40rem,calc(100%-2rem))]!', xl: 'w-[min(68rem,calc(100%-2rem))]!' };
 
 /** The panel's dialog: a calm pane of glass over the dimmed page, which scrolls its content, never itself. */
 export default function BaseModal({

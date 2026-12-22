@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
+    BookOpen,
     CalendarClock,
     ChevronRight,
     FolderGit2,
@@ -11,6 +12,7 @@ import {
 import { useState } from 'react';
 
 import BaseButton from '@/components/BaseButton';
+import ConventionsDialog from '@/components/ConventionsDialog';
 import DeleteReviewDialog from '@/components/DeleteReviewDialog';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import Pill, { type PillTone } from '@/components/Pill';
@@ -68,6 +70,7 @@ function Path({ path }: { path: string }) {
 
 export default function Show({ review, round, files, steps, dependencies, intent, adherence, models }: Props) {
     const [isDeleteOpen, setDeleteOpen] = useState(false);
+    const [areConventionsOpen, setConventionsOpen] = useState(false);
 
     // The analysis runs in the background; the server says when the round's status changes, and the page then reads
     // the script. A connection that opens while the round is analyzing reads it too, as the analysis may have just
@@ -138,6 +141,14 @@ export default function Show({ review, round, files, steps, dependencies, intent
                     <>
                         <BaseButton
                             variant="ghost"
+                            icon={<BookOpen />}
+                            title="Ler as skills e as instruções do repositório revisado"
+                            onClick={() => setConventionsOpen(true)}
+                        >
+                            Skills
+                        </BaseButton>
+                        <BaseButton
+                            variant="ghost"
                             icon={<Trash2 />}
                             aria-label="Excluir a revisão"
                             title="Excluir"
@@ -155,6 +166,7 @@ export default function Show({ review, round, files, steps, dependencies, intent
                 }
             />
 
+            <ConventionsDialog reviewId={review.id} open={areConventionsOpen} onOpenChange={setConventionsOpen} />
             <DeleteReviewDialog open={isDeleteOpen} onOpenChange={setDeleteOpen} review={review} />
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-8 py-8">
