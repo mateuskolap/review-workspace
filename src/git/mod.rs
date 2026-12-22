@@ -105,7 +105,13 @@ pub fn checkouts(root: &Path) -> Vec<PathBuf> {
     if let Ok(repository) = gix::open(root) {
         let worktrees = repository.worktrees().unwrap_or_default();
 
-        folders.extend(worktrees.iter().filter_map(|worktree| worktree.base().ok()));
+        folders.extend(
+            worktrees
+                .iter()
+                .filter_map(|worktree| worktree.base().ok())
+                // Git records the folder its own way, with `/` even on Windows. One that is gone stays as recorded...
+                .map(|folder| dunce::canonicalize(&folder).unwrap_or(folder)),
+        );
     }
 
     folders

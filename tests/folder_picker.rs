@@ -88,12 +88,12 @@ async fn without_any_dialog_installed_the_reviewer_is_told_to_type_the_path(app:
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-const DIALOG: &str = if cfg!(windows) { "powershell *" } else { "osascript *" };
+const DIALOG: &str = if cfg!(windows) { "powershell" } else { "osascript" };
 
 #[cfg(any(windows, target_os = "macos"))]
 #[laravel::test]
 async fn the_systems_own_dialog_returns_the_chosen_folder(app: Application) {
-    let processes = process::fake().with(DIALOG, "/Users/reviewer/project\n");
+    let processes = process::fake().with(&format!("{DIALOG} *"), "/Users/reviewer/project\n");
 
     app.post("/folder-picker")
         .header("accept", "application/json")
@@ -101,13 +101,13 @@ async fn the_systems_own_dialog_returns_the_chosen_folder(app: Application) {
         .assert_ok()
         .assert_json(json!({ "path": "/Users/reviewer/project" }));
 
-    processes.assert_ran(DIALOG);
+    processes.assert_ran_where(|process| process.program() == DIALOG);
 }
 
 #[cfg(any(windows, target_os = "macos"))]
 #[laravel::test]
 async fn closing_the_systems_own_dialog_chooses_nothing(app: Application) {
-    let _processes = process::fake().with(DIALOG, process::result().exit_code(1));
+    let _processes = process::fake().with(&format!("{DIALOG} *"), process::result().exit_code(1));
 
     app.post("/folder-picker")
         .header("accept", "application/json")

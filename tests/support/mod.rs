@@ -40,7 +40,7 @@ impl GitRepository {
 
         Self {
             _dir: dir,
-            root: root.canonicalize().expect("the clone's folder"),
+            root: dunce::canonicalize(root).expect("the clone's folder"),
         }
     }
 
@@ -133,5 +133,5 @@ async fn git_in(dir: &Path, args: &[&str]) -> String {
 
 fn create_dir(path: &Path) -> PathBuf {
     std::fs::create_dir_all(path).expect("the repository's folder");
-    path.canonicalize().expect("the repository's folder")
+    dunce::canonicalize(path).expect("the repository's folder")
 }
