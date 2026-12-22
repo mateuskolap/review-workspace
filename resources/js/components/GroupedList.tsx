@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import type { ComponentProps, HTMLAttributes, LiHTMLAttributes } from 'react';
+import type { ComponentProps, HTMLAttributes, LiHTMLAttributes, RefCallback } from 'react';
 
 import { cx } from '@/classes';
 
@@ -11,6 +11,7 @@ import { cx } from '@/classes';
 
 interface ListProps extends HTMLAttributes<HTMLElement> {
     as?: 'ul' | 'ol';
+    ref?: RefCallback<HTMLElement>;
 }
 
 export function GroupedList({ as: Tag = 'ul', className, ...props }: ListProps) {
@@ -20,6 +21,8 @@ export function GroupedList({ as: Tag = 'ul', className, ...props }: ListProps) 
 interface ItemProps extends LiHTMLAttributes<HTMLLIElement> {
     /** Where the separator above the row starts: under the text, or under the text that follows an icon tile. */
     inset?: 'text' | 'icon';
+    ref?: RefCallback<HTMLElement>;
+    'data-index'?: number;
 }
 
 export function GroupedListItem({ inset = 'text', className, ...props }: ItemProps) {

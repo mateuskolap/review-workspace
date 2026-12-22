@@ -82,6 +82,21 @@ export function dependenciesOf(step: Step, steps: Step[], dependencies: Dependen
     return steps.filter((candidate) => used.has(candidate.id));
 }
 
+/**
+ * How tall a step's row is, in pixels, before it is drawn: the texts, each wrapping at `width`, and the capsule of its
+ * dependencies. Close to the real height, it keeps a long script steady while it scrolls.
+ */
+export function estimateHeight(texts: string[], width: number, spacing: number, hasDependencies: boolean): number {
+    const root = getComputedStyle(document.documentElement);
+    const size = parseFloat(root.getPropertyValue('--code-size')) * parseFloat(root.fontSize);
+    // Both code fonts are 0.6 em wide...
+    const columns = Math.max(Math.floor(width / (size * 0.6)), 1);
+    const lines = texts.reduce((sum, text) => sum + Math.ceil(text.length / columns), 0);
+
+    // Rows are measured in whole pixels, half a pixel rounding down, and a fraction of difference would already nudge the scroll...
+    return Math.ceil(lines * size * 1.65 + spacing + (hasDependencies ? 30 : 0) - 0.5);
+}
+
 export function plural(count: number, singular: string, pluralForm: string): string {
     return `${count} ${count === 1 ? singular : pluralForm}`;
 }

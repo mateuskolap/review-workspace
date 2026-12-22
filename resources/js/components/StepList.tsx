@@ -1,12 +1,13 @@
 import { Link } from '@inertiajs/react';
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 
 import { cx } from '@/classes';
 import DependsOn from '@/components/DependsOn';
 import { pressable, stretchedLink } from '@/components/GroupedList';
 import { decisions } from '@/decisions';
 import { explanationStatuses } from '@/explanations';
-import { dependenciesOf, isCollapsed } from '@/steps';
+import { useVirtualRows } from '@/hooks/useVirtualRows';
+import { dependenciesOf, estimateHeight, isCollapsed } from '@/steps';
 import type { Dependencies, Step } from '@/types/models';
 
 interface Props {
@@ -24,7 +25,26 @@ function stepLabel(step: Step): string {
     return step.symbol_name ?? 'Bloco';
 }
 
-export default function StepList({ reviewId, steps, dependencies, currentId }: Props) {
+/** Memoized, so typing or opening something else on the page never draws the script again. */
+export default memo(function StepList({ reviewId, steps, dependencies, currentId }: Props) {
+    const list = useVirtualRows({
+        count: steps.length,
+        id: `steps:${steps[0]?.round_id}`,
+        estimate: (index, width) =>
+            // The row's number, icon, gaps and padding take 88 px of the width...
+            estimateHeight(
+                [stepLabel(steps[index]), steps[index].file_path],
+                width - 88,
+                20,
+                !!dependencies[steps[index].id],
+            ),
+        keyOf: (index) => steps[index].id,
+        gap: 2,
+        padding: 6,
+    });
+    const current = steps.findIndex((step) => step.id === currentId);
+    const { isReady, reveal } = list;
+
     // A click picks something already in view, so the list must stay exactly where it is; only the keyboard
     // and a freshly loaded page bring the current step into view...
     const clicked = useRef(false);
@@ -36,26 +56,36 @@ export default function StepList({ reviewId, steps, dependencies, currentId }: P
             return;
         }
 
-        document.querySelector('[data-current-step]')?.scrollIntoView({ block: 'nearest' });
-    }, [currentId]);
+        if (isReady && current >= 0) {
+            reveal(current);
+        }
+        // Only a new current step scrolls the list, never a new read of the same steps...
+        // oxlint-disable-next-line react/exhaustive-deps
+    }, [currentId, isReady]);
 
     return (
-        <ol className="flex flex-col gap-0.5 p-1.5">
-            {steps.map((step) => {
+        <ol ref={list.ref} style={list.style} className="flex flex-col gap-0.5 px-1.5">
+            {list.rows.map((row) => {
+                const step = steps[row.index];
                 const decision = decisions[step.decision];
                 const explanation = step.explanation_status && explanationStatuses[step.explanation_status];
                 const isCurrent = step.id === currentId;
                 const used = dependenciesOf(step, steps, dependencies);
 
                 return (
-                    <li key={step.id}>
+                    <li
+                        key={step.id}
+                        ref={list.measure}
+                        data-index={row.index}
+                        aria-posinset={row.index + 1}
+                        aria-setsize={steps.length}
+                    >
                         <div
                             className={cx(
                                 'relative flex items-start gap-2.5 rounded-[14px] py-2.5 pr-2.5 pl-1.5',
                                 pressable,
                                 isCurrent && 'bg-fill-strong hover:bg-fill-strong',
                             )}
-                            data-current-step={isCurrent ? '' : undefined}
                         >
                             <span className="w-6 shrink-0 pt-px text-right font-mono text-code text-fg-muted tabular-nums">
                                 {step.position}
@@ -109,4 +139,4 @@ export default function StepList({ reviewId, steps, dependencies, currentId }: P
             })}
         </ol>
     );
-}
+});
