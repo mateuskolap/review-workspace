@@ -177,11 +177,12 @@ Três colunas, redimensionáveis pelas linhas entre elas (decisão 61):
 
 Outras áreas do painel:
 
-- **Repositórios:** cadastro e lista dos repositórios locais. Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12). Um botão ao lado do campo abre o explorador de arquivos do sistema para escolher a pasta (decisão 38).
+- **Repositórios:** cadastro e lista dos repositórios locais. A edição traz também os limites de uma rodada, em passos e em minutos (seção 12.2). Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12). Um botão ao lado do campo abre o explorador de arquivos do sistema para escolher a pasta (decisão 38).
 - **Nova revisão:** escolha da origem, vínculo com a sessão do agente e modelo da IA que compara a mudança com o pedido, num diálogo sobre a página atual (decisão 64).
 - **Excluir revisão:** pela lista de revisões ou pela página da revisão, com confirmação (decisão 70).
 - **Skills:** um diálogo, aberto pelo botão "Skills" da tela do passo e da página da revisão, ou por uma skill citada num alerta (decisão 73). Mostra, somente para leitura, o `AGENTS.md`, o `CLAUDE.md`, as skills (`.agents/skills`, `.claude/skills`) e os comandos (`.claude/commands`) do repositório revisado, como estão no commit da revisão. As que valem para o passo atual vêm primeiro, com destaque, e cada uma indica se o agente a carregou na sessão.
 - **Página da revisão:** à esquerda, os arquivos alterados e o roteiro; à direita, o aviso de alterações não commitadas, a intenção (pedidos, plano e skills da sessão) e a aderência. A partir da rodada 2, a avaliação dos pedidos anteriores vem no lugar da aderência (decisão 85). Numa janela estreita, tudo vira uma coluna, com a intenção antes do roteiro (decisão 75).
+- **Mudança grande:** no topo do roteiro, o número de passos e a estimativa de tempo da rodada, com o que falta depois da primeira decisão. Acima do limite, vem a proposta de divisão, com os passos, os minutos e os arquivos principais de cada parte. Com a divisão aceita, cada parte abre com o título, quantos passos já foram decididos e a estimativa, tanto na página da revisão quanto no roteiro da tela do passo (seção 12.2).
 - **Rodadas:** com mais de uma, o cabeçalho da página da revisão, do passo e do fechamento tem um menu para ir a qualquer rodada. As anteriores ficam só para leitura.
 - **Pedidos das rodadas anteriores:** na página da revisão e no fechamento, cada pedido com o status, o que foi pedido, a opinião da IA e links para os passos que o atendem. O revisor pode corrigir o status, dispensar o pedido ou refazer a avaliação com outro modelo (decisões 82 e 86).
 - **Intenção:** na página da revisão, os pedidos, o plano e as skills importados da sessão do agente, com os pedidos e o plano recolhidos até o revisor abrir, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido), feita assim que o roteiro fica pronto e refeita quando o revisor pede, com atalhos para os passos citados. A aderência aparece só na rodada 1.
@@ -234,6 +235,7 @@ Responsabilidades do adapter:
 | Chat do passo | Uma sessão por conversa, retomada a cada mensagem | Só leitura e comandos (ex.: rodar testes) | Sob demanda |
 | Chat global | Idem | Idem | Sob demanda |
 | Avaliar pedidos atendidos | Nova, própria do painel | Só leitura | Segundo plano, assim que o roteiro de uma nova rodada fica pronto, se há pedidos a conferir; ou de novo, quando o revisor pede (decisão 86) |
+| Dar títulos às partes | Nova, própria do painel | Só leitura | Assim que o revisor aceita a divisão; ou de novo, se falhar (decisão 94) |
 | Aplicar lote | **Sessão original do agente** (`--resume`) | Edição liberada | Ao confirmar o envio |
 
 As tarefas do painel nunca usam a sessão original do agente, para não poluir o contexto dela. Só o lote vai para essa sessão.
@@ -286,6 +288,7 @@ O painel mostra a sugestão com o motivo ("mesma branch, editou 14 de 16 arquivo
 - **Resposta.** Chega aos poucos, em Markdown, com o que a IA fez no meio do texto ("Rodou `cargo test`", "Leu `src/lib.rs`"). A saída dos comandos fica a um clique (os últimos 4.000 caracteres). Uma pergunta por vez em cada conversa.
 - **Correções.** Se o revisor pede uma mudança no chat, a IA diz o que mudaria e aponta o "Pedir alteração" do passo, que vai no lote.
 - **Todos os passos têm chat,** inclusive os movidos e os gerados, que não têm explicação. Nos gerados o diff não vai no contexto, porque pode ser enorme.
+- **Numeração.** Dividir a rodada em partes, ou voltar ao roteiro único, muda o número dos passos. A pergunta seguinte no chat global leva o roteiro de novo, com as partes e os números novos.
 - Só dá para perguntar com a rodada em revisão; depois, as conversas ficam para leitura (decisão 59).
 - Se o Claude Code não tem mais a sessão (ele apaga as antigas), a conversa continua numa sessão nova, que recebe o contexto e o que já foi dito.
 
@@ -319,16 +322,21 @@ Não há um limite rígido: uma mudança grande continua revisável. O painel aj
 
 O tamanho é medido em **passos revisáveis**: todos os passos, exceto os do tipo "movido" e "gerado", que ficam recolhidos e quase não custam tempo. O painel mostra no topo do roteiro uma **estimativa de tempo** de revisão. A estimativa começa com um valor fixo por passo, ponderado pelo número de linhas alteradas, e passa a usar o **histórico real do revisor**: o tempo médio que ele gasta por passo, por linguagem e por tipo de passo.
 
+- **Valor fixo:** 40 segundos por passo mais 2 segundos por linha alterada, contando no máximo 600 linhas.
+- **Histórico:** compara o tempo gasto com o valor fixo nos últimos 1.000 passos decididos, em todos os repositórios, e aplica essa proporção ao passo novo. Usa os passos do mesmo tipo e linguagem; com menos de 5 deles, os do mesmo tipo; depois, todos; sem histórico bastante, fica o valor fixo. Um passo conta no máximo 30 minutos, porque mais do que isso costuma ser a tela esquecida aberta.
+- A estimativa é calculada na análise da rodada e não muda depois. Rodadas anteriores a ela não têm estimativa, e nelas só o número de passos conta para o limite.
+
 ### 12.2 Divisão em partes
 
 Acima de um limite (padrão: **40 passos revisáveis** ou **60 minutos estimados**, configurável por repositório), o painel propõe dividir a rodada em **partes**:
 
-- As partes vêm dos **componentes independentes do grafo de dependências**: grupos de passos que não dependem uns dos outros viram partes separadas.
-- Um componente que sozinho passe do limite é cortado em camadas da ordem topológica. Cada parte termina num ponto em que tudo de que ela depende já foi revisado.
-- Cada parte recebe um título gerado pela IA (por exemplo, "Validação de e-mail no cadastro"), que facilita retomar a revisão depois.
+- As partes vêm dos **componentes independentes do grafo de dependências**: grupos de passos que não dependem uns dos outros podem ficar em partes separadas. Os blocos e os imports acompanham os símbolos do mesmo arquivo.
+- **Grupos pequenos vizinhos se juntam** numa parte só, sem passar do limite, para que haja poucas partes de tamanho parecido (decisão 93).
+- Um componente que sozinho passe do limite é cortado em camadas da ordem topológica. Cada parte termina num ponto em que tudo de que ela depende já foi revisado. Um teste nunca se separa do símbolo que testa.
+- Cada parte recebe um título gerado pela IA (por exemplo, "Validação de e-mail no cadastro"), que facilita retomar a revisão depois. Os títulos só são pedidos quando o revisor aceita a divisão; até chegarem, ou se falharem, a parte é conhecida pelos arquivos principais (decisão 94).
 - As partes são só organização: o lote continua sendo um só por rodada, enviado quando todas as partes estiverem revisadas.
 
-O revisor pode aceitar a divisão ou seguir com o roteiro único. Em qualquer caso, o progresso fica salvo e a revisão pode ser pausada e retomada a qualquer momento.
+O revisor pode aceitar a divisão ou seguir com o roteiro único, e mudar de ideia enquanto a rodada estiver em revisão (decisão 95). A proposta usa os limites atuais do repositório. Em qualquer caso, o progresso fica salvo e a revisão pode ser pausada e retomada a qualquer momento.
 
 ### 12.3 Aviso para a próxima vez
 
@@ -336,11 +344,11 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 
 ## 13. Modelo de dados (esboço)
 
-- **repositories:** `id`, `name`, `path`, `default_branch`, `settings` (JSON: limites de tamanho da seção 12.2), timestamps.
+- **repositories:** `id`, `name`, `path`, `default_branch`, `settings` (JSON: `max_steps` e `max_minutes`, os limites da seção 12.2), timestamps.
 - **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, nome da revisão de um patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (JSON com os pedidos, o plano, as skills carregadas e quantos pedidos ficaram de fora), `model` (o modelo escolhido ao abrir a revisão; vazio para o padrão), `status` (`open` | `completed`), timestamps.
-- **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed` | `failed`, este quando a análise não consegue ler a mudança), `adherence` (JSON com o resumo, o que não foi feito, o que não foi pedido, os passos de cada item e o modelo), `adherence_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `adherence_error`, `evaluation_status` (`generating` | `ready` | `failed`, vazio quando não há pedidos anteriores a conferir), `evaluation_error`, timestamps. O resumo da rodada é contado a partir das decisões, sem coluna própria.
-- **round_parts:** `id`, `round_id`, `position`, `title` (gerado pela IA). Existe só quando a divisão em partes é aceita.
-- **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `previous_file_path` e `previous_symbol_name` (onde estava e como se chamava um símbolo movido), `explanation` (JSON com o resumo, as notas por inserção e por deleção, os impactos, os caminhos das convenções que valem para o passo e o modelo que a gerou), `explanation_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `explanation_error` (o motivo de uma falha), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
+- **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `split` (`accepted` | `declined`, vazio até o revisor responder à proposta de divisão), `titles_status` (`generating` | `ready` | `failed`, vazio sem divisão), `titles_error`, `numbered_at` (quando os passos mudaram de número pela última vez), `status` (`analyzing` | `in_review` | `batch_sent` | `closed` | `failed`, este quando a análise não consegue ler a mudança), `adherence` (JSON com o resumo, o que não foi feito, o que não foi pedido, os passos de cada item e o modelo), `adherence_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `adherence_error`, `evaluation_status` (`generating` | `ready` | `failed`, vazio quando não há pedidos anteriores a conferir), `evaluation_error`, timestamps. O resumo da rodada é contado a partir das decisões, sem coluna própria.
+- **round_parts:** `id`, `round_id`, `position`, `title` (gerado pela IA; vazio até ela responder), timestamps. Existe só enquanto a divisão em partes está aceita.
+- **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `previous_file_path` e `previous_symbol_name` (onde estava e como se chamava um símbolo movido), `explanation` (JSON com o resumo, as notas por inserção e por deleção, os impactos, os caminhos das convenções que valem para o passo e o modelo que a gerou), `explanation_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `explanation_error` (o motivo de uma falha), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), `estimated_seconds` (a estimativa do passo, feita na análise), timestamps.
 - **step_dependencies:** `step_id`, `depends_on_step_id`.
 - **step_links:** `id`, `step_id`, `direction` (`caller` | `callee`), `file_path`, `symbol_name`, `symbol_kind`, `line`, `linked_step_id` (o passo do símbolo ligado, quando ele mudou na rodada). Quem chama e quem é chamado de cada passo, inclusive símbolos sem alteração; para um símbolo removido, quem chama são as referências restantes (seção 8.6).
 - **convention_findings:** `id`, `step_id`, `skill_path` (o documento em que a regra está: uma skill, um comando, o `AGENTS.md` ou o `CLAUDE.md`), `rule`, `message`, `skill_loaded_by_agent` (bool; vazio sem sessão, ou quando a regra não é de uma skill).
@@ -475,3 +483,6 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 90 | E se o mesmo patch já foi revisado? | Só um patch idêntico ao de uma rodada de outra revisão do mesmo repositório é recusado. Um patch parecido abre uma revisão nova (seção 8.4). |
 | 91 | De onde vêm as convenções de uma revisão de `.patch`? | Do último commit da branch padrão do repositório, seja qual for a branch em checkout (seção 8.4). |
 | 92 | Como se calcula a rodada seguinte de um `.patch`? | Pela diferença entre os dois patches, supondo que partem do mesmo código: por isso o novo traz a mudança inteira, e não só as correções. Um patch que muda o mesmo que o anterior é recusado (seção 11). |
+| 93 | O que fazer com os grupos independentes pequenos? | Juntar os vizinhos numa parte só, até o limite do repositório, com os blocos e os imports junto dos símbolos do mesmo arquivo. Uma rodada real de 42 passos tinha 21 grupos, 17 deles com um passo só: uma parte por grupo não ajudaria (seção 12.2). |
+| 94 | Quando a IA dá títulos às partes? | Quando o revisor aceita a divisão. A proposta mostra passos, minutos e arquivos sem usar a IA, e recusar não gasta nada. As partes valem na hora, com um nome provisório, e os títulos chegam em seguida (seções 10.2 e 12.2). |
+| 95 | Dá para mudar de ideia sobre a divisão? | Sim, enquanto a rodada está em revisão. Quem recusa ainda tem "Dividir em partes" no roteiro, e quem aceita tem "Voltar ao roteiro único". As decisões já tomadas ficam; só mudam a ordem e o número dos passos (seção 12.2). |

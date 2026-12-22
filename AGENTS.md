@@ -21,6 +21,7 @@ It is a full-stack Laravel for Rust application with an Inertia + React 19 + Typ
 - `src/chat/` — The reviewer's conversations with the AI, about a step or the whole review.
 - `src/batch/` — The end of a round: its requests as one batch for the agent's own session, the only work that may edit the reviewed code.
 - `src/requests/` — What became of the requests in the later rounds: the AI's check of each one, and the reviewer's last word.
+- `src/parts/` — Dividing a large round into parts by its dependency graph, with the titles the AI gives them.
 - `src/jobs/` — Queued jobs, such as the analysis of a round.
 - `database/migrations/` — Database migrations.
 - `resources/js/pages/` — Inertia React page components.
