@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
+use crate::agents::program;
 use crate::agents::{Activity, ActivityKind, Agent, AgentEvent, Finish, Model, Parser, Permissions, Session, Task};
 use crate::config::agents::Agents;
 
@@ -55,7 +56,7 @@ impl ClaudeCode {
     pub fn configured() -> Self {
         let config = laravel::config();
         let config = config.section::<Agents>();
-        let mut agent = Self::new(&config.claude_binary);
+        let mut agent = Self::new(program::runnable(&config.claude_binary));
 
         if let Some(config_dir) = &config.claude_config_dir {
             agent.config_dir = config_dir.into();

@@ -2,6 +2,8 @@
 //! to build its command line and how to read what it prints, and [`run`] does the rest the same way for all of them.
 
 mod claude_code;
+mod environment;
+mod program;
 mod progress;
 mod run;
 mod session;

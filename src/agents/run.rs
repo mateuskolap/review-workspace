@@ -7,6 +7,7 @@ use laravel::stream::StreamExt;
 use laravel::task;
 use serde_json::Value;
 
+use crate::agents::environment::without_panel_settings;
 use crate::agents::slots::Slot;
 use crate::agents::{Agent, AgentEvent, Finish, Parser, Slots, Task};
 use crate::config::agents::Agents;
@@ -133,7 +134,7 @@ async fn stream<A: Agent>(
     let timeout = task
         .timeout
         .unwrap_or_else(|| laravel::config().section::<Agents>().timeout);
-    let process = Process::new(command)
+    let process = without_panel_settings(Process::new(command))
         .path(&task.working_dir)
         .input(task.prompt.clone())
         .timeout(timeout)
