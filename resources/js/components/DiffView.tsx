@@ -10,7 +10,10 @@ interface Props {
     filePath: string;
     /** The language the analysis read the file as; without it the file extension decides. */
     language: string | null;
-    /** Fills the height it is given, as over the whole screen: a single whole file scrolls inside it. */
+    /**
+     * Fills the height it is given, as over the whole screen: a single whole file scrolls inside it. Otherwise that
+     * file takes the height it needs, up to what its parent, a flex column, has left.
+     */
     fill?: boolean;
 }
 
@@ -27,13 +30,13 @@ const signs: Record<DiffLine['kind'], string> = { context: ' ', added: '+', remo
 export default memo(function DiffView({ diff, files: whole, filePath, language, fill = false }: Props) {
     if (whole && whole.length > 0) {
         return whole.length === 1 ? (
-            <WholeFile file={whole[0]} language={language} fill={fill} />
+            <WholeFile file={whole[0]} language={language} scroll={fill ? 'fill' : 'fit'} />
         ) : (
             <div className="flex flex-col gap-5">
                 {whole.map((file) => (
                     <section key={file.path} className="flex flex-col gap-2">
                         <h3 className="font-mono text-code break-all text-fg-muted">{file.path}</h3>
-                        <WholeFile file={file} language={null} fill={false} />
+                        <WholeFile file={file} language={null} scroll="bounded" />
                     </section>
                 ))}
             </div>
@@ -70,7 +73,7 @@ function DiffBlock({ diff, filePath, language }: Props) {
 }
 
 /** The whole file as one stretch of code, in a box of its own that opens on the step's first changed line. */
-function WholeFile({ file, language, fill }: { file: FileView; language: string | null; fill: boolean }) {
+function WholeFile({ file, language, scroll }: { file: FileView; language: string | null; scroll: Scroll }) {
     const hunks = useMemo<DiffHunk[]>(
         () => [
             {
@@ -86,7 +89,7 @@ function WholeFile({ file, language, fill }: { file: FileView; language: string 
         [file],
     );
 
-    return <CodeBlock hunks={hunks} filePath={file.path} language={language} scroll={fill ? 'fill' : 'bounded'} />;
+    return <CodeBlock hunks={hunks} filePath={file.path} language={language} scroll={scroll} />;
 }
 
 interface CodeBlockProps {
@@ -94,14 +97,20 @@ interface CodeBlockProps {
     filePath: string;
     language: string | null;
     /**
-     * A whole file scrolls inside its box: one as tall as the screen allows, so the step's header and decisions stay
-     * in view, or one filling its parent, over the whole screen. Without it the box grows with the code.
+     * A whole file scrolls inside its box, so the step's header and decisions stay in view. Without it the box grows
+     * with the code.
      */
-    scroll?: 'bounded' | 'fill';
+    scroll?: Scroll;
 }
 
+type Scroll = keyof typeof scrolls;
+
 const scrolls = {
+    /** One of several files, each about as tall as the screen allows. */
     bounded: 'max-h-[calc(100dvh-20rem)] overflow-y-auto',
+    /** The only file, which gives way to whatever else the column shows. */
+    fit: 'min-h-0 overflow-y-auto',
+    /** Over the whole screen. */
     fill: 'h-full overflow-y-auto',
 };
 
