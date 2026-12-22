@@ -131,11 +131,13 @@ export default function Show({
 
     const batchUrl = `/reviews/${review.id}/batch?round=${round.number}`;
 
-    // Where the review goes on: the first step still waiting for a decision, or the start of the script...
+    // Where the review goes on: the step the reviewer last opened, or the first one still waiting for a decision. With
+    // nothing left to decide, the script is read again from its start...
     const pending = steps.find((step) => step.decision === 'pending');
-    const started = steps.some((step) => step.decision !== 'pending');
+    const last = steps.find((step) => step.id === round.last_step_id);
+    const started = last !== undefined || steps.some((step) => step.decision !== 'pending');
     const resume = {
-        step: pending ?? steps[0],
+        step: (pending && last) ?? pending ?? steps[0],
         label: started ? (pending ? 'Continuar a revisão' : 'Rever o roteiro') : 'Começar a revisão',
     };
 

@@ -2,7 +2,7 @@ use app::http::handlers::reviews::steps;
 use app::models::{
     ChangeRequest, ChangeType, Decision, RequestKind, Review, ReviewRound, RoundStatus, Step, StepKind, SymbolKind,
 };
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 /// A review whose first round is open, with three steps of Rust code.
@@ -353,6 +353,42 @@ async fn time_is_not_counted_once_the_round_is_not_open(app: Application) -> lar
         .assert_status(409);
 
     assert_eq!(reload(step).await?.time_spent_seconds, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_open_round_remembers_the_last_step_opened(app: Application) -> laravel::Result<()> {
+    let (review, _, steps_of_round) = open_review().await?;
+    let (first, second) = (&steps_of_round[0], &steps_of_round[1]);
+
+    let page = app.get(&route!(steps::show, (&review, first))?).await.assert_inertia();
+    app.get(&route!(steps::show, (&review, second))?).await.assert_ok();
+
+    // The first one, still open in another tab, reads part of itself again...
+    page.reload_only(&["steps"]).await;
+
+    app.get(format!("/reviews/{}", review.id))
+        .await
+        .assert_inertia()
+        .equals("round.last_step_id", second.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn looking_at_a_step_of_a_round_that_is_over_is_not_remembered(app: Application) -> laravel::Result<()> {
+    let (review, mut round, steps_of_round) = open_review().await?;
+    update!(round {
+        status: RoundStatus::Closed
+    })
+    .await?;
+
+    app.get(&route!(steps::show, (&review, &steps_of_round[0]))?)
+        .await
+        .assert_ok();
+
+    assert_eq!(ReviewRound::find_or_fail(round.id).await?.last_step_id, None);
 
     Ok(())
 }

@@ -1,38 +1,23 @@
 import { Link, router } from '@inertiajs/react';
-import {
-    CircleAlert,
-    CircleCheck,
-    CircleDashed,
-    CircleX,
-    ListChecks,
-    MinusCircle,
-    type LucideIcon,
-} from 'lucide-react';
+import { CircleAlert, ListChecks } from 'lucide-react';
 import { useState } from 'react';
 
 import BaseButton from '@/components/BaseButton';
 import BaseSelect from '@/components/BaseSelect';
 import { GroupedList, GroupedListItem } from '@/components/GroupedList';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import Pill, { type PillTone } from '@/components/Pill';
+import Pill from '@/components/Pill';
 import Prose from '@/components/Prose';
 import Working from '@/components/Working';
 import { cx } from '@/classes';
 import { useAiModel } from '@/hooks/useAiModel';
 import { useArrival } from '@/hooks/useArrival';
+import { requestStatuses } from '@/requests';
 import { plural } from '@/steps';
 import type { AgentModel, AskedRequest, ChangeRequest, ReviewRound, Step } from '@/types/models';
 
 type Status = ChangeRequest['status'];
 type Ruling = Exclude<Status, 'pending' | 'sent'>;
-
-const statuses: Record<Status, { label: string; tone: PillTone; icon: LucideIcon }> = {
-    pending: { label: 'Não enviado', tone: 'neutral', icon: CircleDashed },
-    sent: { label: 'Sem avaliação', tone: 'neutral', icon: CircleDashed },
-    addressed: { label: 'Atendido', tone: 'success', icon: CircleCheck },
-    not_addressed: { label: 'Não atendido', tone: 'danger', icon: CircleX },
-    dismissed: { label: 'Dispensado', tone: 'neutral', icon: MinusCircle },
-};
 
 /** What the reviewer can say about a request, for each thing it may be now. */
 const rulings: Record<Status, { status: Ruling; label: string }[]> = {
@@ -202,7 +187,9 @@ interface RequestProps {
 function Request({ reviewId, request, steps, isAnswer }: RequestProps) {
     const { step, evaluation } = request;
     const status =
-        request.status === 'sent' && !isAnswer ? { ...statuses.sent, label: 'Enviado' } : statuses[request.status];
+        request.status === 'sent' && !isAnswer
+            ? { ...requestStatuses.sent, label: 'Enviado' }
+            : requestStatuses[request.status];
     const isOverruled =
         evaluation !== null && request.status !== (evaluation.addressed ? 'addressed' : 'not_addressed');
     const answers = steps.filter((candidate) => evaluation?.steps.includes(candidate.id));

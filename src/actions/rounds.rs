@@ -48,6 +48,16 @@ pub async fn numbered(review: &Review, number: Option<u32>) -> laravel::Result<R
     .await
 }
 
+/// Keeps the step the reviewer opened as the place to go on from. What they look at in a round that is over doesn't
+/// count.
+pub async fn remember_step(round: &mut ReviewRound, step: &Step) -> laravel::Result<()> {
+    if round.status == RoundStatus::InReview && round.last_step_id != Some(step.id) {
+        update!(round { last_step_id: step.id }).await?;
+    }
+
+    Ok(())
+}
+
 /// Whether the reviewed branch got something since the round, for the next one to show. Nobody knows of a patch, whose next
 /// version the reviewer brings.
 pub fn has_news(review: &Review, repository: &Repository, round: &ReviewRound) -> bool {

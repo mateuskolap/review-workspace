@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { createResizableController, Resizable, ResizablePanel } from '@ui-sdk/react/resizable';
 import {
     ArrowDownLeft,
@@ -112,6 +112,11 @@ function enqueue(work: () => Promise<void>): Promise<void> {
     return queue;
 }
 
+/** Whether the link that led here is to the chat about the whole review, as the ones in the history. */
+function asksForReviewChat(url: string): boolean {
+    return new URLSearchParams(url.split('?')[1]).get('chat') === 'review';
+}
+
 export default function Show({
     review,
     round,
@@ -131,6 +136,7 @@ export default function Show({
     step_messages,
     review_messages,
 }: Props) {
+    const { url } = usePage();
     const isOpen = round.status === 'in_review';
     const index = steps.findIndex((candidate) => candidate.id === step.id);
     const title = reviewTitle(review);
@@ -159,7 +165,7 @@ export default function Show({
     const requestField = useRef<HTMLTextAreaElement>(null);
     const [isFullscreen, setFullscreen] = useFullscreen();
     const codeArea = useRef<HTMLDivElement>(null);
-    const [chat, setChat] = useState<Chat>('step');
+    const [chat, setChat] = useState<Chat>(() => (asksForReviewChat(url) ? 'review' : 'step'));
     const [sending, setSending] = useState(false);
     const composer = useRef<HTMLTextAreaElement>(null);
     const [columns] = useState(createResizableController);

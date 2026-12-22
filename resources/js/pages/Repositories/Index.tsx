@@ -1,12 +1,13 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { FolderGit2, GitBranch, GitPullRequestCreateArrow, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
 import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGroup';
 import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import EmptyState from '@/components/EmptyState';
-import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
+import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
 import IconTile from '@/components/IconTile';
 import Pill from '@/components/Pill';
 import PageHeader from '@/components/PageHeader';
@@ -82,45 +83,55 @@ export default function Index({ repositories }: Props) {
                 ) : (
                     <GroupedList>
                         {repositories.map((repository) => (
-                            <GroupedListItem key={repository.id} inset="icon" className={rowClasses}>
-                                <IconTile icon={FolderGit2} />
-                                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                    <span className="truncate font-medium text-fg">{repository.name}</span>
-                                    <span className="truncate font-mono text-sm text-fg-muted" title={repository.path}>
-                                        {repository.path}
-                                    </span>
+                            <GroupedListItem key={repository.id} inset="icon">
+                                <div className={cx(rowClasses, pressable, 'relative')}>
+                                    <IconTile icon={FolderGit2} />
+                                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                        <Link
+                                            href={`/repositories/${repository.id}`}
+                                            className={cx('truncate font-medium text-fg', stretchedLink)}
+                                        >
+                                            {repository.name}
+                                        </Link>
+                                        <span
+                                            className="truncate font-mono text-sm text-fg-muted"
+                                            title={repository.path}
+                                        >
+                                            {repository.path}
+                                        </span>
+                                    </div>
+                                    <Pill className="hidden font-mono font-normal sm:inline-flex" title="Branch padrão">
+                                        <GitBranch aria-hidden="true" />
+                                        {repository.default_branch}
+                                    </Pill>
+                                    <BaseButtonGroup
+                                        size="sm"
+                                        className="relative z-10 text-fg-muted"
+                                        aria-label={`Ações de ${repository.name}`}
+                                    >
+                                        <BaseButtonGroupItem
+                                            aria-label={`Nova revisão em ${repository.name}`}
+                                            title="Nova revisão"
+                                            onClick={() => openReviewDialog(repository.id)}
+                                        >
+                                            <GitPullRequestCreateArrow />
+                                        </BaseButtonGroupItem>
+                                        <BaseButtonGroupItem
+                                            aria-label={`Editar ${repository.name}`}
+                                            title="Editar"
+                                            onClick={() => openForm(repository)}
+                                        >
+                                            <Pencil />
+                                        </BaseButtonGroupItem>
+                                        <BaseButtonGroupItem
+                                            aria-label={`Remover ${repository.name}`}
+                                            title="Remover"
+                                            onClick={() => confirmRemoval(repository)}
+                                        >
+                                            <Trash2 />
+                                        </BaseButtonGroupItem>
+                                    </BaseButtonGroup>
                                 </div>
-                                <Pill className="hidden font-mono font-normal sm:inline-flex" title="Branch padrão">
-                                    <GitBranch aria-hidden="true" />
-                                    {repository.default_branch}
-                                </Pill>
-                                <BaseButtonGroup
-                                    size="sm"
-                                    className="text-fg-muted"
-                                    aria-label={`Ações de ${repository.name}`}
-                                >
-                                    <BaseButtonGroupItem
-                                        aria-label={`Nova revisão em ${repository.name}`}
-                                        title="Nova revisão"
-                                        onClick={() => openReviewDialog(repository.id)}
-                                    >
-                                        <GitPullRequestCreateArrow />
-                                    </BaseButtonGroupItem>
-                                    <BaseButtonGroupItem
-                                        aria-label={`Editar ${repository.name}`}
-                                        title="Editar"
-                                        onClick={() => openForm(repository)}
-                                    >
-                                        <Pencil />
-                                    </BaseButtonGroupItem>
-                                    <BaseButtonGroupItem
-                                        aria-label={`Remover ${repository.name}`}
-                                        title="Remover"
-                                        onClick={() => confirmRemoval(repository)}
-                                    >
-                                        <Trash2 />
-                                    </BaseButtonGroupItem>
-                                </BaseButtonGroup>
                             </GroupedListItem>
                         ))}
                     </GroupedList>

@@ -3,15 +3,8 @@ import { Layers } from 'lucide-react';
 
 import { cx } from '@/classes';
 import BaseMenu, { BaseMenuItem } from '@/components/BaseMenu';
-import type { ReviewRound, RoundStatus, RoundSummary } from '@/types/models';
-
-const statuses: Record<RoundStatus, string> = {
-    analyzing: 'Analisando',
-    in_review: 'Em revisão',
-    batch_sent: 'Lote enviado',
-    closed: 'Fechada',
-    failed: 'A análise falhou',
-};
+import { roundStatuses } from '@/reviews';
+import type { ReviewRound, RoundSummary } from '@/types/models';
 
 interface Props {
     reviewId: number;
@@ -49,7 +42,7 @@ export default function RoundMenu({ reviewId, round, rounds }: Props) {
                         <span className={cx(candidate.id === round.id && 'font-semibold')}>
                             Rodada {candidate.number}
                         </span>
-                        <span className="ml-auto pl-6 text-sm text-fg-muted">{statuses[candidate.status]}</span>
+                        <span className="ml-auto pl-6 text-sm text-fg-muted">{roundStatuses[candidate.status]}</span>
                     </BaseMenuItem>
                 ))}
             </BaseMenu>
