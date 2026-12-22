@@ -1,9 +1,13 @@
+use laravel::http::middleware::LimitBody;
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
     dashboard, diagnostics, folder_picker, repositories, repository_inspection, review_form, reviews,
 };
+
+/// How large a request with a patch may be. A form escapes much of it, so the patch itself fits in less.
+const PATCH_LIMIT: usize = 20;
 
 pub fn routes(route: &mut Router) {
     route.get("/", dashboard::show);
@@ -16,7 +20,11 @@ pub fn routes(route: &mut Router) {
     // The new review form is a dialog too, and reads what it offers from here as it opens.
     route.get("/review-form", review_form::show);
     route.get("/review-form/sessions", review_form::sessions::index);
-    resource!(reviews::{index, store, show, destroy});
+    route
+        .post("/review-form/patch", review_form::patch::store)
+        .middleware(LimitBody::megabytes(PATCH_LIMIT));
+    resource!(reviews::{index, show, destroy});
+    resource!(reviews::{store}).middleware(LimitBody::megabytes(PATCH_LIMIT));
 
     resource!(reviews::events::{index});
     resource!(reviews::messages::{store});
@@ -25,7 +33,7 @@ pub fn routes(route: &mut Router) {
     resource!(reviews::batch::{show, store}).single();
     resource!(reviews::commit_request::{store}).single();
     resource!(reviews::closure::{store}).single();
-    resource!(reviews::rounds::{store});
+    resource!(reviews::rounds::{store}).middleware(LimitBody::megabytes(PATCH_LIMIT));
     resource!(reviews::evaluation::{store}).single();
     resource!(reviews::change_requests::{update});
 

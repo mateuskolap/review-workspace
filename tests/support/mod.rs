@@ -78,6 +78,11 @@ impl GitRepository {
         git_in(&self.root, &["rev-parse", revision]).await.trim().to_owned()
     }
 
+    /// What `git format-patch` makes of the last `commits` commits.
+    pub async fn format_patch(&self, commits: usize) -> String {
+        git_in(&self.root, &["format-patch", "--stdout", &format!("-{commits}")]).await
+    }
+
     pub async fn git(&self, args: &[&str]) {
         git_in(&self.root, args).await;
     }

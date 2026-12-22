@@ -142,12 +142,20 @@ A análise de arquivos `.vue` cobre o `<script>` e o `<template>` (decisões 42 
 Com origem `.patch`, a análise usa **apenas o conteúdo do patch**, sem consultar o código do repositório. Consequências:
 
 - Os símbolos são identificados a partir das linhas de contexto, do cabeçalho do hunk (`@@ ... @@ fn nome`) e de um parse parcial com tolerância a erro. Arquivos novos vêm completos no patch e são analisados normalmente.
-- O grafo de dependências considera só os símbolos presentes no patch. "Quem chama" e "quem é chamado" mostram apenas o que aparece no patch.
-- A busca por referências restantes a símbolos removidos (8.6) não está disponível.
+- O grafo de dependências considera só os símbolos presentes no patch. "Quem chama" e "quem é chamado" mostram apenas o que aparece no patch, com um aviso de que quem chama de fora dele não aparece.
+- Um método que o patch não nomeia (o cabeçalho de hunk padrão do git só mostra `impl Cart {`) vira um passo do seu tipo, `impl Cart`: o painel não adivinha qual método é.
+- A busca por referências restantes a símbolos removidos (8.6) não está disponível: o passo mostra isso no lugar do resultado.
 - A IA recebe só o patch como código e é instruída a não presumir o que está fora dele.
 - O painel mostra um selo "modo só patch" na revisão, para deixar claro o que a análise não cobre.
 
-As skills e o `AGENTS.md` continuam vindo do repositório ao qual a revisão pertence. Eles são o contexto de convenções, não o código analisado.
+As skills e o `AGENTS.md` continuam vindo do repositório ao qual a revisão pertence. Eles são o contexto de convenções, não o código analisado. São lidos do último commit da branch padrão, seja qual for a branch em checkout (decisão 91).
+
+Como a revisão é aberta (decisões 88 a 90):
+
+- O patch entra por arquivo (escolhido ou solto no campo) ou colado, com até 10 MB. Servem as saídas do `git format-patch`, do `git diff` e do `diff -u`.
+- O nome da revisão vem preenchido com o assunto do commit ou o nome do arquivo, e o revisor pode trocá-lo.
+- A sessão do agente é sugerida pelos arquivos e pela data do patch (seção 10.5).
+- Um patch idêntico ao de uma rodada de outra revisão do repositório é recusado.
 
 ### 8.5 Limitações conhecidas da análise
 
@@ -235,6 +243,7 @@ As tarefas do painel nunca usam a sessão original do agente, para não poluir o
 - Diff do passo, com cada trecho de linhas adicionadas ou removidas identificado (I1, D1...), e o código em volta de cada parte alterada (15 linhas acima e abaixo, numeradas), da versão nova do arquivo. O arquivo inteiro não vai: se precisar de mais, a IA lê o arquivo no commit revisado com `git show` (decisão 53).
 - O resumo das explicações já geradas dos passos de que ele depende.
 - Intenção (pedidos e plano) da sessão do agente, se houver, cortada em 6.000 caracteres no total.
+- No modo só patch, o código em volta é só o que o patch mostra, e a IA é instruída a não presumir o resto nem procurá-lo no repositório.
 - As convenções do repositório, lidas no commit revisado: o texto do `AGENTS.md` e do `CLAUDE.md` (até 20.000 caracteres cada) e, das skills e dos comandos, só o nome e a descrição. A IA lê com `git show` as skills que valem para o passo (decisão 72).
 - Saída pedida em formato estruturado: resumo, explicação por inserção e por deleção, impactos, alertas de convenção. O tamanho da resposta é proporcional ao da mudança: um import ou uma linha de configuração pede uma frase, não uma análise. O prompt diz quantas linhas o passo alterou e quanto escrever, e o schema da saída limita o tamanho de cada texto e o número de impactos: até 5 linhas, 200 caracteres e 1 impacto; até 40, 400 e 2; acima disso, 700 e 4 (decisão 53).
 
@@ -268,7 +277,7 @@ Ao abrir a revisão, o painel importa da sessão escolhida:
 - **Plano:** o último que o agente apresentou nesses pedidos.
 - **Skills:** todas as que o agente carregou na sessão.
 
-O painel mostra a sugestão com o motivo ("mesma branch, editou 14 de 16 arquivos do diff") e o revisor confirma, escolhe outra sessão da lista ou segue sem sessão. Sem sessão, não há importação de intenção nem envio do lote por `--resume`. Nesse caso, o lote pode ser copiado como texto.
+O painel mostra a sugestão com o motivo ("mesma branch, editou 14 de 16 arquivos do diff") e o revisor confirma, escolhe outra sessão da lista ou segue sem sessão. Numa revisão de patch, que não tem branches, valem os arquivos e a data do commit que o patch traz, e a intenção importada é a da sessão inteira (decisão 88). Sem sessão, não há importação de intenção nem envio do lote por `--resume`. Nesse caso, o lote pode ser copiado como texto.
 
 ### 10.6 Chats
 
@@ -296,7 +305,11 @@ O painel mostra a sugestão com o motivo ("mesma branch, editou 14 de 16 arquivo
 - Se o agente terminou sem commits novos, não há rodada a abrir: o revisor envia o lote de novo, ou dispensa os pedidos e conclui a revisão.
 - **Limitação conhecida:** o diff entre os dois commits inclui o que um merge ou rebase da base trouxer para a branch.
 - Passos já aprovados não são reabertos automaticamente nesta versão.
-- **Revisões com origem `.patch`:** a nova rodada parte de um novo arquivo `.patch` fornecido pelo revisor. O que mudou é calculado comparando os dois patches símbolo a símbolo. Os símbolos cujo conteúdo mudou entre um patch e outro formam o roteiro da nova rodada.
+- **Revisões com origem `.patch`:**
+  - O lote é só copiado e marcado como enviado, com ou sem sessão, porque um patch não diz em que branch o agente deve commitar. O texto pede um novo patch com a mudança inteira, feito a partir do mesmo código que o anterior (decisão 88).
+  - A nova rodada parte desse patch. O painel compara os dois, e só os símbolos cujo conteúdo mudou entre um e outro formam o roteiro. O que o primeiro fazia e o segundo não faz aparece desfeito (decisão 92).
+  - Se o código de partida de um arquivo mudou, entram nele as alterações do novo patch que não estavam no anterior.
+  - Um patch que muda o mesmo que o da rodada anterior é recusado: não há nada novo para revisar.
 
 ## 12. Mudanças grandes
 
@@ -324,7 +337,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 ## 13. Modelo de dados (esboço)
 
 - **repositories:** `id`, `name`, `path`, `default_branch`, `settings` (JSON: limites de tamanho da seção 12.2), timestamps.
-- **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, conteúdo do patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (JSON com os pedidos, o plano, as skills carregadas e quantos pedidos ficaram de fora), `model` (o modelo escolhido ao abrir a revisão; vazio para o padrão), `status` (`open` | `completed`), timestamps.
+- **reviews:** `id`, `repository_id`, `source_type` (`branches` | `patch` | `github_pr`), `source` (JSON: base/head, nome da revisão de um patch, número do PR), `agent` (`claude_code`…), `agent_session_id` (opcional), `session_match_reason` (motivo da sugestão, ver 10.5), `intent` (JSON com os pedidos, o plano, as skills carregadas e quantos pedidos ficaram de fora), `model` (o modelo escolhido ao abrir a revisão; vazio para o padrão), `status` (`open` | `completed`), timestamps.
 - **review_rounds:** `id`, `review_id`, `number`, `base_ref`, `head_ref` (commits do snapshot; nulos no modo só patch), `patch` (conteúdo do patch da rodada, no modo só patch), `diff_snapshot`, `uncommitted_files` (JSON: arquivos não commitados detectados, para o aviso), `estimated_minutes`, `status` (`analyzing` | `in_review` | `batch_sent` | `closed` | `failed`, este quando a análise não consegue ler a mudança), `adherence` (JSON com o resumo, o que não foi feito, o que não foi pedido, os passos de cada item e o modelo), `adherence_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `adherence_error`, `evaluation_status` (`generating` | `ready` | `failed`, vazio quando não há pedidos anteriores a conferir), `evaluation_error`, timestamps. O resumo da rodada é contado a partir das decisões, sem coluna própria.
 - **round_parts:** `id`, `round_id`, `position`, `title` (gerado pela IA). Existe só quando a divisão em partes é aceita.
 - **steps:** `id`, `round_id`, `part_id` (opcional), `position`, `kind` (`symbol` | `hunk` | `cycle_group` | `moved` | `generated`), `language`, `file_path`, `symbol_name`, `symbol_kind` (inclui `vue_template`), `change_type` (`added` | `modified` | `deleted` | `moved` | `renamed`), `diff`, `lines_changed`, `tests_step_id` (para testes encaixados), `previous_file_path` e `previous_symbol_name` (onde estava e como se chamava um símbolo movido), `explanation` (JSON com o resumo, as notas por inserção e por deleção, os impactos, os caminhos das convenções que valem para o passo e o modelo que a gerou), `explanation_status` (`generating` | `ready` | `failed`, vazio até o revisor pedir), `explanation_error` (o motivo de uma falha), `decision` (`pending` | `approved` | `change_requested` | `doubt` | `revert_requested`), `time_spent_seconds` (alimenta a estimativa da seção 12.1), timestamps.
@@ -457,3 +470,8 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 85 | A aderência roda nas rodadas seguintes? | Não. Um diff só com correções não diz se o conjunto atende à intenção, e quase tudo apareceria como não feito. Nelas, a avaliação dos pedidos ocupa o lugar; a aderência da rodada 1 continua visível na rodada 1 (seção 9). |
 | 86 | Com que modelo os pedidos são avaliados? | Com o escolhido em "Nova revisão", guardado na revisão (`reviews.model`); nas revisões anteriores a essa coluna, com o padrão. Ao pedir a avaliação de novo, o revisor escolhe o modelo. A IA só lê, em segundo plano (seção 10.2). |
 | 87 | Quando a próxima rodada se abre sozinha? | Quando o agente termina com commits novos e sem deixar nada fora de commit. O que já estava sem commit antes do lote não conta. Nos outros casos, inclusive no lote levado à mão, o revisor a abre quando a branch estiver pronta (seção 11). |
+| 88 | Uma revisão de `.patch` usa a sessão do agente? | Sim, para a intenção e a aderência, sugerida pelos arquivos e pela data do patch. O lote é só copiado e marcado como enviado: um patch não diz em que branch o agente deve commitar (seções 8.4, 10.5 e 11). |
+| 89 | Como se chama uma revisão de `.patch`? | Pelo campo Nome, já preenchido com o assunto do commit ou o nome do arquivo e editável antes de abrir (seção 8.4). |
+| 90 | E se o mesmo patch já foi revisado? | Só um patch idêntico ao de uma rodada de outra revisão do mesmo repositório é recusado. Um patch parecido abre uma revisão nova (seção 8.4). |
+| 91 | De onde vêm as convenções de uma revisão de `.patch`? | Do último commit da branch padrão do repositório, seja qual for a branch em checkout (seção 8.4). |
+| 92 | Como se calcula a rodada seguinte de um `.patch`? | Pela diferença entre os dois patches, supondo que partem do mesmo código: por isso o novo traz a mudança inteira, e não só as correções. Um patch que muda o mesmo que o anterior é recusado (seção 11). |

@@ -2,6 +2,8 @@ use std::path::Path;
 
 use gix::object::Kind;
 
+use super::snapshot::tip;
+
 /// Reads files as they are in the two commits of a snapshot, without touching the working tree.
 pub struct CommitFiles {
     repository: gix::Repository,
@@ -20,6 +22,23 @@ impl CommitFiles {
         let head = gix::ObjectId::from_hex(head_ref.as_bytes()).map_err(unreadable)?;
 
         Ok(Self { repository, base, head })
+    }
+
+    /// The files at the last commit of a branch, with nothing to compare them with.
+    pub fn at_tip(root: &Path, branch: &str) -> Result<Self, CommitFilesError> {
+        let repository = gix::open(root).map_err(unreadable)?;
+        let tip = tip(&repository, branch).map_err(unreadable)?;
+
+        Ok(Self {
+            repository,
+            base: tip,
+            head: tip,
+        })
+    }
+
+    /// The id of the head commit.
+    pub fn head(&self) -> String {
+        self.head.to_string()
     }
 
     /// The file as it was at the base commit, when it existed there and is text.

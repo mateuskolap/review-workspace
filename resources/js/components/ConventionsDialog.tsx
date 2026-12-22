@@ -20,6 +20,8 @@ interface Props {
     path?: string | null;
     /** The paths of the documents that apply to the step on the screen, listed first. */
     applied?: string[];
+    /** The branch they are read from, in a review of a patch; without it, they come from the commit under review. */
+    branch?: string | null;
 }
 
 const kinds: Record<Convention['kind'], string> = {
@@ -29,7 +31,14 @@ const kinds: Record<Convention['kind'], string> = {
 };
 
 /** The conventions of the reviewed repository, to read: its instructions, skills and commands, as they are in the commit. */
-export default function ConventionsDialog({ reviewId, open, onOpenChange, path = null, applied = [] }: Props) {
+export default function ConventionsDialog({
+    reviewId,
+    open,
+    onOpenChange,
+    path = null,
+    applied = [],
+    branch = null,
+}: Props) {
     const reading = useHttp<Record<string, never>, Convention[]>({});
     const [conventions, setConventions] = useState<Convention[] | null>(null);
     const [hasFailed, setFailed] = useState(false);
@@ -76,7 +85,9 @@ export default function ConventionsDialog({ reviewId, open, onOpenChange, path =
             width="xl"
             scrollable={false}
             title="Skills e convenções"
-            description="O que o repositório revisado pede a quem escreve código nele, como está no commit da revisão."
+            description={`O que o repositório revisado pede a quem escreve código nele, como está ${
+                branch ? `no último commit da branch ${branch}` : 'no commit da revisão'
+            }.`}
             footer={<BaseModalClose>Fechar</BaseModalClose>}
         >
             {hasFailed ? (

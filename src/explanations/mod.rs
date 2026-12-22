@@ -9,16 +9,17 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::task;
 
-use crate::actions;
+use crate::actions::{self, rounds};
 use crate::agents::{self, Agent, AgentFailed, ClaudeCode, Permissions, Task};
 use crate::conventions::{self, Document};
-use crate::git::CommitFiles;
+use crate::git::diff::FileStatus;
+use crate::git::patch::ChangedFile;
 use crate::jobs::ExplainStep;
 use crate::models::{
     ConventionFinding, Explanation, ExplanationStatus, Repository, Review, ReviewRound, RunPurpose, Step, StepKind,
 };
 use prompt::Violation;
-pub use prompt::{change_label, cut, describe_intent};
+pub use prompt::{PATCH_ONLY, change_label, cut, describe_intent};
 
 /// Whether `model` is one the reviewer may pick for the AI's tasks.
 pub fn offers(model: &str) -> bool {
@@ -121,7 +122,8 @@ pub async fn fail(mut step: Step, message: impl Into<String>) -> laravel::Result
 pub struct StepContext {
     pub review: Review,
     pub repository: Repository,
-    pub head_ref: String,
+    /// The commit under review; none when it is a patch.
+    pub head_ref: Option<String>,
     /// What changed, what the step depends on, its diff, and the code around it.
     pub description: String,
     conventions: Vec<Document>,
@@ -133,19 +135,22 @@ pub async fn context_of(step: &Step) -> laravel::Result<StepContext> {
     let review = Review::find_or_fail(round.review_id).await?;
     let repository = Repository::find_or_fail(review.repository_id).await?;
 
-    let (Some(base_ref), Some(head_ref)) = (round.base_ref.clone(), round.head_ref.clone()) else {
-        return Err(laravel::Error::msg("the round has no commits to read the code from"));
+    let commits = round.commits();
+    // A patch has no commits to read the code from, only its own lines...
+    let patched = match round.patch.clone() {
+        Some(patch) => rounds::files_of_patch(&round, patch).await?,
+        None => Vec::new(),
     };
 
     // A generated file's diff can be huge and says little, so the agent only learns how to read it...
     let (files, diff, blocks) = if step.kind == StepKind::Generated {
-        let command = format!("git diff {base_ref} {head_ref} -- {}\n", step.file_path);
+        let mut diff = "Arquivo gerado, com o diff omitido.".to_owned();
 
-        (
-            Vec::new(),
-            format!("Arquivo gerado, com o diff omitido. Para ler:\n{command}"),
-            Vec::new(),
-        )
+        if let Some((base_ref, head_ref)) = commits {
+            diff += &format!(" Para ler:\ngit diff {base_ref} {head_ref} -- {}", step.file_path);
+        }
+
+        (Vec::new(), diff + "\n", Vec::new())
     } else {
         let files = step.file_diffs();
         let (diff, blocks) = prompt::labeled_diff(&files);
@@ -154,45 +159,71 @@ pub async fn context_of(step: &Step) -> laravel::Result<StepContext> {
     };
 
     let root = PathBuf::from(&repository.path);
-    let (base, head) = (base_ref.clone(), head_ref.clone());
+    let default_branch = repository.default_branch.clone();
+    let refs = commits.map(|(base, head)| (base.to_owned(), head.to_owned()));
     let paths: Vec<(String, String)> = files
         .iter()
         .map(|file| (file.before_path().to_owned(), file.path.clone()))
         .collect();
 
-    let (versions, conventions) = task::spawn_blocking(move || -> laravel::Result<_> {
-        let commits = CommitFiles::open(&root, &base, &head)?;
+    let (versions, conventions, conventions_ref) = task::spawn_blocking(move || -> laravel::Result<_> {
+        let refs = refs.as_ref().map(|(base, head)| (base.as_str(), head.as_str()));
+        let commits = conventions::files_of(&root, refs, &default_branch)?;
         let versions: Vec<prompt::Versions> = paths
             .into_iter()
-            .map(|(before, after)| prompt::Versions {
-                before: commits.at_base(&before),
-                after: commits.at_head(&after),
+            .map(|(before, after)| {
+                if refs.is_none() {
+                    return in_patch(&patched, &after);
+                }
+
+                let lines = |text: String| text.lines().map(|line| Some(line.to_owned())).collect();
+
+                prompt::Versions {
+                    before: commits.at_base(&before).map(lines),
+                    after: commits.at_head(&after).map(lines),
+                }
             })
             .collect();
 
-        Ok((versions, conventions::read(&commits)))
+        Ok((versions, conventions::read(&commits), commits.head()))
     })
     .await??;
 
     let context = prompt::Context {
         step,
-        base_ref: &base_ref,
-        head_ref: &head_ref,
+        commits,
         surroundings: prompt::surroundings(&files, &versions),
         dependencies: explained_dependencies(step).await?,
         intent: review.intent.as_ref(),
         conventions: &conventions,
+        conventions_ref: &conventions_ref,
     };
     let description = prompt::describe(&context, &diff, &blocks);
 
     Ok(StepContext {
         review,
         repository,
-        head_ref,
+        head_ref: round.head_ref.clone(),
         description,
         conventions,
         blocks,
     })
+}
+
+/// What the patch shows of the two versions of a file.
+fn in_patch(files: &[ChangedFile], path: &str) -> prompt::Versions {
+    let Some((file, [before, after])) = files
+        .iter()
+        .find(|file| file.diff.path == path)
+        .and_then(|file| Some((file, file.versions.clone()?)))
+    else {
+        return prompt::Versions::default();
+    };
+
+    prompt::Versions {
+        before: Some(before.lines),
+        after: (file.diff.status != FileStatus::Deleted).then_some(after.lines),
+    }
 }
 
 async fn generate(step: &Step, model: &str) -> laravel::Result<(Explanation, Vec<Finding>)> {
@@ -206,7 +237,7 @@ async fn generate(step: &Step, model: &str) -> laravel::Result<(Explanation, Vec
     } = context_of(step).await?;
 
     let task = Task::new(
-        prompt::prompt(step, &head_ref, &description, &conventions),
+        prompt::prompt(step, head_ref.as_deref(), &description, &conventions),
         &repository.path,
         Permissions::ReadAndCommands,
     )

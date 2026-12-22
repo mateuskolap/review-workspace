@@ -1,17 +1,21 @@
 import { useForm, useHttp } from '@inertiajs/react';
-import { FolderGit2, Plus } from 'lucide-react';
+import { FileDiff, FolderGit2, GitBranch, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
 import BaseField from '@/components/BaseField';
+import BaseInput from '@/components/BaseInput';
 import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import BaseSelect from '@/components/BaseSelect';
 import EmptyState from '@/components/EmptyState';
+import PatchField, { noPatch, type PatchText } from '@/components/PatchField';
 import RepositoryDialog from '@/components/RepositoryDialog';
+import SegmentedControl from '@/components/SegmentedControl';
 import { formatDateTime } from '@/format';
 import { rememberedModel, rememberModel } from '@/hooks/useAiModel';
-import type { AgentModel, AgentSession, Repository } from '@/types/models';
+import { plural } from '@/steps';
+import type { AgentModel, AgentSession, Repository, SourceType } from '@/types/models';
 
 interface Offer {
     repositories: Repository[];
@@ -28,6 +32,23 @@ interface Sessions {
     /** The session that most likely made the change, when one is likely enough. */
     suggested: string | null;
 }
+
+/** What the server reads in a patch before its review opens. */
+interface PatchSummary extends Sessions {
+    /** The first line of the commit's message; none when the patch has no commit. */
+    subject: string | null;
+    files: string[];
+}
+
+type Source = Exclude<SourceType, 'github_pr'>;
+
+const sources = [
+    { value: 'branches' as const, label: 'Branches', icon: GitBranch },
+    { value: 'patch' as const, label: 'Arquivo .patch', icon: FileDiff },
+];
+
+/** How long a pasted patch rests before it is read, as it may still be being written. */
+const readDelay = 300;
 
 interface Props {
     open: boolean;
@@ -78,14 +99,20 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
 
     const form = useForm<{
         repository_id: number | null;
+        source_type: Source;
         base: string;
         head: string;
+        patch: string;
+        name: string;
         session_id: string | null;
         model: string | null;
     }>({
         repository_id: null,
+        source_type: 'branches',
         base: '',
         head: '',
+        patch: '',
+        name: '',
         session_id: null,
         model: null,
     });
@@ -97,6 +124,15 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
         head: '',
     });
 
+    const inspecting = useHttp<{ repository_id: number | null; patch: string }, PatchSummary>({
+        repository_id: null,
+        patch: '',
+    });
+
+    const [patch, setPatch] = useState<PatchText>(noPatch);
+    const [summary, setSummary] = useState<PatchSummary | null>(null);
+    // The name the panel suggested; another one is the reviewer's, and stays...
+    const suggestedName = useRef('');
     const [found, setFound] = useState<Sessions | null>(null);
     const [offer, setOffer] = useState<Offer | null>(null);
     const [hasFailed, setFailed] = useState(false);
@@ -133,13 +169,25 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
         }
 
         setOffer(null);
-        form.setData({ repository_id: repositoryId, base: '', head: '', session_id: null, model: null });
+        setPatch(noPatch);
+        suggestedName.current = '';
+        form.setData({
+            repository_id: repositoryId,
+            source_type: 'branches',
+            base: '',
+            head: '',
+            patch: '',
+            name: '',
+            session_id: null,
+            model: null,
+        });
         void read(repositoryId);
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- starts over only when the dialog opens
     }, [open, repositoryId]);
 
     // The branch under review is what is left to check once the suggestions are in.
-    const isReady = open && offer !== null && !areBranchesDisabled;
+    const isPatch = form.data.source_type === 'patch';
+    const isReady = open && offer !== null && !areBranchesDisabled && !isPatch;
 
     useEffect(() => {
         if (isReady) {
@@ -149,7 +197,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
 
     // Each pair of branches is a different change, made in a session of its own.
     const { repository_id: chosenId, base, head } = form.data;
-    const canSearch = open && !areBranchesDisabled && chosenId !== null && base !== '' && head !== '' && base !== head;
+    const canSearch =
+        open && !isPatch && !areBranchesDisabled && chosenId !== null && base !== '' && head !== '' && base !== head;
 
     useEffect(() => {
         setFound(null);
@@ -161,6 +210,55 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
         }
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- searches again only when the change is another
     }, [canSearch, chosenId, base, head]);
+
+    // A patch says what it changes, and the server which sessions of the repository touched that.
+    const canInspect = open && isPatch && !reading.processing && chosenId !== null && patch.text.trim() !== '';
+
+    useEffect(() => {
+        setSummary(null);
+        inspecting.cancel();
+        inspecting.clearErrors();
+
+        if (isPatch) {
+            setFound(null);
+            form.setData('session_id', null);
+        }
+
+        if (!canInspect) {
+            return;
+        }
+
+        const waiting = setTimeout(() => void inspect(), patch.fileName === null ? readDelay : 0);
+
+        return () => clearTimeout(waiting);
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- reads again only when the change is another
+    }, [canInspect, chosenId, patch]);
+
+    async function inspect(): Promise<void> {
+        inspecting.transform(() => ({ repository_id: chosenId, patch: patch.text }));
+
+        const result = await inspecting.post('/review-form/patch', { onCancel: () => {} }).catch(() => undefined);
+
+        if (!result) {
+            return;
+        }
+
+        const name = (result.subject ?? patch.fileName?.replace(/\.(patch|diff|txt)$/i, '') ?? '').slice(0, 255);
+
+        setSummary(result);
+        setFound(result);
+        form.setData((current) => ({
+            ...current,
+            session_id: result.suggested,
+            name: current.name === '' || current.name === suggestedName.current ? name : current.name,
+        }));
+        suggestedName.current = name;
+    }
+
+    function pickSource(source: Source): void {
+        form.clearErrors();
+        form.setData('source_type', source);
+    }
 
     async function search(): Promise<void> {
         searching.transform(() => ({ repository: chosenId, base, head }));
@@ -176,7 +274,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
     const sessionLabels = labelSessions(found?.sessions ?? []);
     const session = found?.sessions.find((candidate) => candidate.id === form.data.session_id);
     const sessionLabel = [...sessionLabels].find(([, candidate]) => candidate === session)?.[0] ?? noSession;
-    const isSearching = canSearch && searching.processing;
+    const isSearching = isPatch ? canInspect && inspecting.processing : canSearch && searching.processing;
 
     const sessionHint = !found
         ? 'A sessão do Claude Code em que a mudança foi feita traz o que foi pedido ao agente.'
@@ -201,6 +299,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
 
         setOffer(result);
         form.setData((current) => ({
+            ...current,
             repository_id: result.repository_id,
             ...suggestedBranches(result),
             session_id: null,
@@ -227,9 +326,12 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                 open={open}
                 onOpenChange={onOpenChange}
                 width="lg"
-                scrollable={false}
                 title="Nova revisão"
-                description="A revisão cobre o que a branch de origem mudou desde que saiu da base, só com o que está commitado."
+                description={
+                    isPatch
+                        ? 'A revisão usa só o que o patch mostra. O repositório dá as convenções do projeto e a sessão do agente.'
+                        : 'A revisão cobre o que a branch de origem mudou desde que saiu da base, só com o que está commitado.'
+                }
                 footer={
                     <>
                         <BaseModalClose>Cancelar</BaseModalClose>
@@ -239,7 +341,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                 type="submit"
                                 {...{ form: formId }}
                                 loading={form.processing}
-                                disabled={areBranchesDisabled || isSearching}
+                                disabled={isSearching || (isPatch ? !readable || !summary : areBranchesDisabled)}
                             >
                                 {form.processing ? 'Abrindo…' : 'Abrir revisão'}
                             </BaseModalClose>
@@ -269,6 +371,9 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                 rememberModel(form.data.model);
                             }
 
+                            form.transform(({ base, head, name, ...data }) =>
+                                isPatch ? { ...data, name, patch: patch.text } : { ...data, base, head },
+                            );
                             form.post('/reviews', { onSuccess: () => onOpenChange(false) });
                         }}
                     >
@@ -294,50 +399,95 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                             )}
                         </BaseField>
 
-                        <div className="grid grid-cols-2 gap-5">
-                            <BaseField
-                                label="Branch base"
-                                hint="O ponto de comparação. Sugerida a partir da branch padrão do repositório."
-                                error={form.errors.base}
-                            >
-                                {(control) => (
-                                    <BaseSelect
-                                        {...control}
-                                        value={form.data.base}
-                                        onChange={(base) => form.setData('base', base)}
-                                        className={cx(form.data.base !== '' && 'font-mono text-code')}
-                                        loading={reading.processing}
-                                        disabled={areBranchesDisabled}
-                                        options={branches}
-                                        placeholder={branchPlaceholder}
-                                        searchPlaceholder="Buscar branch…"
-                                        renderOption={branchOption}
-                                    />
-                                )}
-                            </BaseField>
+                        <SegmentedControl
+                            name="source_type"
+                            label="Origem da mudança"
+                            options={sources}
+                            value={form.data.source_type}
+                            onChange={pickSource}
+                        />
 
-                            <BaseField
-                                label="Branch de origem"
-                                hint="A branch com as mudanças a revisar, em geral a branch em que o agente trabalhou."
-                                error={form.errors.head}
-                            >
-                                {(control) => (
-                                    <BaseSelect
-                                        {...control}
-                                        ref={headSelect}
-                                        value={form.data.head}
-                                        onChange={(head) => form.setData('head', head)}
-                                        className={cx(form.data.head !== '' && 'font-mono text-code')}
-                                        loading={reading.processing}
-                                        disabled={areBranchesDisabled}
-                                        options={branches}
-                                        placeholder={branchPlaceholder}
-                                        searchPlaceholder="Buscar branch…"
-                                        renderOption={branchOption}
-                                    />
-                                )}
-                            </BaseField>
-                        </div>
+                        {isPatch ? (
+                            <>
+                                <PatchField
+                                    label="Patch"
+                                    hint="Do git format-patch, do git diff ou do diff -u."
+                                    error={form.errors.patch ?? inspecting.errors.patch}
+                                    value={patch}
+                                    onChange={(value) => {
+                                        form.clearErrors('patch');
+                                        setPatch(value);
+                                    }}
+                                    summary={
+                                        summary
+                                            ? `Muda ${plural(summary.files.length, 'arquivo', 'arquivos')}.`
+                                            : undefined
+                                    }
+                                    isReading={isSearching}
+                                />
+
+                                <BaseField
+                                    label="Nome"
+                                    hint="Como a revisão aparece no painel."
+                                    error={form.errors.name}
+                                >
+                                    {(control) => (
+                                        <BaseInput
+                                            {...control}
+                                            value={form.data.name}
+                                            onChange={(name) => form.setData('name', name)}
+                                            maxLength={255}
+                                            placeholder="Ex.: Carrinho com desconto"
+                                        />
+                                    )}
+                                </BaseField>
+                            </>
+                        ) : (
+                            <div className="grid grid-cols-2 gap-5">
+                                <BaseField
+                                    label="Branch base"
+                                    hint="O ponto de comparação. Sugerida a partir da branch padrão do repositório."
+                                    error={form.errors.base}
+                                >
+                                    {(control) => (
+                                        <BaseSelect
+                                            {...control}
+                                            value={form.data.base}
+                                            onChange={(base) => form.setData('base', base)}
+                                            className={cx(form.data.base !== '' && 'font-mono text-code')}
+                                            loading={reading.processing}
+                                            disabled={areBranchesDisabled}
+                                            options={branches}
+                                            placeholder={branchPlaceholder}
+                                            searchPlaceholder="Buscar branch…"
+                                            renderOption={branchOption}
+                                        />
+                                    )}
+                                </BaseField>
+
+                                <BaseField
+                                    label="Branch de origem"
+                                    hint="A branch com as mudanças a revisar, em geral a branch em que o agente trabalhou."
+                                    error={form.errors.head}
+                                >
+                                    {(control) => (
+                                        <BaseSelect
+                                            {...control}
+                                            ref={headSelect}
+                                            value={form.data.head}
+                                            onChange={(head) => form.setData('head', head)}
+                                            className={cx(form.data.head !== '' && 'font-mono text-code')}
+                                            loading={reading.processing}
+                                            disabled={areBranchesDisabled}
+                                            options={branches}
+                                            placeholder={branchPlaceholder}
+                                            searchPlaceholder="Buscar branch…"
+                                            renderOption={branchOption}
+                                        />
+                                    )}
+                                </BaseField>
+                            </div>
+                        )}
 
                         <BaseField label="Sessão do agente" hint={sessionHint} error={form.errors.session_id}>
                             {(control) => (
@@ -350,7 +500,13 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                     loading={isSearching}
                                     disabled={!found || found.sessions.length === 0}
                                     options={[noSession, ...sessionLabels.keys()]}
-                                    placeholder={isSearching ? 'Procurando a sessão…' : 'Escolha as branches primeiro'}
+                                    placeholder={
+                                        isSearching
+                                            ? 'Procurando a sessão…'
+                                            : isPatch
+                                              ? 'Escolha o patch primeiro'
+                                              : 'Escolha as branches primeiro'
+                                    }
                                     searchPlaceholder="Buscar sessão…"
                                     renderOption={(option) => {
                                         const candidate = sessionLabels.get(option);

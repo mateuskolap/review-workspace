@@ -5,9 +5,11 @@ use laravel::model::{create, update};
 use laravel::task;
 use serde::Serialize;
 
+use crate::actions;
 use crate::analysis::{self, StepDraft};
 use crate::batch::Destination;
 use crate::explanations;
+use crate::git::patch::{self, ChangedFile, Patch};
 use crate::git::{self, CommitFiles, Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
 use crate::models::{
@@ -46,7 +48,8 @@ pub async fn numbered(review: &Review, number: Option<u32>) -> laravel::Result<R
     .await
 }
 
-/// Whether the reviewed branch got something since the round, for the next one to show.
+/// Whether the reviewed branch got something since the round, for the next one to show. Nobody knows of a patch, whose next
+/// version the reviewer brings.
 pub fn has_news(review: &Review, repository: &Repository, round: &ReviewRound) -> bool {
     let root = Path::new(&repository.path);
     let Some(head_ref) = &round.head_ref else {
@@ -63,22 +66,23 @@ pub fn has_news(review: &Review, repository: &Repository, round: &ReviewRound) -
     }
 }
 
-/// Opens the round after `round`, with only what the branch got since, or none when it got nothing. What the agent
-/// still owes is checked in it, and a completed review goes back to being open.
+/// Opens the round after `round`, with only what the branch got since, or none when it got nothing.
 pub async fn open_next(review: &Review, round: &ReviewRound) -> laravel::Result<Option<ReviewRound>> {
     let repository = Repository::find_or_fail(review.repository_id).await?;
     let root = Path::new(&repository.path);
-    let destination = Destination::of(review, &repository).await;
     let head_ref = round
         .head_ref
         .as_deref()
         .ok_or_else(|| laravel::Error::msg("the round has no commit to start from"))?;
+    let folder = Destination::of(review, &repository)
+        .await
+        .and_then(|destination| destination.folder);
 
     let snapshot = Snapshot::since(
         root,
         head_ref,
         &branches(review, root),
-        destination.folder.as_deref().unwrap_or(root),
+        folder.as_deref().unwrap_or(root),
     )
     .await;
     let snapshot = match snapshot {
@@ -90,6 +94,68 @@ pub async fn open_next(review: &Review, round: &ReviewRound) -> laravel::Result<
         Err(error) => return Err(error.into()),
     };
 
+    let next = open_after(
+        review,
+        round,
+        Content {
+            base_ref: Some(snapshot.base_ref),
+            head_ref: Some(snapshot.head_ref),
+            diff: snapshot.diff,
+            patch: None,
+            uncommitted_files: snapshot.uncommitted_files,
+        },
+    )
+    .await?;
+
+    Ok(Some(next))
+}
+
+/// Opens the round after `round` with what a new patch changed since the one of that round, or none when it changed
+/// nothing. The new patch has the whole change again, and not only the corrections.
+pub async fn open_next_patch(review: &Review, round: &ReviewRound, text: &str) -> laravel::Result<Option<ReviewRound>> {
+    let patch = actions::reviews::read_patch(text).await?;
+    let earlier = round.patch.clone();
+    let diff = task::spawn_blocking(move || changes(&patch, earlier.as_deref()).map(|files| patch::diff_of(&files)))
+        .await?
+        .ok_or_else(|| laravel::Error::msg("the round has no patch to compare with"))?;
+
+    if diff.is_empty() {
+        return Ok(None);
+    }
+
+    let next = open_after(
+        review,
+        round,
+        Content {
+            base_ref: None,
+            head_ref: None,
+            diff,
+            patch: Some(text.to_owned()),
+            uncommitted_files: Vec::new(),
+        },
+    )
+    .await?;
+
+    Ok(Some(next))
+}
+
+/// What a patch changed since an earlier one.
+fn changes(patch: &Patch, earlier: Option<&str>) -> Option<Vec<ChangedFile>> {
+    Some(patch.since(&Patch::read(earlier?)?))
+}
+
+/// What a round is made of.
+struct Content {
+    base_ref: Option<String>,
+    head_ref: Option<String>,
+    diff: String,
+    patch: Option<String>,
+    uncommitted_files: Vec<String>,
+}
+
+/// Opens the round that follows `round`. What the agent still owes is checked in it, and a completed review goes back to
+/// being open.
+async fn open_after(review: &Review, round: &ReviewRound, content: Content) -> laravel::Result<ReviewRound> {
     let mut review = review.clone();
     let next = db::transaction(async |_| {
         let has_requests = requests::has_outstanding(review.id).await?;
@@ -98,10 +164,11 @@ pub async fn open_next(review: &Review, round: &ReviewRound) -> laravel::Result<
         let next = create!(ReviewRound {
             review: &review,
             number: round.number + 1,
-            base_ref: &snapshot.base_ref,
-            head_ref: &snapshot.head_ref,
-            diff_snapshot: &snapshot.diff,
-            uncommitted_files: snapshot.uncommitted_files.clone(),
+            base_ref: content.base_ref.as_deref(),
+            head_ref: content.head_ref.as_deref(),
+            diff_snapshot: &content.diff,
+            patch: content.patch.as_deref(),
+            uncommitted_files: content.uncommitted_files.clone(),
             status: RoundStatus::Analyzing,
             // It waits for the script, and the page shows both on their way from the start...
             evaluation_status: has_requests.then_some(EvaluationStatus::Generating),
@@ -125,13 +192,15 @@ pub async fn open_next(review: &Review, round: &ReviewRound) -> laravel::Result<
     .dispatch()
     .await?;
 
-    Ok(Some(next))
+    Ok(next)
 }
 
 /// The names the reviewed branch may have: the agent commits to the local one, even when `origin/feature` is what was
-/// reviewed.
+/// reviewed. None in a review of a patch.
 fn branches(review: &Review, root: &Path) -> Vec<String> {
-    let Source::Branches { head, .. } = &review.source;
+    let Source::Branches { head, .. } = &review.source else {
+        return Vec::new();
+    };
     let local = git::checkout_name(root, head);
 
     if local == *head {
@@ -144,22 +213,10 @@ fn branches(review: &Review, root: &Path) -> Vec<String> {
 /// Analyzes a round's diff and saves the steps of its review script, then opens the round for review. Running it again
 /// replaces the steps, so a retried job never leaves duplicates.
 pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
-    let review = Review::find_or_fail(round.review_id).await?;
-    let repository = Repository::find_or_fail(review.repository_id).await?;
-
-    let (Some(base_ref), Some(head_ref)) = (round.base_ref.clone(), round.head_ref.clone()) else {
-        return Err(laravel::Error::msg("the round has no commits to analyze"));
+    let drafts = match &round.patch {
+        Some(patch) => drafts_of_patch(&round, patch.clone()).await?,
+        None => drafts_of_commits(&round).await?,
     };
-
-    let root = PathBuf::from(repository.path);
-    let diff = round.diff_snapshot.clone();
-
-    let drafts = task::spawn_blocking(move || -> laravel::Result<Vec<StepDraft>> {
-        let files = CommitFiles::open(&root, &base_ref, &head_ref)?;
-
-        Ok(analysis::analyze(&diff, &files))
-    })
-    .await??;
 
     let mut round = round;
 
@@ -227,6 +284,59 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+async fn drafts_of_commits(round: &ReviewRound) -> laravel::Result<Vec<StepDraft>> {
+    let review = Review::find_or_fail(round.review_id).await?;
+    let repository = Repository::find_or_fail(review.repository_id).await?;
+
+    let (Some(base_ref), Some(head_ref)) = (round.base_ref.clone(), round.head_ref.clone()) else {
+        return Err(laravel::Error::msg("the round has no commits to analyze"));
+    };
+
+    let root = PathBuf::from(repository.path);
+    let diff = round.diff_snapshot.clone();
+
+    task::spawn_blocking(move || {
+        let files = CommitFiles::open(&root, &base_ref, &head_ref)?;
+
+        Ok(analysis::analyze(&diff, &files))
+    })
+    .await?
+}
+
+async fn drafts_of_patch(round: &ReviewRound, text: String) -> laravel::Result<Vec<StepDraft>> {
+    let files = files_of_patch(round, text).await?;
+
+    task::spawn_blocking(move || analysis::analyze_patch(&files))
+        .await
+        .map_err(Into::into)
+}
+
+/// What the round shows of its patch, file by file: all of it, or, after the first round, what it changed since the one
+/// of the round before.
+pub async fn files_of_patch(round: &ReviewRound, text: String) -> laravel::Result<Vec<ChangedFile>> {
+    let earlier = ReviewRound::query()
+        .filter(ReviewRound::review_id.eq(round.review_id))
+        .filter(ReviewRound::number.lt(round.number))
+        .order_by(ReviewRound::number.desc())
+        .first()
+        .await?
+        .and_then(|earlier| earlier.patch);
+    let is_first = round.number == 1;
+
+    let files = task::spawn_blocking(move || {
+        let patch = Patch::read(&text)?;
+
+        if is_first {
+            Some(patch.changes())
+        } else {
+            changes(&patch, earlier.as_deref())
+        }
+    })
+    .await?;
+
+    files.ok_or_else(|| laravel::Error::msg("the round's patch could not be read"))
 }
 
 /// Marks a round whose analysis gave up, so the page stops waiting for its script and for what depends on it.

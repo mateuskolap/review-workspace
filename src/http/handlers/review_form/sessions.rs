@@ -28,5 +28,7 @@ pub async fn index(Query(query): Query<SessionsQuery>) -> laravel::Result<Json<C
         return Ok(Json(Candidates::default()));
     }
 
-    Ok(Json(sessions::candidates(&repository, &query.head, change).await?))
+    Ok(Json(
+        sessions::candidates(&repository, Some(&query.head), change).await?,
+    ))
 }

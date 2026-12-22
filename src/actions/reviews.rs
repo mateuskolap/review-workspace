@@ -3,16 +3,18 @@ use std::path::Path;
 
 use laravel::db::{self, col};
 use laravel::model::create;
+use laravel::task;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::git::patch::Patch;
 use crate::git::{Change, Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
 use crate::models::{
     AdherenceStatus, Conversation, Decision, Delivery, DeliveryStatus, Message, MessageStatus, Repository, Review,
     ReviewRound, ReviewedAgent, RoundStatus, Source, SourceType,
 };
-use crate::sessions;
+use crate::sessions::{self, Import};
 
 /// Opens a review of what `head` changed since it diverged from `base`, with round 1 holding the snapshot of
 /// that change, which a job then analyzes into steps. Branches that can't be compared, or that already have a review
@@ -68,21 +70,9 @@ pub async fn open(
         }
     };
 
-    let session = match session_id {
-        Some(session_id) => {
-            let change =
-                Change::between_commits(Path::new(&repository.path), &snapshot.base_ref, &snapshot.head_ref).await?;
+    let change = Change::between_commits(Path::new(&repository.path), &snapshot.base_ref, &snapshot.head_ref).await?;
+    let session = import(repository, session_id, Some((base, head)), change).await?;
 
-            match sessions::import(repository, session_id, base, head, change).await? {
-                Some(session) => Some(session),
-                None => invalid!(session_id => "Esta sessão não foi encontrada. Escolha outra ou siga sem sessão."),
-            }
-        }
-        None => None,
-    };
-
-    // It waits for the script, and the page shows both on their way from the start...
-    let adherence_status = session.is_some().then_some(AdherenceStatus::Generating);
     let review = create!(Review {
         repository,
         source_type: SourceType::Branches,
@@ -90,8 +80,7 @@ pub async fn open(
         agent: session.as_ref().map(|_| ReviewedAgent::ClaudeCode),
         agent_session_id: session.as_ref().map(|session| session.session_id.clone()),
         session_match_reason: session.as_ref().map(|session| session.reason.clone()),
-        intent: session.map(|session| session.intent),
-        model,
+        // It waits for the script, and the page shows both on their way from the start...
         rounds: [ReviewRound {
             number: 1u32,
             base_ref: snapshot.base_ref,
@@ -99,11 +88,116 @@ pub async fn open(
             diff_snapshot: snapshot.diff,
             uncommitted_files: snapshot.uncommitted_files,
             status: RoundStatus::Analyzing,
-            adherence_status,
+            adherence_status: session.is_some().then_some(AdherenceStatus::Generating),
         }],
+        intent: session.map(|session| session.intent),
+        model,
     })
     .await?;
 
+    analyze_first_round(review, model).await
+}
+
+/// Opens a review of a patch, called `name`, which goes into the repository. It works like the one of two branches, from
+/// what the patch shows alone: the repository only gives its conventions and the agent's sessions.
+pub async fn open_patch(
+    repository: &Repository,
+    text: &str,
+    name: &str,
+    session_id: Option<&str>,
+    model: &str,
+) -> laravel::Result<Review> {
+    let patch = read_patch(text).await?;
+
+    if let Some(review) = review_of(repository, patch.diff()).await? {
+        invalid!(patch => format!("Este patch já está na revisão “{review}” deste repositório."));
+    }
+
+    let session = import(repository, session_id, None, Change::in_patch(&patch)).await?;
+    let source = Source::Patch { name: name.to_owned() };
+
+    let review = create!(Review {
+        repository,
+        source_type: SourceType::Patch,
+        source,
+        agent: session.as_ref().map(|_| ReviewedAgent::ClaudeCode),
+        agent_session_id: session.as_ref().map(|session| session.session_id.clone()),
+        session_match_reason: session.as_ref().map(|session| session.reason.clone()),
+        rounds: [ReviewRound {
+            number: 1u32,
+            diff_snapshot: patch.diff(),
+            patch: text,
+            status: RoundStatus::Analyzing,
+            // As above, the page shows it on its way from the start...
+            adherence_status: session.is_some().then_some(AdherenceStatus::Generating),
+        }],
+        intent: session.map(|session| session.intent),
+        model,
+    })
+    .await?;
+
+    analyze_first_round(review, model).await
+}
+
+/// Reads the patch the reviewer brought, or refuses a text without any change to a file.
+pub async fn read_patch(text: &str) -> laravel::Result<Patch> {
+    let text = text.to_owned();
+
+    match task::spawn_blocking(move || Patch::read(&text)).await? {
+        Some(patch) => Ok(patch),
+        None => {
+            invalid!(patch => "Nenhuma mudança encontrada. O patch deve vir do git format-patch, do git diff ou do diff -u.")
+        }
+    }
+}
+
+/// The name of the repository's review that already has this patch, in any of its rounds.
+async fn review_of(repository: &Repository, diff: String) -> laravel::Result<Option<String>> {
+    let reviews = Review::query()
+        .filter(Review::repository_id.eq(repository.id))
+        .filter(Review::source_type.eq(SourceType::Patch))
+        .with(Review::rounds)
+        .get()
+        .await?;
+
+    // The e-mail around a patch may differ, and what it changes tells whether it is the same...
+    task::spawn_blocking(move || {
+        reviews
+            .iter()
+            .find(|review| {
+                review.rounds.iter().any(|round| {
+                    let patch = round.patch.as_deref().and_then(Patch::read);
+
+                    patch.is_some_and(|patch| patch.diff() == diff)
+                })
+            })
+            .and_then(|review| match &review.source {
+                Source::Patch { name } => Some(name.clone()),
+                Source::Branches { .. } => None,
+            })
+    })
+    .await
+    .map_err(Into::into)
+}
+
+/// What was asked for in the session, when the reviewer picked one.
+async fn import(
+    repository: &Repository,
+    session_id: Option<&str>,
+    branches: Option<(&str, &str)>,
+    change: Change,
+) -> laravel::Result<Option<Import>> {
+    let Some(session_id) = session_id else {
+        return Ok(None);
+    };
+
+    match sessions::import(repository, session_id, branches, change).await? {
+        Some(session) => Ok(Some(session)),
+        None => invalid!(session_id => "Esta sessão não foi encontrada. Escolha outra ou siga sem sessão."),
+    }
+}
+
+async fn analyze_first_round(review: Review, model: &str) -> laravel::Result<Review> {
     let round = review.rounds().first_or_fail().await?;
     AnalyzeRound {
         round,

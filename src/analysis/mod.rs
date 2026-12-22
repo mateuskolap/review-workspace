@@ -1,5 +1,6 @@
 //! Static analysis of a round's diff: which symbols changed, and the steps of the review script they become.
 
+mod fragments;
 mod generated;
 mod language;
 mod links;
@@ -16,6 +17,7 @@ use std::collections::HashMap;
 
 use crate::git::CommitFiles;
 use crate::git::diff::{self, FileDiff, FileStatus, Hunk, LineKind};
+use crate::git::patch::{ChangedFile, KnownLines};
 use crate::models::{ChangeType, StepKind, SymbolKind};
 use generated::Generated;
 use language::for_path;
@@ -121,19 +123,60 @@ impl Sources for CommitFiles {
     }
 }
 
+/// The files of a patch, which are only whole when the patch creates them.
+struct PatchedFiles<'a>(&'a [ChangedFile]);
+
+impl PatchedFiles<'_> {
+    fn whole(&self, side: usize, is_file: impl Fn(&FileDiff) -> bool) -> Option<String> {
+        let file = self.0.iter().find(|file| is_file(&file.diff))?;
+
+        file.versions.as_ref()?[side].text()
+    }
+}
+
+impl Sources for PatchedFiles<'_> {
+    fn before(&self, path: &str) -> Option<String> {
+        self.whole(0, |file| file.before_path() == path && file.status != FileStatus::Added)
+    }
+
+    fn after(&self, path: &str) -> Option<String> {
+        self.whole(1, |file| file.path == path && file.status != FileStatus::Deleted)
+    }
+}
+
 /// Turns a unified diff into the review script: one step per changed symbol, one per block of changes outside
 /// symbols, and one per generated file. What is used comes before what uses it, symbols that use each other share
 /// a step, and tests come right after the symbol they test. Where nothing decides, the order is the file's.
 pub fn analyze(diff: &str, sources: &dyn Sources) -> Vec<StepDraft> {
+    let files = diff::parse(diff);
+
+    script(&files, sources, |file| outlines(&files[file], sources))
+}
+
+/// Turns a change that comes as a patch into its review script, as [`analyze`] does, from the patch alone. The symbols
+/// come from the lines it shows and from the headers of its hunks, and only use one another.
+pub fn analyze_patch(files: &[ChangedFile]) -> Vec<StepDraft> {
+    let diffs: Vec<FileDiff> = files.iter().map(|file| file.diff.clone()).collect();
+
+    script(&diffs, &PatchedFiles(files), |file| partial_outlines(&files[file]))
+}
+
+/// The script of the files, with `outlines` giving the two versions of each one, by its index.
+fn script(
+    files: &[FileDiff],
+    sources: &dyn Sources,
+    outlines: impl Fn(usize) -> Option<[Outline; 2]>,
+) -> Vec<StepDraft> {
     let generated = Generated::new(sources);
 
-    let candidates = diff::parse(diff)
+    let candidates = files
         .iter()
-        .flat_map(|file| {
+        .enumerate()
+        .flat_map(|(index, file)| {
             if generated.contains(&file.path) {
                 vec![generated_step(file).into()]
             } else {
-                file_steps(file, sources)
+                file_steps(file, outlines(index))
             }
         })
         .collect();
@@ -141,6 +184,34 @@ pub fn analyze(diff: &str, sources: &dyn Sources) -> Vec<StepDraft> {
     let arranged = order::arrange(moves::pair(candidates));
 
     links::attach(arranged, sources, &generated)
+}
+
+/// The two versions of the file, or none when its language isn't covered or it can't be read.
+fn outlines(file: &FileDiff, sources: &dyn Sources) -> Option<[Outline; 2]> {
+    let language = for_path(&file.path).filter(|_| !file.binary)?;
+    let before = match file.status {
+        FileStatus::Added => String::new(),
+        _ => sources.before(file.before_path())?,
+    };
+    let after = match file.status {
+        FileStatus::Deleted => String::new(),
+        _ => sources.after(&file.path)?,
+    };
+
+    Some([
+        Outline::new(language, file.before_path(), &before),
+        Outline::new(language, &file.path, &after),
+    ])
+}
+
+fn partial_outlines(file: &ChangedFile) -> Option<[Outline; 2]> {
+    let language = for_path(&file.diff.path)?;
+    let [before, after] = file.versions.as_ref()?;
+
+    Some([
+        Outline::partial(language, file.diff.before_path(), before),
+        Outline::partial(language, &file.diff.path, after),
+    ])
 }
 
 impl StepDraft {
@@ -197,26 +268,11 @@ fn file_change(file: &FileDiff) -> ChangeType {
     }
 }
 
-fn file_steps(file: &FileDiff, sources: &dyn Sources) -> Vec<Candidate> {
-    let Some(language) = for_path(&file.path).filter(|_| !file.binary) else {
-        return hunk_steps(file, None);
+fn file_steps(file: &FileDiff, outlines: Option<[Outline; 2]>) -> Vec<Candidate> {
+    let language = for_path(&file.path).filter(|_| !file.binary);
+    let (Some(language), Some([before, after])) = (language, outlines) else {
+        return hunk_steps(file, language.map(Language::name));
     };
-
-    let before = match file.status {
-        FileStatus::Added => Some(String::new()),
-        _ => sources.before(file.before_path()),
-    };
-    let after = match file.status {
-        FileStatus::Deleted => Some(String::new()),
-        _ => sources.after(&file.path),
-    };
-
-    let (Some(before), Some(after)) = (before, after) else {
-        return hunk_steps(file, Some(language.name()));
-    };
-
-    let before = Outline::new(language, file.before_path(), &before);
-    let after = Outline::new(language, &file.path, &after);
 
     let mut groups = group_lines(file, &before, &after);
     let changed_owners: Vec<String> = groups
@@ -282,8 +338,12 @@ fn symbol_step(
 ) -> Option<Candidate> {
     let (old, new) = (before.find(key), after.find(key));
     let symbol = new.or(old)?;
+    // What a symbol uses is read from the version that is shown: the old one for a symbol that was removed...
+    let shown = if new.is_some() { after } else { before };
     let change_type = match (old, new) {
         (Some(_), Some(_)) => ChangeType::Modified,
+        // Pieces of a file may show a declaration on one side alone when the change is only in its body...
+        _ if shown.is_partial && !is_declared(file, symbol, new.is_some()) => ChangeType::Modified,
         (None, _) => ChangeType::Added,
         (_, None) => ChangeType::Deleted,
     };
@@ -315,8 +375,6 @@ fn symbol_step(
     let diff = group.hunks().map(|entries| render(file, entries)).collect();
     let lines_changed = changed(&group.entries);
 
-    // What a symbol uses is read from the version that is shown: the old one for a symbol that was removed...
-    let shown = if new.is_some() { after } else { before };
     let (old_code, new_code) = (old.map(|old| before.code(old)), new.map(|new| after.code(new)));
 
     // A symbol whose code is the same, line for line, only changed places in its file...
@@ -366,6 +424,20 @@ fn symbol_step(
     })
 }
 
+/// Whether the change brings, or takes away, the line that names the symbol.
+fn is_declared(file: &FileDiff, symbol: &Symbol, is_new: bool) -> bool {
+    let Some(name) = symbol.path.last() else { return false };
+    let kind = if is_new { LineKind::Added } else { LineKind::Removed };
+
+    file.hunks.iter().flat_map(|hunk| &hunk.lines).any(|line| {
+        let number = if is_new { line.new_number } else { line.old_number };
+
+        line.kind == kind
+            && number.is_some_and(|number| symbol.lines.contains(&number))
+            && line.text.contains(name.as_str())
+    })
+}
+
 /// Whether a changed line of a container says nothing about its contents: a blank line, its closing brace, or
 /// its header when the whole container came or went.
 fn is_framing(file: &FileDiff, entry: &Entry, old: Option<&Symbol>, new: Option<&Symbol>, wholly: bool) -> bool {
@@ -395,15 +467,37 @@ struct Outline {
     keys: Vec<String>,
     /// For each line, counting from 0, the innermost symbol that contains it.
     owners: Vec<Option<usize>>,
+    /// Whether only pieces of the file are known.
+    is_partial: bool,
 }
 
 impl Outline {
     fn new(language: &dyn Language, path: &str, source: &str) -> Self {
+        let lines = source.lines().map(str::to_owned).collect();
+
+        Self::of(language.parse(path, source), lines)
+    }
+
+    /// The outline of what a patch shows of the file, with the lines it doesn't show left empty.
+    fn partial(language: &dyn Language, path: &str, known: &KnownLines) -> Self {
+        let lines = known
+            .lines
+            .iter()
+            .map(|line| line.clone().unwrap_or_default())
+            .collect();
+
+        Self {
+            is_partial: !known.is_whole,
+            ..Self::of(fragments::parse(language, path, known), lines)
+        }
+    }
+
+    fn of(parsed: Parsed, lines: Vec<String>) -> Self {
         let Parsed {
             symbols,
             imports,
             namespace,
-        } = language.parse(path, source);
+        } = parsed;
         let mut seen: HashMap<String, usize> = HashMap::new();
 
         let keys = symbols
@@ -417,7 +511,7 @@ impl Outline {
             })
             .collect();
 
-        let mut owners = vec![None; source.lines().count()];
+        let mut owners = vec![None; lines.len()];
 
         // Outer symbols come first, so the inner ones paint over them...
         for (index, symbol) in symbols.iter().enumerate() {
@@ -429,12 +523,13 @@ impl Outline {
         }
 
         Self {
-            lines: source.lines().map(str::to_owned).collect(),
+            lines,
             symbols,
             imports,
             namespace,
             keys,
             owners,
+            is_partial: false,
         }
     }
 

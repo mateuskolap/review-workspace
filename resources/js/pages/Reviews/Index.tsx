@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { CircleCheck, FolderGit2, GitBranch, ListChecks, Plus, Trash2 } from 'lucide-react';
+import { CircleCheck, FileDiff, FolderGit2, GitBranch, ListChecks, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { cx } from '@/classes';
@@ -15,6 +15,7 @@ import Spinner from '@/components/Spinner';
 import { formatDateTime } from '@/format';
 import { useReviewDialog } from '@/hooks/useReviewDialog';
 import { useShortcuts } from '@/hooks/useShortcuts';
+import { isPatchOnly, reviewTitle } from '@/reviews';
 import type { Repository, Review, ReviewProgress, ReviewStatus } from '@/types/models';
 
 interface Props {
@@ -152,7 +153,7 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                         <EmptyState
                             icon={ListChecks}
                             title="Nenhuma revisão aberta"
-                            description="Abra uma revisão para percorrer, passo a passo, o que uma branch mudou em relação à base."
+                            description="Abra uma revisão para percorrer, passo a passo, o que uma branch ou um patch muda."
                         >
                             {createButton}
                         </EmptyState>
@@ -183,24 +184,36 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                             {group.reviews.map((review) => (
                                 <GroupedListItem key={review.id} inset="icon">
                                     <div className={cx(rowClasses, pressable, 'relative')}>
-                                        <IconTile icon={GitBranch} />
+                                        <IconTile icon={isPatchOnly(review) ? FileDiff : GitBranch} />
                                         <Link
                                             href={`/reviews/${review.id}`}
                                             className={cx(
-                                                'flex min-w-0 flex-1 items-center gap-2 font-mono text-code text-fg',
+                                                'flex min-w-0 flex-1 items-center gap-2 text-fg',
+                                                !isPatchOnly(review) && 'font-mono text-code',
                                                 stretchedLink,
                                             )}
                                         >
-                                            <span className="truncate" title={review.source.head}>
-                                                {review.source.head}
-                                            </span>
-                                            <span className="shrink-0 text-fg-subtle" aria-hidden="true">
-                                                →
-                                            </span>
-                                            <span className="sr-only">contra</span>
-                                            <span className="truncate" title={review.source.base}>
-                                                {review.source.base}
-                                            </span>
+                                            {'name' in review.source ? (
+                                                <>
+                                                    <span className="truncate" title={review.source.name}>
+                                                        {review.source.name}
+                                                    </span>
+                                                    <span className="sr-only">, modo só patch</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <span className="truncate" title={review.source.head}>
+                                                        {review.source.head}
+                                                    </span>
+                                                    <span className="shrink-0 text-fg-subtle" aria-hidden="true">
+                                                        →
+                                                    </span>
+                                                    <span className="sr-only">contra</span>
+                                                    <span className="truncate" title={review.source.base}>
+                                                        {review.source.base}
+                                                    </span>
+                                                </>
+                                            )}
                                         </Link>
                                         <span className="flex w-36 shrink-0 items-center justify-end gap-3 sm:w-52">
                                             <RoundProgress progress={progress[review.id]} />
@@ -221,7 +234,7 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                                             size="sm"
                                             icon={<Trash2 />}
                                             className="relative z-10"
-                                            aria-label={`Excluir a revisão de ${review.source.head}`}
+                                            aria-label={`Excluir a revisão ${reviewTitle(review)}`}
                                             title="Excluir"
                                             onClick={() => confirmDeletion(review)}
                                         />

@@ -3,17 +3,26 @@ use std::path::Path;
 use laravel::time::Timestamp;
 
 use super::SnapshotError;
+use super::patch::Patch;
 use super::snapshot::{commits, git};
 
 /// Which files a change touches and when it was last committed: enough to tell who made it, without its diff.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
     pub files: Vec<String>,
-    /// When the last commit was made.
-    pub committed_at: Timestamp,
+    /// When the last commit was made; none for a patch that doesn't say.
+    pub committed_at: Option<Timestamp>,
 }
 
 impl Change {
+    /// What a patch changes.
+    pub fn in_patch(patch: &Patch) -> Self {
+        Self {
+            files: patch.paths(),
+            committed_at: patch.made_at,
+        }
+    }
+
     /// What `head` changed since it diverged from `base`.
     pub async fn between_branches(root: &Path, base: &str, head: &str) -> Result<Self, SnapshotError> {
         let (base_ref, head_ref) = commits(root, base, head)?;
@@ -38,6 +47,7 @@ impl Change {
             committed_at: committed_at
                 .trim()
                 .parse()
+                .map(Some)
                 .map_err(|error| SnapshotError::Unreadable(format!("the commit's date: {error}")))?,
         })
     }

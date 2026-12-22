@@ -18,9 +18,11 @@ interface Props {
     status: RoundStatus;
     steps: Step[];
     dependencies: Dependencies;
+    /** Whether the change is a patch, which doesn't depend on the repository's folder. */
+    isPatch: boolean;
 }
 
-export default function ReviewScript({ reviewId, status, steps, dependencies }: Props) {
+export default function ReviewScript({ reviewId, status, steps, dependencies, isPatch }: Props) {
     const isArriving = useArrival(status === 'analyzing');
 
     if (status === 'analyzing') {
@@ -46,7 +48,9 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
                 <div className="flex flex-col gap-1">
                     <p className="font-medium text-fg">Não foi possível analisar esta mudança.</p>
                     <p className="text-fg-muted">
-                        O repositório pode ter sido movido ou apagado. Confira a pasta e abra uma nova revisão.
+                        {isPatch
+                            ? 'Faça o patch de novo e abra outra revisão com ele.'
+                            : 'O repositório pode ter sido movido ou apagado. Confira a pasta e abra uma nova revisão.'}
                     </p>
                 </div>
             </div>
@@ -60,7 +64,12 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
     return <Script reviewId={reviewId} steps={steps} dependencies={dependencies} isArriving={isArriving} />;
 }
 
-function Script({ reviewId, steps, dependencies, isArriving }: Omit<Props, 'status'> & { isArriving: boolean }) {
+function Script({
+    reviewId,
+    steps,
+    dependencies,
+    isArriving,
+}: Omit<Props, 'status' | 'isPatch'> & { isArriving: boolean }) {
     const list = useVirtualRows({
         count: steps.length,
         id: `script:${steps[0]?.round_id}`,

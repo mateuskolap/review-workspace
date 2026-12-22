@@ -196,7 +196,7 @@ async fn opening(conversation: &Conversation, review: &Review, repository: &Repo
 
         return Ok(prompt::about_step(
             &step,
-            &context.head_ref,
+            context.head_ref.as_deref(),
             &context.description,
             &findings,
         ));
@@ -209,13 +209,7 @@ async fn opening(conversation: &Conversation, review: &Review, repository: &Repo
         .await?;
     let steps = round.steps().order_by(Step::position).get().await?;
 
-    let (Some(base_ref), Some(head_ref)) = (&round.base_ref, &round.head_ref) else {
-        return Err(laravel::Error::msg("the round has no commits to read the code from"));
-    };
-
-    Ok(prompt::about_review(
-        review, repository, &round, &steps, base_ref, head_ref,
-    ))
+    Ok(prompt::about_review(review, repository, &round, &steps))
 }
 
 /// Runs the agent while saving what it writes into `message`, so the page can show the answer as it comes.

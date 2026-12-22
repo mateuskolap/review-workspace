@@ -1,4 +1,4 @@
-use app::git::diff::{FileChange, FileStatus, LineKind, files, parse};
+use app::git::diff::{FileChange, FileStatus, LineKind, files, parse, render};
 
 fn change(path: &str, status: FileStatus, additions: u32, deletions: u32) -> FileChange {
     FileChange {
@@ -214,4 +214,63 @@ rename to new.png
     assert_eq!(file.status, FileStatus::Renamed);
     assert_eq!(file.before_path(), "old.png");
     assert!(file.header.contains("rename to new.png"));
+}
+
+#[test]
+fn a_patch_made_without_git_is_read() {
+    let diff = "\
+Only in new: notes.txt
+diff -ru old/src/lib.rs new/src/lib.rs
+--- old/src/lib.rs\t2026-12-20 10:00:00.000000000 -0300
++++ new/src/lib.rs\t2026-12-21 10:00:00.000000000 -0300
+@@ -1 +1,2 @@
+ pub fn one() {}
++pub fn two() {}
+--- /dev/null\t1970-01-01 00:00:00.000000000 +0000
++++ new/src/two.rs\t2026-12-21 10:00:00.000000000 -0300
+@@ -0,0 +1 @@
++pub struct Two;
+";
+
+    let changed = files(diff);
+
+    assert_eq!(changed.len(), 2);
+    assert!(changed[0].path.ends_with("src/lib.rs"));
+    assert_eq!((changed[0].additions, changed[0].deletions), (1, 0));
+    assert_eq!(changed[1].status, FileStatus::Added);
+}
+
+#[test]
+fn a_hunk_keeps_the_declaration_its_header_names() {
+    let diff = "\
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -10,2 +10,2 @@ pub fn total() -> u8 {
+     let a = 1;
+-    a
++    a + 1
+";
+
+    let parsed = parse(diff);
+
+    assert_eq!(parsed[0].hunks[0].heading, "pub fn total() -> u8 {");
+    assert_eq!(files(&render(&parsed)), files(diff));
+    assert_eq!(parse(&render(&parsed)), parsed);
+}
+
+#[test]
+fn the_signature_of_a_mail_is_not_a_removed_line() {
+    let diff = "\
+diff --git a/a.txt b/a.txt
+--- a/a.txt
++++ b/a.txt
+@@ -1 +1 @@
+-old
++new
+-- \n2.43.0
+
+";
+
+    assert_eq!(files(diff), [change("a.txt", FileStatus::Modified, 1, 1)]);
 }

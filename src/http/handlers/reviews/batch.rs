@@ -38,7 +38,7 @@ pub async fn show(mut review: Review, Query(picked): Query<PickedRound>) -> lara
     // Sending it again starts from what the reviewer had sent...
     let body = match deliveries.iter().rfind(|delivery| delivery.kind == DeliveryKind::Batch) {
         Some(last) => last.body.clone(),
-        None => batch::compose(&round, &requests, &destination),
+        None => batch::compose(&round, &requests, destination.as_ref()),
     };
     let has_news = rounds::has_news(&review, &review.repository, &round);
     let rounds = rounds::summaries(review.id).await?;
