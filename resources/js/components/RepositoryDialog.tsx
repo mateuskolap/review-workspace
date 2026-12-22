@@ -6,9 +6,8 @@ import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
 import BaseField from '@/components/BaseField';
 import BaseInput from '@/components/BaseInput';
-import BaseModal from '@/components/BaseModal';
+import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import BaseSelect from '@/components/BaseSelect';
-import { GlassDialogClose } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import type { Repository } from '@/types/models';
 
@@ -158,10 +157,10 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
             }
             footer={
                 <>
-                    <GlassDialogClose>Cancelar</GlassDialogClose>
-                    <GlassDialogClose variant="solid" type="submit" {...{ form: formId }} disabled={form.processing}>
+                    <BaseModalClose>Cancelar</BaseModalClose>
+                    <BaseModalClose variant="primary" type="submit" {...{ form: formId }} disabled={form.processing}>
                         {repository ? 'Salvar' : 'Cadastrar'}
-                    </GlassDialogClose>
+                    </BaseModalClose>
                 </>
             }
         >
@@ -185,7 +184,8 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
                                 onChange={(path) => form.setData('path', path)}
                                 onBlur={inspectTypedPath}
                                 name="path"
-                                className="min-w-0 flex-1 font-mono text-code"
+                                className="min-w-0 flex-1"
+                                inputClassName="font-mono text-code"
                                 end={
                                     inspection.processing ? (
                                         <LoaderCircle className="animate-spin text-fg-subtle" aria-hidden="true" />
@@ -196,7 +196,6 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
                                 spellCheck="false"
                             />
                             <BaseButton
-                                className="h-12 w-12 shrink-0"
                                 icon={
                                     picker.processing ? (
                                         <LoaderCircle className="animate-spin" aria-hidden="true" />

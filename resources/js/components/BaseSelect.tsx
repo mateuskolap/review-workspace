@@ -19,10 +19,11 @@ import {
     SelectValue,
 } from '@ui-sdk/react/select';
 import { Check, ChevronDown, Search } from 'lucide-react';
-import { type CSSProperties, type ReactNode, type Ref, useState } from 'react';
+import { type ReactNode, type Ref, useState } from 'react';
 
 import { cx } from '@/classes';
-import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from '@/components/liquid-glass';
+import { GlassLayer } from '@/components/liquid-glass/glass-layer';
+import { controlGlass } from '@/glass';
 import { search } from '@/search';
 
 interface Props {
@@ -45,14 +46,13 @@ interface Props {
 }
 
 const triggerClass =
-    'flex h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-full border border-black/10 bg-white/60 pr-4 pl-5 text-left text-fg outline-none select-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger dark:border-white/15 dark:bg-white/10';
+    'control flex h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-full px-4 text-left text-fg select-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger';
 
-const itemClass =
-    'relative flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-3.5 py-1 outline-none select-none data-[highlighted]:bg-black/8 dark:data-[highlighted]:bg-white/12';
+const contentClass = 'menu-surface w-(--anchor-width)';
 
 /**
- * Picks one option from a list that may be long, such as a repository's branches: the list swells out of the button
- * as one body of Liquid Glass (the kit's GlassPopup, as on GlassSelect), with a search field on top that ranks by
+ * Picks one option from a list that may be long, such as a repository's branches: a button like the
+ * others, and a list on the surface every menu shares, with a search field on top that ranks by
  * prefix, then substring, then letters in order. UI SDK's Combobox owns the keyboard, focus and ARIA. A short list
  * leaves the search out with `searchable={false}`, on UI SDK's Select, with the same button and list.
  */
@@ -70,7 +70,6 @@ export default function BaseSelect({
     ref,
     ...attributes
 }: Props) {
-    const popup = useGlassPopup({ matchWidth: true });
     const [query, setQuery] = useState('');
     const [button, setButton] = useState<HTMLButtonElement | null>(null);
 
@@ -85,7 +84,7 @@ export default function BaseSelect({
                 name={name}
             >
                 <SelectTrigger {...attributes} ref={ref} data-glass-host="" className={cx(triggerClass, className)}>
-                    <GlassPopupAnchor popup={popup} />
+                    <GlassLayer material="tinted" optics={controlGlass} />
                     <SelectValue>
                         {(state: { label: string }) =>
                             state.label ? (
@@ -95,25 +94,13 @@ export default function BaseSelect({
                             )
                         }
                     </SelectValue>
-                    <ChevronDown className="shrink-0 opacity-60" aria-hidden="true" />
+                    <ChevronDown className="shrink-0 text-fg-subtle" aria-hidden="true" />
                 </SelectTrigger>
 
-                <SelectContent
-                    data-glass-popup=""
-                    data-glass-skip=""
-                    sideOffset={12}
-                    className="rounded-3xl p-1.5 text-fg outline-none"
-                >
-                    <GlassPopupSurface popup={popup} />
-                    <SelectList className="max-h-72 overflow-y-auto rounded-[18px] outline-none">
-                        {options.map((option, index) => (
-                            <SelectItem
-                                key={option}
-                                value={option}
-                                label={option}
-                                style={{ '--glass-i': index } as CSSProperties}
-                                className={itemClass}
-                            >
+                <SelectContent sideOffset={8} className={contentClass}>
+                    <SelectList className="max-h-72 overflow-y-auto rounded-row outline-none">
+                        {options.map((option) => (
+                            <SelectItem key={option} value={option} label={option} className="menu-item">
                                 <span className="min-w-0 flex-1 truncate">{renderOption(option)}</span>
                                 <SelectItemIndicator>
                                     <Check className="shrink-0 text-accent" aria-hidden="true" />
@@ -153,7 +140,7 @@ export default function BaseSelect({
                 data-glass-host=""
                 className={cx(triggerClass, className)}
             >
-                <GlassPopupAnchor popup={popup} />
+                <GlassLayer material="tinted" optics={controlGlass} />
                 <ComboboxValue>
                     {(state: { label: string }) =>
                         state.label ? (
@@ -163,18 +150,11 @@ export default function BaseSelect({
                         )
                     }
                 </ComboboxValue>
-                <ChevronDown className="shrink-0 opacity-60" aria-hidden="true" />
+                <ChevronDown className="shrink-0 text-fg-subtle" aria-hidden="true" />
             </ComboboxTrigger>
 
-            <ComboboxContent
-                anchor={button}
-                data-glass-popup=""
-                data-glass-skip=""
-                sideOffset={12}
-                className="rounded-3xl p-1.5 text-fg outline-none"
-            >
-                <GlassPopupSurface popup={popup} />
-                <div className="flex items-center gap-2 px-3.5">
+            <ComboboxContent anchor={button} sideOffset={8} className={contentClass}>
+                <div className="flex items-center gap-2 px-3">
                     <Search className="shrink-0 text-fg-subtle" aria-hidden="true" />
                     <ComboboxInput
                         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the list opens to be searched
@@ -186,18 +166,10 @@ export default function BaseSelect({
                         className="h-10 min-w-0 flex-1 bg-transparent font-sans text-base text-fg outline-none placeholder:text-fg-subtle"
                     />
                 </div>
-                <ComboboxEmpty className="px-3.5 py-6 text-center text-sm text-fg-muted">
-                    Nenhum resultado
-                </ComboboxEmpty>
-                <ComboboxList className="max-h-72 overflow-y-auto rounded-[18px] outline-none">
-                    {results.map((option, index) => (
-                        <ComboboxItem
-                            key={option}
-                            value={option}
-                            label={option}
-                            style={{ '--glass-i': index } as CSSProperties}
-                            className={itemClass}
-                        >
+                <ComboboxEmpty className="px-3 py-6 text-center text-sm text-fg-muted">Nenhum resultado</ComboboxEmpty>
+                <ComboboxList className="max-h-72 overflow-y-auto rounded-row outline-none">
+                    {results.map((option) => (
+                        <ComboboxItem key={option} value={option} label={option} className="menu-item">
                             <span className="min-w-0 flex-1 truncate">{renderOption(option)}</span>
                             <ComboboxItemIndicator>
                                 <Check className="shrink-0 text-accent" aria-hidden="true" />

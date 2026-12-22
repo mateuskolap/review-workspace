@@ -12,7 +12,7 @@ interface Props<T extends string> {
 
 export default function RadioCard<T extends string>({ name, value, label, checked, onChange, children }: Props<T>) {
     return (
-        <label className="group relative flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-canvas p-3 transition-colors duration-150 hover:border-border-strong has-checked:border-accent has-checked:bg-accent-soft/40 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
+        <label className="group relative flex cursor-pointer flex-col gap-2 rounded-card bg-fill p-4 inset-ring inset-ring-transparent transition-[background-color,box-shadow,scale] duration-150 hover:bg-fill-hover active:scale-[0.985] motion-reduce:active:scale-100 has-checked:bg-accent-soft/50 has-checked:inset-ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
             <input
                 type="radio"
                 className="sr-only"

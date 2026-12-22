@@ -1,6 +1,5 @@
-import BaseModal from '@/components/BaseModal';
+import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import KeyboardKey from '@/components/KeyboardKey';
-import { GlassDialogClose } from '@/components/liquid-glass/glass-dialog';
 import { shortcutKeys, useRegisteredShortcuts } from '@/hooks/useShortcuts';
 
 interface Props {
@@ -17,7 +16,7 @@ export default function ShortcutsDialog({ open, onOpenChange }: Props) {
             onOpenChange={onOpenChange}
             title="Atalhos de teclado"
             description="Os atalhos de uma tecla ficam pausados enquanto você digita em um campo de texto."
-            footer={<GlassDialogClose variant="solid">Fechar</GlassDialogClose>}
+            footer={<BaseModalClose variant="primary">Fechar</BaseModalClose>}
             onKeyDown={(event) => {
                 if (event.key === '?') {
                     event.preventDefault();
@@ -25,7 +24,7 @@ export default function ShortcutsDialog({ open, onOpenChange }: Props) {
                 }
             }}
         >
-            <ul className="flex flex-col divide-y divide-border">
+            <ul className="flex flex-col divide-y divide-separator">
                 {shortcuts.map((shortcut) => (
                     <li key={shortcut.description} className="flex items-center justify-between gap-4 py-2 text-sm">
                         <span className="text-fg-muted">{shortcut.description}</span>

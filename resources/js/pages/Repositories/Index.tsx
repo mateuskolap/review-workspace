@@ -3,20 +3,12 @@ import { FolderGit2, GitBranch, GitPullRequestCreateArrow, Pencil, Plus, Trash2 
 import { useState } from 'react';
 
 import BaseButton from '@/components/BaseButton';
+import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGroup';
+import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import EmptyState from '@/components/EmptyState';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import IconTile from '@/components/IconTile';
 import Pill from '@/components/Pill';
-import { GlassButtonGroup } from '@/components/liquid-glass';
-import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
-import {
-    GlassDialog,
-    GlassDialogClose,
-    GlassDialogContent,
-    GlassDialogDescription,
-    GlassDialogFooter,
-    GlassDialogTitle,
-} from '@/components/liquid-glass/glass-dialog';
 import PageHeader from '@/components/PageHeader';
 import RepositoryDialog from '@/components/RepositoryDialog';
 import type { Repository } from '@/types/models';
@@ -100,19 +92,17 @@ export default function Index({ repositories }: Props) {
                                     <GitBranch aria-hidden="true" />
                                     {repository.default_branch}
                                 </Pill>
-                                <GlassButtonGroup
+                                <BaseButtonGroup
                                     size="sm"
-                                    className="shrink-0 bg-raised text-fg-muted"
+                                    className="text-fg-muted"
                                     aria-label={`Ações de ${repository.name}`}
                                 >
-                                    <BaseButtonGroupItem asChild>
-                                        <Link
-                                            href={`/reviews/create?repository=${repository.id}`}
-                                            aria-label={`Nova revisão em ${repository.name}`}
-                                            title="Nova revisão"
-                                        >
-                                            <GitPullRequestCreateArrow />
-                                        </Link>
+                                    <BaseButtonGroupItem
+                                        render={<Link href={`/reviews/create?repository=${repository.id}`} />}
+                                        aria-label={`Nova revisão em ${repository.name}`}
+                                        title="Nova revisão"
+                                    >
+                                        <GitPullRequestCreateArrow />
                                     </BaseButtonGroupItem>
                                     <BaseButtonGroupItem
                                         aria-label={`Editar ${repository.name}`}
@@ -128,7 +118,7 @@ export default function Index({ repositories }: Props) {
                                     >
                                         <Trash2 />
                                     </BaseButtonGroupItem>
-                                </GlassButtonGroup>
+                                </BaseButtonGroup>
                             </GroupedListItem>
                         ))}
                     </GroupedList>
@@ -136,25 +126,30 @@ export default function Index({ repositories }: Props) {
 
                 <RepositoryDialog open={isFormOpen} onOpenChange={setFormOpen} repository={editing} />
 
-                <GlassDialog alert open={isRemoveOpen} onOpenChange={(open) => setRemoveOpen(open)}>
-                    <GlassDialogContent>
-                        <GlassDialogTitle>Remover “{removing?.name}”?</GlassDialogTitle>
-                        <GlassDialogDescription>
+                <BaseModal
+                    alert
+                    open={isRemoveOpen}
+                    onOpenChange={setRemoveOpen}
+                    title={`Remover “${removing?.name}”?`}
+                    description={
+                        <>
                             O repositório sai do painel, sem alterar nem apagar nenhum arquivo em{' '}
                             <code className="font-mono break-all">{removing?.path}</code>.
                             {!!removing?.reviews_count &&
                                 (removing.reviews_count === 1
                                     ? ' A revisão dele também é removida do painel.'
                                     : ` As ${removing.reviews_count} revisões dele também são removidas do painel.`)}
-                        </GlassDialogDescription>
-                        <GlassDialogFooter>
-                            <GlassDialogClose>Cancelar</GlassDialogClose>
-                            <GlassDialogClose variant="solid" action={remove}>
+                        </>
+                    }
+                    footer={
+                        <>
+                            <BaseModalClose>Cancelar</BaseModalClose>
+                            <BaseModalClose variant="primary" action={remove}>
                                 Remover
-                            </GlassDialogClose>
-                        </GlassDialogFooter>
-                    </GlassDialogContent>
-                </GlassDialog>
+                            </BaseModalClose>
+                        </>
+                    }
+                />
             </div>
         </>
     );

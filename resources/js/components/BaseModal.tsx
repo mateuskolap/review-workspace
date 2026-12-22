@@ -1,19 +1,23 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 
 import { cx } from '@/classes';
 import {
     GlassDialog,
+    GlassDialogClose,
     GlassDialogContent,
     GlassDialogDescription,
     GlassDialogFooter,
     GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
+import { surfaceGlass } from '@/glass';
 
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title: string;
-    description?: string;
+    description?: ReactNode;
+    /** A question to answer before anything else: narrower, and closed only by its answers. */
+    alert?: boolean;
     /** The pane's width: the kit's 28rem for a short form, wider for settings and lists. */
     width?: 'md' | 'lg';
     /** Keeps the title for screen readers only, for panes that lay out their own top, such as the command palette. */
@@ -23,21 +27,22 @@ interface Props {
      * spreads past them to draw its bend, and a scrolling box would count that spread as overflow.
      */
     scrollable?: boolean;
-    /** The answers, written Cancel first: GlassDialogClose parts. */
+    /** The answers, written Cancel first: BaseModalClose parts. */
     footer?: ReactNode;
     onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
     children?: ReactNode;
 }
 
-// The kit's own width class comes first in the pane, so a wider one has to win outright.
+// The kit's own classes come first in the pane, so ours have to win outright.
 const widths = { md: '', lg: 'w-[min(40rem,calc(100%-2rem))]!' };
 
-/** The panel's dialog: a Liquid Glass pane over the dimmed page, which scrolls its content, never itself. */
+/** The panel's dialog: a calm pane of glass over the dimmed page, which scrolls its content, never itself. */
 export default function BaseModal({
     open,
     onOpenChange,
     title,
     description,
+    alert = false,
     width = 'md',
     bare = false,
     scrollable = true,
@@ -46,10 +51,18 @@ export default function BaseModal({
     children,
 }: Props) {
     return (
-        <GlassDialog open={open} onOpenChange={(next) => onOpenChange(next)}>
-            <GlassDialogContent className={widths[width]} onKeyDown={onKeyDown}>
-                <GlassDialogTitle className={cx(bare && 'sr-only')}>{title}</GlassDialogTitle>
-                {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
+        <GlassDialog alert={alert} open={open} onOpenChange={(next: boolean) => onOpenChange(next)}>
+            <GlassDialogContent
+                {...surfaceGlass}
+                className={cx('rounded-[34px]! text-base! text-fg!', widths[width])}
+                onKeyDown={onKeyDown}
+            >
+                <GlassDialogTitle className={cx('text-lg!', bare && 'sr-only')}>{title}</GlassDialogTitle>
+                {description && (
+                    <GlassDialogDescription className="text-base! text-fg-muted opacity-100!">
+                        {description}
+                    </GlassDialogDescription>
+                )}
                 {/* The glass of a control spreads past it to draw its bend, so only the vertical overflow may scroll. */}
                 {children && (
                     <div className={cx(scrollable && '-mx-[22px] min-h-0 overflow-x-hidden overflow-y-auto px-[22px]')}>
@@ -60,4 +73,16 @@ export default function BaseModal({
             </GlassDialogContent>
         </GlassDialog>
     );
+}
+
+const answers = {
+    primary: 'bg-accent! text-accent-fg! hover:bg-accent-hover! hover:brightness-100!',
+    secondary: 'bg-fill-strong! text-fg! hover:bg-fill-hover!',
+};
+
+type CloseProps = Omit<ComponentProps<typeof GlassDialogClose>, 'variant'> & { variant?: keyof typeof answers };
+
+/** An answer at the foot of the dialog, in the colours and the height of the page's buttons. */
+export function BaseModalClose({ variant = 'secondary', className, ...props }: CloseProps) {
+    return <GlassDialogClose className={cx('h-10! text-base! font-medium!', answers[variant], className)} {...props} />;
 }

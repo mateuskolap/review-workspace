@@ -39,7 +39,7 @@ export default function Dashboard() {
                             key={section.href}
                             href={section.href}
                             className={cx(
-                                'group flex items-start gap-4 rounded-[20px] bg-fill p-5 focus-visible:outline-offset-0',
+                                'group flex items-start gap-4 rounded-card bg-fill p-5 focus-visible:outline-offset-0',
                                 pressable,
                             )}
                         >

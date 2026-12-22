@@ -69,7 +69,7 @@ function Palette({ close }: { close: () => void }) {
 
     return (
         <>
-            <div className="flex items-center gap-3 border-b border-border px-4">
+            <div className="flex items-center gap-3 border-b border-separator px-3">
                 <Search className="shrink-0 text-fg-subtle" />
                 <input
                     value={query}
@@ -94,7 +94,7 @@ function Palette({ close }: { close: () => void }) {
             </div>
 
             {results.length ? (
-                <ul id={listId} role="listbox" aria-label="Páginas" className="flex flex-col gap-0.5 p-2">
+                <ul id={listId} role="listbox" aria-label="Páginas" className="flex flex-col gap-0.5 py-2">
                     {results.map((destination, index) => (
                         <li
                             id={`${listId}-${index}`}
@@ -102,8 +102,8 @@ function Palette({ close }: { close: () => void }) {
                             role="option"
                             aria-selected={index === activeIndex}
                             className={cx(
-                                'flex h-9 cursor-pointer items-center gap-3 rounded-md px-3 transition-colors duration-100',
-                                index === activeIndex ? 'bg-selected text-fg' : 'text-fg-muted',
+                                'flex h-10 cursor-pointer items-center gap-3 rounded-row px-3 transition-colors duration-100',
+                                index === activeIndex ? 'bg-fill-strong text-fg' : 'text-fg-muted',
                             )}
                             onMouseMove={() => setActiveIndex(index)}
                             onClick={() => select(destination)}
@@ -121,7 +121,7 @@ function Palette({ close }: { close: () => void }) {
                 <p className="px-4 py-10 text-center text-sm text-fg-muted">Nenhuma página encontrada.</p>
             )}
 
-            <footer className="flex items-center gap-4 border-t border-border bg-surface px-4 py-2 text-xs text-fg-subtle">
+            <footer className="flex items-center gap-4 border-t border-separator px-3 pt-3 pb-1 text-xs text-fg-subtle">
                 <span className="flex items-center gap-1.5">
                     <KeyboardKey>↑</KeyboardKey>
                     <KeyboardKey>↓</KeyboardKey>

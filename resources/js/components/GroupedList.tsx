@@ -14,7 +14,7 @@ interface ListProps extends HTMLAttributes<HTMLElement> {
 }
 
 export function GroupedList({ as: Tag = 'ul', className, ...props }: ListProps) {
-    return <Tag className={cx('flex flex-col rounded-[20px] bg-fill p-1.5', className)} {...props} />;
+    return <Tag className={cx('flex flex-col rounded-card bg-fill p-1.5', className)} {...props} />;
 }
 
 interface ItemProps extends LiHTMLAttributes<HTMLLIElement> {
@@ -40,7 +40,7 @@ export function GroupedListItem({ inset = 'text', className, ...props }: ItemPro
 }
 
 /** The layout every row shares. */
-export const rowClasses = 'flex items-center gap-4 rounded-[14px] px-4 py-3';
+export const rowClasses = 'flex items-center gap-4 rounded-row px-4 py-3';
 
 /** A row that opens something: the whole row is the link. */
 export function GroupedListLink({ className, ...props }: ComponentProps<typeof Link>) {
@@ -52,7 +52,7 @@ export function GroupedListLink({ className, ...props }: ComponentProps<typeof L
  * the link's `::after` covers the whole row, so everything but the controls (which sit above it) opens the link.
  */
 export const stretchedLink =
-    'outline-none after:absolute after:inset-0 after:rounded-[14px] focus-visible:after:outline-2 focus-visible:after:outline-accent';
+    'outline-none after:absolute after:inset-0 after:rounded-row focus-visible:after:outline-2 focus-visible:after:outline-accent';
 
 /** Hover and press for anything drawn on the fill: a row, a card. */
 export const pressable =

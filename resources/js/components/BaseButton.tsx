@@ -1,33 +1,43 @@
 import { Link } from '@inertiajs/react';
+import { Button } from '@ui-sdk/react/button';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { cx } from '@/classes';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassLayer, GlassSwap } from '@/components/liquid-glass/glass-layer';
+import { controlGlass } from '@/glass';
 
-interface Props extends Omit<
-    ComponentProps<typeof GlassButton>,
-    'material' | 'size' | 'icon' | 'iconPosition' | 'tint' | 'asChild'
-> {
+interface Props extends Omit<ComponentProps<typeof Button>, 'children' | 'className' | 'render'> {
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
     /** 32 px for compact rows, 40 px for the actions of a page or a form. */
     size?: 'sm' | 'md';
     /** An icon before the label, or the whole button when it has no label (give it an aria-label). */
     icon?: ReactNode;
-    /** Renders an Inertia link wearing the button's glass. */
+    /** Renders an Inertia link that looks like the button. */
     href?: string;
+    className?: string;
+    children?: ReactNode;
 }
 
-// Clear glass bends the ambient light behind the panels; the coloured variants stay tinted so their colour reads.
+// The glass takes its colour from these classes and cross-fades to the hover one.
 const variants = {
-    primary: { material: 'tinted', className: 'bg-accent text-accent-fg' },
-    secondary: { material: 'clear', className: 'text-fg' },
-    ghost: { material: 'clear', className: 'text-fg-muted' },
-    danger: { material: 'tinted', className: 'bg-danger text-danger-fg' },
-} as const;
+    primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
+    secondary: 'control text-fg',
+    // No body of its own, so no glass either: a fill that shows up under the pointer, and a springy press.
+    ghost: 'springy text-fg-muted hover:bg-fill-hover hover:text-fg',
+    danger: 'bg-danger text-danger-fg hover:bg-danger-hover',
+};
 
-const iconOnly = { sm: 'w-8 !px-0', md: 'w-10 !px-0' };
+const sizes = {
+    sm: 'h-8 gap-1.5 text-sm [&_svg]:size-3.5',
+    md: 'h-10 gap-2 text-base [&_svg]:size-4',
+};
 
-/** The panel's button, drawn by Liquid Glass. */
+const widths = {
+    label: { sm: 'px-4', md: 'px-5' },
+    icon: { sm: 'w-8', md: 'w-10' },
+};
+
+/** The panel's button: a flat capsule that moves like Liquid Glass. */
 export default function BaseButton({
     variant = 'secondary',
     size = 'md',
@@ -38,31 +48,38 @@ export default function BaseButton({
     children,
     ...props
 }: Props) {
-    const { material, className: colors } = variants[variant];
-    const classes = cx(colors, !children && iconOnly[size], className);
-    const content = children ?? icon;
-    const glass = {
-        material,
-        size,
-        icon: children ? icon : undefined,
-        iconPosition: 'start' as const,
-        tint: variant === 'ghost' ? 0 : undefined,
-        className: classes,
-    };
+    const classes = cx(
+        'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full font-medium whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:shrink-0',
+        variants[variant],
+        sizes[size],
+        widths[children ? 'label' : 'icon'][size],
+        className,
+    );
+    const content = (
+        <>
+            {variant !== 'ghost' && <GlassLayer material="tinted" optics={controlGlass} />}
+            {icon && <GlassSwap>{icon}</GlassSwap>}
+            {children && <GlassSwap>{children}</GlassSwap>}
+        </>
+    );
 
     if (href) {
         return (
-            <GlassButton {...glass} asChild>
-                <Link href={href} aria-label={props['aria-label']} title={props.title}>
-                    {content}
-                </Link>
-            </GlassButton>
+            <Link
+                href={href}
+                data-glass-host=""
+                className={classes}
+                aria-label={props['aria-label']}
+                title={props.title}
+            >
+                {content}
+            </Link>
         );
     }
 
     return (
-        <GlassButton {...glass} {...props} type={type}>
+        <Button {...props} data-glass-host="" type={type} className={classes}>
             {content}
-        </GlassButton>
+        </Button>
     );
 }

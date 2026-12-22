@@ -102,7 +102,7 @@ export default function StepExplanation({
             )}
 
             {status === 'failed' && (
-                <div role="alert" className="flex flex-col gap-3 rounded-[20px] bg-fill px-5 py-4">
+                <div role="alert" className="flex flex-col gap-3 rounded-card bg-fill px-5 py-4">
                     <div className="flex gap-3">
                         <CircleAlert className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
                         <div className="flex min-w-0 flex-1 flex-col gap-1">

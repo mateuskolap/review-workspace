@@ -1,7 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 
-import BaseModal from '@/components/BaseModal';
-import { GlassDialogClose } from '@/components/liquid-glass/glass-dialog';
+import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import BaseSwitch from '@/components/BaseSwitch';
 import RadioCard from '@/components/RadioCard';
 import SegmentedControl from '@/components/SegmentedControl';
@@ -27,7 +26,7 @@ export default function AppearanceDialog({ open, onOpenChange }: Props) {
             title="Aparência"
             description="As preferências ficam salvas neste navegador."
             width="lg"
-            footer={<GlassDialogClose variant="solid">Concluído</GlassDialogClose>}
+            footer={<BaseModalClose variant="primary">Concluído</BaseModalClose>}
         >
             <div className="flex flex-col gap-6">
                 <section className="flex flex-col gap-2.5">
@@ -93,7 +92,7 @@ export default function AppearanceDialog({ open, onOpenChange }: Props) {
                         onChange={(codeSize) => update({ codeSize })}
                     />
 
-                    <pre className="mt-1 overflow-x-auto rounded-lg border border-border bg-canvas px-4 py-3 font-mono text-code text-fg">
+                    <pre className="mt-1 overflow-x-auto rounded-card bg-fill px-4 py-3 font-mono text-code text-fg">
                         {codeSample.map((line) => (
                             <code key={line} className="block">
                                 {line}
@@ -102,7 +101,7 @@ export default function AppearanceDialog({ open, onOpenChange }: Props) {
                     </pre>
                 </section>
 
-                <section className="border-t border-border pt-5">
+                <section className="border-t border-separator pt-5">
                     <BaseSwitch
                         checked={appearance.ligatures === 'on'}
                         onChange={(checked) => update({ ligatures: checked ? 'on' : 'off' })}
