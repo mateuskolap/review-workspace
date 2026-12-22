@@ -545,9 +545,12 @@ async fn the_saved_script_records_dependencies_and_tests(app: Application) -> la
     assert_eq!(links, [(checkout.id, fee.id), (test.id, checkout.id)]);
 
     // Analyzing again starts the dependencies over, instead of piling them up...
-    app.job(app::jobs::AnalyzeRound { round: round.clone() })
-        .await
-        .assert_succeeded();
+    app.job(app::jobs::AnalyzeRound {
+        round: round.clone(),
+        model: "sonnet".to_owned(),
+    })
+    .await
+    .assert_succeeded();
 
     let again = db::table("step_dependencies").count().await?;
 

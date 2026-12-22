@@ -339,6 +339,202 @@
     }
 }
 
+/*
+ * Something on its way (see Working and Spinner): a clear drop in the controls' own body, over a halo that flows like
+ * liquid, with a light running around its edge. Still, and just as readable, for who prefers less motion.
+ */
+@utility drop {
+    position: relative;
+    isolation: isolate;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    color: var(--accent);
+
+    &::before,
+    &::after {
+        content: '';
+        position: absolute;
+        pointer-events: none;
+    }
+
+    &::before {
+        inset: -5px;
+        z-index: -1;
+        border-radius: 44% 56% 60% 40% / 54% 42% 58% 46%;
+        background: conic-gradient(var(--accent), var(--glow-soft), var(--glow-warm), var(--glow-cool), var(--accent));
+        filter: blur(7px);
+        opacity: 0.6;
+    }
+
+    &::after {
+        inset: -1px;
+        padding: 2px;
+        border-radius: 50%;
+        background: conic-gradient(transparent 35%, var(--accent));
+        mask:
+            linear-gradient(#000 0 0) content-box exclude,
+            linear-gradient(#000 0 0);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        &::before {
+            animation:
+                turn 6s linear infinite,
+                drop-flow 2.4s ease-in-out infinite alternate;
+        }
+
+        &::after {
+            animation: turn 1.6s linear infinite;
+        }
+    }
+}
+
+@utility drop-body {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    place-items: center;
+    border: 1px solid var(--control-border);
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 24%, oklch(1 0 0 / 0.35), transparent 55%) var(--control);
+
+    @media (prefers-reduced-motion: no-preference) {
+        animation: drop-swell 1.6s ease-in-out infinite alternate;
+    }
+}
+
+@utility spinner {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    padding: 2px;
+    border-radius: 50%;
+    background: conic-gradient(color-mix(in oklab, currentColor 18%, transparent) 30%, currentColor);
+    mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+
+    @media (prefers-reduced-motion: no-preference) {
+        animation: turn 1s linear infinite;
+    }
+}
+
+/* A light that passes over what is still on its way, as over the label of the kit's slide to confirm. */
+@utility shimmer {
+    @media (prefers-reduced-motion: no-preference) {
+        mask: linear-gradient(100deg, #000 35%, oklch(0 0 0 / 0.4) 50%, #000 65%) 100% 0 / 300% 100%;
+        animation: shimmer 2.2s linear infinite;
+    }
+}
+
+/*
+ * A result that arrives (see useArrival): each block rises out of a soft blur and settles on a spring, one after the
+ * other, as what changes inside the kit's buttons does.
+ */
+@utility arrive {
+    @media (prefers-reduced-motion: no-preference) {
+        & > * {
+            animation: arrive 560ms var(--ease-spring) backwards;
+            animation-delay: 560ms;
+        }
+
+        & > :nth-child(1) {
+            animation-delay: 0ms;
+        }
+
+        & > :nth-child(2) {
+            animation-delay: 80ms;
+        }
+
+        & > :nth-child(3) {
+            animation-delay: 160ms;
+        }
+
+        & > :nth-child(4) {
+            animation-delay: 240ms;
+        }
+
+        & > :nth-child(5) {
+            animation-delay: 320ms;
+        }
+
+        & > :nth-child(6) {
+            animation-delay: 400ms;
+        }
+
+        & > :nth-child(7) {
+            animation-delay: 480ms;
+        }
+    }
+}
+
+/* The light that ran around the drop, let go: it crosses the card of a result once as it arrives.
+   `--sheen` tints it for a card of another colour. */
+@utility sheen {
+    @media (prefers-reduced-motion: no-preference) {
+        position: relative;
+
+        &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            background: linear-gradient(
+                    105deg,
+                    transparent 40%,
+                    color-mix(in oklab, var(--sheen, var(--accent)) 16%, transparent) 47%,
+                    light-dark(oklch(1 0 0 / 0.75), oklch(1 0 0 / 0.12)) 50%,
+                    color-mix(in oklab, var(--sheen, var(--accent)) 16%, transparent) 53%,
+                    transparent 60%
+                )
+                100% 0 / 300% 100% no-repeat;
+            animation: sheen 1100ms cubic-bezier(0.3, 0, 0.2, 1) both;
+        }
+    }
+}
+
+@keyframes arrive {
+    from {
+        opacity: 0;
+        filter: blur(6px);
+        transform: translateY(12px) scale(0.98);
+    }
+}
+
+@keyframes sheen {
+    to {
+        background-position: 0 0;
+    }
+}
+
+@keyframes turn {
+    to {
+        rotate: 1turn;
+    }
+}
+
+@keyframes drop-flow {
+    to {
+        border-radius: 58% 42% 40% 60% / 42% 58% 44% 56%;
+        scale: 1.12;
+    }
+}
+
+@keyframes drop-swell {
+    to {
+        scale: 1.05;
+    }
+}
+
+@keyframes shimmer {
+    to {
+        mask-position: 0 0;
+    }
+}
+
 /* Type scale: 12 / 13 / 14 / 16 / 20 / 24px, with 14px as the body size of the panel. */
 @theme {
     --text-xs: 0.75rem;

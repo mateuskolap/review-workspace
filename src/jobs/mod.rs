@@ -3,16 +3,29 @@ use laravel::queue::{Queueable, job};
 use crate::models::{Message, ReviewRound, Step};
 use crate::{actions, adherence, chat, explanations};
 
-/// Builds the review script of a round from its diff, in the background.
+/// Builds the review script of a round from its diff, in the background. Then `model` starts comparing the change with
+/// what was asked for; the steps wait for the reviewer to ask about them.
 #[derive(Queueable)]
 pub struct AnalyzeRound {
     pub round: ReviewRound,
+    pub model: String,
 }
 
 #[job]
 impl AnalyzeRound {
     async fn handle(self) -> laravel::Result<()> {
-        actions::rounds::analyze(self.round).await
+        let round_id = self.round.id;
+        actions::rounds::analyze(self.round).await?;
+
+        // The script is ready to review with or without the AI...
+        if let Err(error) = adherence::start(round_id, &self.model).await {
+            tracing::error!(round = round_id, %error, "the adherence could not start being analyzed");
+
+            let round = ReviewRound::find_or_fail(round_id).await?;
+            adherence::fail(round, "A análise não pôde começar.").await?;
+        }
+
+        Ok(())
     }
 
     async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
@@ -29,7 +42,8 @@ pub struct ExplainStep {
     pub model: String,
 }
 
-#[job]
+// The agent has a time limit of its own, and may wait for its turn before it starts...
+#[job(timeout = 1.hours())]
 impl ExplainStep {
     async fn handle(self) -> laravel::Result<()> {
         explanations::explain(self.step, &self.model).await
@@ -48,7 +62,7 @@ pub struct AnswerMessage {
     pub message: Message,
 }
 
-// The agent has a time limit of its own, and may wait for its turn before it starts...
+// As above, the time limit is the agent's own...
 #[job(timeout = 1.hours())]
 impl AnswerMessage {
     async fn handle(self) -> laravel::Result<()> {
@@ -62,7 +76,7 @@ impl AnswerMessage {
     }
 }
 
-/// Compares a round's change with what was asked for, with the model the reviewer picked.
+/// Compares a round's change with what was asked for.
 #[derive(Queueable)]
 pub struct AnalyzeAdherence {
     pub round: ReviewRound,

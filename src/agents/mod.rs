@@ -20,9 +20,9 @@ pub use slots::Slots;
 /// What a task may do in the reviewed repository.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permissions {
-    /// Read and search files. Convention checks and other analyses.
+    /// Read and search files. The analysis of a round's adherence.
     ReadOnly,
-    /// Read files and run commands, such as the tests. Explanations and chats: everything during a review.
+    /// Read files and run commands, such as the tests. Explanations, with their convention checks, and chats: everything during a review.
     ReadAndCommands,
     /// Everything, editing included. Only for the batch sent to the agent's own session.
     Edit,
@@ -41,6 +41,8 @@ pub struct Task {
     pub output_schema: Option<Value>,
     /// The model to run, one of [`Agent::models`]; the agent's own default when none.
     pub model: Option<String>,
+    /// Whether it starts on its own, so it leaves a place free for the tasks the reviewer asks for.
+    pub in_background: bool,
 }
 
 impl Task {
@@ -52,6 +54,7 @@ impl Task {
             resume: None,
             output_schema: None,
             model: None,
+            in_background: false,
         }
     }
 
@@ -67,6 +70,11 @@ impl Task {
 
     pub fn model(mut self, model: impl Into<String>) -> Self {
         self.model = Some(model.into());
+        self
+    }
+
+    pub fn in_background(mut self, in_background: bool) -> Self {
+        self.in_background = in_background;
         self
     }
 }

@@ -1,12 +1,15 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
+use self::steps::explanation::OfferedModel;
 use crate::actions;
 use crate::agents::{Agent, ClaudeCode};
+use crate::explanations;
 use crate::git::diff;
 use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
 
 pub mod adherence;
+pub mod conventions;
 pub mod events;
 pub mod messages;
 pub mod steps;
@@ -37,6 +40,9 @@ pub struct NewReview {
     pub head: String,
     /// The agent's session that made the change; none to go on without it.
     pub session_id: Option<String>,
+    /// The model that explains the steps; the agent's default when none.
+    #[validate(OfferedModel.message("Escolha um modelo da lista."))]
+    pub model: Option<String>,
 }
 
 pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page> {
@@ -68,7 +74,8 @@ pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page
 
 pub async fn store(Valid(form): Valid<NewReview>) -> laravel::Result<Redirect> {
     let repository = Repository::find_or_fail(form.repository_id).await?;
-    let review = actions::reviews::open(&repository, &form.base, &form.head, form.session_id.as_deref()).await?;
+    let model = form.model.as_deref().unwrap_or(explanations::default_model());
+    let review = actions::reviews::open(&repository, &form.base, &form.head, form.session_id.as_deref(), model).await?;
 
     Ok(redirect!(show, &review))
 }

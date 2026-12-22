@@ -4,7 +4,7 @@ use app::explanations;
 use app::http::handlers::reviews::steps;
 use app::jobs::{AnalyzeRound, ExplainStep};
 use app::models::{
-    AgentRun, ChangeNote, ChangeType, Explanation, ExplanationStatus, Intent, LineChange, Repository, Request, Review,
+    ChangeNote, ChangeType, Explanation, ExplanationStatus, Intent, LineChange, Repository, Request, Review,
     ReviewRound, RoundStatus, Step, StepKind, SymbolKind,
 };
 use laravel::model::{create, update};
@@ -71,7 +71,12 @@ async fn analyzed_review(app: &Application, repository: &Repository) -> laravel:
 
     let review = Review::query().first_or_fail().await?;
     let round = review.rounds().first_or_fail().await?;
-    app.job(AnalyzeRound { round: round.clone() }).await.assert_succeeded();
+    app.job(AnalyzeRound {
+        round: round.clone(),
+        model: "sonnet".to_owned(),
+    })
+    .await
+    .assert_succeeded();
 
     Ok((review, ReviewRound::find_or_fail(round.id).await?))
 }
@@ -146,17 +151,31 @@ fn option(process: &Invocation, flag: &str) -> Option<String> {
 async fn no_step_is_explained_until_the_reviewer_asks(app: Application) -> laravel::Result<()> {
     let (_git, repository) = repository_with_feature().await;
     let (_review, round) = analyzed_review(&app, &repository).await?;
+    let queue = queue::fake();
 
-    let statuses: Vec<_> = round
-        .steps()
-        .get()
-        .await?
-        .into_iter()
-        .map(|step| step.explanation_status)
-        .collect();
+    app.job(AnalyzeRound {
+        round: round.clone(),
+        model: "haiku".to_owned(),
+    })
+    .await
+    .assert_succeeded();
 
-    assert_eq!(statuses, [None, None, None]);
-    assert_eq!(AgentRun::query().count().await?, 0);
+    let steps = round.steps().get().await?;
+    assert!(!steps.is_empty());
+    assert!(steps.iter().all(|step| step.explanation_status.is_none()));
+    queue.assert_nothing_pushed();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_explanation_stops_quietly_when_its_review_is_deleted(_app: Application) -> laravel::Result<()> {
+    let (review, _round, step) = open_review(StepKind::Symbol).await?;
+    review.delete().await?;
+
+    explanations::explain(step, "sonnet").await?;
+
+    assert_eq!(Step::query().count().await?, 0);
 
     Ok(())
 }
@@ -253,6 +272,7 @@ async fn explaining_sends_the_diff_the_code_around_it_and_what_it_depends_on(app
         summary: "Passa a somar um.".to_owned(),
         changes: Vec::new(),
         impacts: Vec::new(),
+        conventions: None,
     };
     update!(helper {
         explanation: Some(helper_explanation),
@@ -261,7 +281,7 @@ async fn explaining_sends_the_diff_the_code_around_it_and_what_it_depends_on(app
     .await?;
 
     let processes = process::fake().with(
-        "claude *",
+        "*claude *",
         answer(json!({
             "summary": "`one` passa a usar `helper`.",
             "changes": { "D1": "Tira o valor fixo.", "I1": "Chama `helper` com 1." },
@@ -318,6 +338,7 @@ async fn explaining_sends_the_diff_the_code_around_it_and_what_it_depends_on(app
                 },
             ],
             impacts: vec!["Quem chama `one` recebe 2 em vez de 1.".to_owned()],
+            conventions: None,
         })
     );
 
@@ -340,7 +361,7 @@ async fn a_failed_explanation_keeps_the_reason(app: Application) -> laravel::Res
     let step = step_named(&round, "helper").await?;
 
     let _processes = process::fake().with(
-        "claude *",
+        "*claude *",
         process::result()
             .output(format!(
                 "{}\n",
@@ -384,7 +405,7 @@ async fn what_was_asked_goes_with_the_step(app: Application) -> laravel::Result<
     update!(review { intent: Some(intent) }).await?;
 
     let processes = process::fake().with(
-        "claude *",
+        "*claude *",
         answer(json!({ "summary": "Soma um.", "changes": { "D1": "", "I1": "" }, "impacts": [] })),
     );
 

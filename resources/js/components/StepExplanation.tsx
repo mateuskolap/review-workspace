@@ -1,10 +1,12 @@
 import { CircleAlert, RotateCw, Sparkles } from 'lucide-react';
 
+import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
 import Pill from '@/components/Pill';
 import Prose from '@/components/Prose';
+import Working from '@/components/Working';
 import type { AgentModel, ChangeNote, Explanation, Step } from '@/types/models';
 
 interface Props {
@@ -14,11 +16,21 @@ interface Props {
     /** Explanations are asked for only while the round is open. */
     canRequest: boolean;
     requesting: boolean;
+    /** Just written, in front of the reviewer. */
+    isArriving: boolean;
     onRequest: () => void;
 }
 
-/** The AI's explanation of the step, made only when the reviewer asks for it. */
-export default function StepExplanation({ step, explanation, models, canRequest, requesting, onRequest }: Props) {
+/** The AI's explanation of the step, made when the reviewer asks for it. */
+export default function StepExplanation({
+    step,
+    explanation,
+    models,
+    canRequest,
+    requesting,
+    isArriving,
+    onRequest,
+}: Props) {
     if (step.kind === 'generated' || step.kind === 'moved') {
         return (
             <EmptyState
@@ -46,12 +58,12 @@ export default function StepExplanation({ step, explanation, models, canRequest,
                     title="Sem explicação"
                     description={
                         canRequest
-                            ? 'Peça uma explicação quando quiser ajuda para entender este passo.'
+                            ? 'Quando você pedir, a IA explica o passo e confere as convenções do projeto.'
                             : 'Explicações só podem ser pedidas enquanto a rodada está em revisão.'
                     }
                 >
                     {canRequest && (
-                        <BaseButton variant="primary" icon={<Sparkles />} disabled={requesting} onClick={onRequest}>
+                        <BaseButton variant="primary" icon={<Sparkles />} loading={requesting} onClick={onRequest}>
                             Explicar
                             <KeyboardKey>e</KeyboardKey>
                         </BaseButton>
@@ -60,10 +72,16 @@ export default function StepExplanation({ step, explanation, models, canRequest,
             )}
 
             {status === 'generating' && (
-                <EmptyState
+                <Working
+                    card
                     icon={Sparkles}
-                    title="Gerando a explicação…"
-                    description="A tela se atualiza sozinha quando ela ficar pronta."
+                    title="Explicando o passo"
+                    description="Lendo o código e conferindo as convenções."
+                    outline={[
+                        ['w-full', 'w-11/12', 'w-3/5'],
+                        ['w-2/5', 'w-full', 'w-4/5'],
+                        ['w-1/3', 'w-full', 'w-2/3'],
+                    ]}
                 />
             )}
 
@@ -81,12 +99,7 @@ export default function StepExplanation({ step, explanation, models, canRequest,
                         </div>
                     </div>
                     {canRequest && (
-                        <BaseButton
-                            className="self-start"
-                            icon={<RotateCw />}
-                            disabled={requesting}
-                            onClick={onRequest}
-                        >
+                        <BaseButton className="self-start" icon={<RotateCw />} loading={requesting} onClick={onRequest}>
                             Tentar de novo
                         </BaseButton>
                     )}
@@ -95,7 +108,7 @@ export default function StepExplanation({ step, explanation, models, canRequest,
 
             {status === 'ready' && explanation && (
                 <>
-                    <Ready step={step} explanation={explanation} />
+                    <Ready step={step} explanation={explanation} isArriving={isArriving} />
                     <div className="flex flex-wrap items-center justify-between gap-2 text-fg-muted">
                         {explanation.model && <span>Gerada com {labelOf(explanation.model)}</span>}
                         {canRequest && (
@@ -103,7 +116,7 @@ export default function StepExplanation({ step, explanation, models, canRequest,
                                 variant="ghost"
                                 size="sm"
                                 icon={<RotateCw />}
-                                disabled={requesting}
+                                loading={requesting}
                                 onClick={onRequest}
                             >
                                 Explicar de novo
@@ -116,9 +129,9 @@ export default function StepExplanation({ step, explanation, models, canRequest,
     );
 }
 
-function Ready({ step, explanation }: { step: Step; explanation: Explanation }) {
+function Ready({ step, explanation, isArriving }: { step: Step; explanation: Explanation; isArriving: boolean }) {
     return (
-        <article className="flex flex-col gap-6">
+        <article className={cx('flex flex-col gap-6', isArriving && 'arrive')}>
             <section className="flex flex-col gap-2" aria-labelledby="explanation-summary">
                 <h3 id="explanation-summary" className="font-semibold text-fg">
                     Resumo

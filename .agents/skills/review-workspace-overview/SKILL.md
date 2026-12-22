@@ -21,7 +21,7 @@ With agent-driven development, writing code stopped being the bottleneck; **revi
 
 1. The reviewer picks a local repository and a **source**: one branch against another, or a `.patch` file (a GitHub pull request comes in v2).
 2. The panel analyzes the change statically and builds a **review script**: one **step** per changed symbol (function, method, struct, class, Vue component and template), in **dependency order**. If `B` uses `A`, `A` comes first. Tests come right after the symbol they test.
-3. When the reviewer asks (a button or the `e` key, with the model they pick), the user's local AI (Claude Code first) explains the step: what every insertion and deletion does and why, sized to the change. Convention checks against the reviewed repository's `AGENTS.md` and skills run in the background.
+3. As soon as the script is ready, the AI compares the change with what was asked for in the agent's session. On each step, the reviewer decides what the AI looks at: when they ask (a button or the `e` key, with the model they pick), the user's local AI (Claude Code first) explains what every insertion and deletion does and why, sized to the change, and which conventions of the reviewed repository (its `AGENTS.md` and skills) the step breaks.
 4. The reviewer makes a **decision** on each step (approve, request change, mark doubt/postpone, request revert), using keyboard shortcuts, a chat scoped to the step, and a global chat.
 5. At the end of a **round**, change and revert requests go as one **batch** to the **same agent session** that wrote the code. The agent fixes the code and commits.
 6. The next round shows only what changed since the last one, with each request marked as addressed or not addressed.
@@ -30,7 +30,7 @@ With agent-driven development, writing code stopped being the bottleneck; **revi
 
 - **Deterministic order, AI narrative.** Static analysis (tree-sitter) orders the script; the AI explains it, it never decides the sequence.
 - **The AI never edits during a review.** It reads and runs commands (such as tests), but every change goes through the batch. Code never shifts under the reviewer.
-- **Intent is part of the review.** The prompt and plan behind the change are imported from the agent's session, to check that what was built is what was asked.
+- **Intent is part of the review.** The prompt and plan behind the change are imported from the agent's session, to check that what was built is what was asked. The AI makes that comparison as soon as the script is ready.
 - **The reviewed project's conventions are law.** The AI always reads the reviewed repository's `AGENTS.md`/`CLAUDE.md` and skills and flags violations.
 - **Local and single-user.** Everything runs on the user's machine with their local AI CLIs; no third-party AI APIs, nothing published to external services (GitHub is read-only).
 - **Only committed code is reviewed.** Uncommitted changes are left out, with a warning.

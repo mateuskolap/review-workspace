@@ -5,7 +5,10 @@ import { useState } from 'react';
 import BaseButton from '@/components/BaseButton';
 import BaseSelect from '@/components/BaseSelect';
 import Prose from '@/components/Prose';
+import Working from '@/components/Working';
+import { cx } from '@/classes';
 import { useAiModel } from '@/hooks/useAiModel';
+import { useArrival } from '@/hooks/useArrival';
 import { plural } from '@/steps';
 import type { Adherence, AdherenceNote, AgentModel, ReviewRound, Step } from '@/types/models';
 
@@ -23,7 +26,12 @@ export default function ReviewAdherence({ reviewId, round, steps, adherence, mod
     const [isRequesting, setRequesting] = useState(false);
 
     const status = round.adherence_status;
-    const canRequest = round.status === 'in_review' && status !== 'generating';
+
+    // It starts by itself once the script is ready, so the wait for the script is already the wait for this...
+    const isWaiting = status === 'generating';
+    const isArriving = useArrival(isWaiting, round.id);
+
+    const canRequest = round.status === 'in_review' && !isWaiting;
     const labelOf = (id: string) => models.find((candidate) => candidate.id === id)?.label ?? id;
 
     function request(): void {
@@ -40,17 +48,31 @@ export default function ReviewAdherence({ reviewId, round, steps, adherence, mod
     }
 
     return (
-        <div className="flex flex-col gap-4 rounded-card bg-fill px-5 py-4">
+        <div className={cx('flex flex-col gap-4 rounded-card bg-fill px-5 py-4', isArriving && 'sheen')}>
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
                 <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
                     <h3 className="font-medium text-fg">Aderência ao pedido</h3>
-                    <p className="text-fg-muted" role="status">
-                        {status === 'generating'
-                            ? 'Comparando a mudança com o pedido… A tela se atualiza sozinha.'
-                            : status === 'ready' && adherence
-                              ? `Analisada com ${labelOf(adherence.model)}.`
-                              : 'A IA compara a mudança com o que foi pedido: o que faltou e o que foi feito a mais.'}
-                    </p>
+                    <div>
+                        {isWaiting ? (
+                            <div className="pt-4 pb-1">
+                                <Working
+                                    icon={ScanSearch}
+                                    title="Comparando a mudança com o pedido"
+                                    description="Procurando o que faltou e o que sobrou."
+                                    outline={[
+                                        ['w-full', 'w-11/12', 'w-3/5'],
+                                        ['w-2/5', 'w-full', 'w-4/5'],
+                                    ]}
+                                />
+                            </div>
+                        ) : (
+                            <p className="text-fg-muted" role="status">
+                                {status === 'ready' && adherence
+                                    ? `Analisada com ${labelOf(adherence.model)}.`
+                                    : 'A IA compara a mudança com o que foi pedido: o que faltou e o que foi feito a mais.'}
+                            </p>
+                        )}
+                    </div>
                 </div>
                 {canRequest && (
                     <div className="flex items-center gap-3">
@@ -72,7 +94,7 @@ export default function ReviewAdherence({ reviewId, round, steps, adherence, mod
                         </div>
                         <BaseButton
                             icon={status === null ? <ScanSearch /> : <RotateCw />}
-                            disabled={isRequesting}
+                            loading={isRequesting}
                             onClick={request}
                         >
                             {status === null ? 'Analisar' : status === 'failed' ? 'Tentar de novo' : 'Analisar de novo'}
@@ -94,7 +116,7 @@ export default function ReviewAdherence({ reviewId, round, steps, adherence, mod
             )}
 
             {status === 'ready' && adherence && (
-                <>
+                <div className={cx('flex flex-col gap-4', isArriving && 'arrive')}>
                     <Prose text={adherence.summary} />
                     <Notes
                         title="Pedido e não feito"
@@ -116,7 +138,7 @@ export default function ReviewAdherence({ reviewId, round, steps, adherence, mod
                             {plural(adherence.unseen_steps, 'passo', 'passos')}.
                         </p>
                     )}
-                </>
+                </div>
             )}
         </div>
     );

@@ -1,5 +1,5 @@
 //! How a round's change compares to what was asked for in the agent's session: what is missing, and what nobody asked
-//! for. Made only when the reviewer asks for it, with the model they picked.
+//! for. Made on its own once the script is ready, and again when the reviewer asks for it.
 
 mod prompt;
 
@@ -8,6 +8,18 @@ use laravel::model::update;
 use crate::agents::{self, AgentFailed, ClaudeCode, Permissions, Task};
 use crate::jobs::AnalyzeAdherence;
 use crate::models::{Adherence, AdherenceStatus, Repository, Review, ReviewRound, RunPurpose, Step};
+
+/// Starts analyzing a round whose script is ready, when the review knows what was asked for.
+pub async fn start(round_id: u64, model: &str) -> laravel::Result<()> {
+    let round = ReviewRound::find_or_fail(round_id).await?;
+    let review = Review::find_or_fail(round.review_id).await?;
+
+    if review.intent.is_none() {
+        return Ok(());
+    }
+
+    request(round, model).await
+}
 
 /// Starts analyzing the round in the background with `model`.
 pub async fn request(mut round: ReviewRound, model: &str) -> laravel::Result<()> {
@@ -80,7 +92,9 @@ async fn generate(round: &ReviewRound, model: &str) -> laravel::Result<Adherence
         Permissions::ReadOnly,
     )
     .model(model)
-    .output_schema(prompt::output_schema());
+    .output_schema(prompt::output_schema())
+    // It starts on its own, so what the reviewer asks meanwhile never waits for it...
+    .in_background(true);
 
     let outcome = agents::run(
         &ClaudeCode::configured(),

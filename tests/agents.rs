@@ -461,6 +461,23 @@ async fn places_under_the_limit_run_out_and_come_back(_app: Application) {
 }
 
 #[laravel::test]
+async fn work_in_the_background_leaves_a_place_for_the_reviewer(_app: Application) {
+    let slots = Slots::new(2);
+
+    let background = slots.in_background().try_acquire().await.unwrap();
+    assert!(background.is_some());
+    assert!(slots.in_background().try_acquire().await.unwrap().is_none());
+
+    let asked = slots.try_acquire().await.unwrap();
+    assert!(asked.is_some());
+
+    // With a single place there is none to keep, so both take turns...
+    assert!(Slots::new(1).in_background().try_acquire().await.unwrap().is_none());
+    background.unwrap().release().await.unwrap();
+    assert!(Slots::new(1).in_background().try_acquire().await.unwrap().is_some());
+}
+
+#[laravel::test]
 async fn a_run_waits_in_the_queue_while_the_limit_is_reached(_app: Application) {
     let _processes = process::fake().with("claude *", stream(&[init(), success("Pronto.")]));
     let slots = Slots::configured();

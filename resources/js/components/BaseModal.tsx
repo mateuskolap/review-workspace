@@ -9,6 +9,7 @@ import {
     GlassDialogFooter,
     GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
+import Spinner from '@/components/Spinner';
 import { surfaceGlass } from '@/glass';
 
 interface Props {
@@ -18,8 +19,8 @@ interface Props {
     description?: ReactNode;
     /** A question to answer before anything else: narrower, and closed only by its answers. */
     alert?: boolean;
-    /** The pane's width: the kit's 28rem for a short form, wider for settings and lists. */
-    width?: 'md' | 'lg';
+    /** The pane's width: the kit's 28rem for a short form, wider for settings and lists, and widest for long texts. */
+    width?: 'md' | 'lg' | 'xl';
     /** Keeps the title for screen readers only, for panes that lay out their own top, such as the command palette. */
     bare?: boolean;
     /**
@@ -34,7 +35,7 @@ interface Props {
 }
 
 // The kit's own classes come first in the pane, so ours have to win outright.
-const widths = { md: '', lg: 'w-[min(40rem,calc(100%-2rem))]!' };
+const widths = { md: '', lg: 'w-[min(40rem,calc(100%-2rem))]!', xl: 'w-[min(68rem,calc(100%-2rem))]!' };
 
 /** The panel's dialog: a calm pane of glass over the dimmed page, which scrolls its content, never itself. */
 export default function BaseModal({
@@ -83,9 +84,41 @@ const answers = {
     secondary: 'bg-fill-strong! text-fg! hover:bg-fill-hover!',
 };
 
-type CloseProps = Omit<ComponentProps<typeof GlassDialogClose>, 'variant'> & { variant?: keyof typeof answers };
+type CloseProps = Omit<ComponentProps<typeof GlassDialogClose>, 'variant' | 'children'> & {
+    children: ReactNode;
+    variant?: keyof typeof answers;
+    /** The form it submits is on its way to the server. */
+    loading?: boolean;
+};
 
 /** An answer at the foot of the dialog, in the colours and the height of the page's buttons. */
-export function BaseModalClose({ variant = 'secondary', className, ...props }: CloseProps) {
-    return <GlassDialogClose className={cx('h-10! text-base! font-medium!', answers[variant], className)} {...props} />;
+export function BaseModalClose({
+    variant = 'secondary',
+    loading = false,
+    disabled,
+    className,
+    children,
+    ...props
+}: CloseProps) {
+    const content = (isWaiting: boolean) =>
+        isWaiting ? (
+            <span className="inline-flex items-center gap-2">
+                <Spinner />
+                {children}
+            </span>
+        ) : (
+            children
+        );
+
+    return (
+        <GlassDialogClose
+            className={cx('h-10! text-base! font-medium!', answers[variant], className)}
+            disabled={disabled || loading}
+            aria-busy={loading || undefined}
+            {...props}
+        >
+            {/* The kit's submit is a plain button, which knows nothing of an action of its own... */}
+            {props.type === 'submit' ? content(loading) : ({ pending }) => content(loading || pending)}
+        </GlassDialogClose>
+    );
 }

@@ -1,11 +1,13 @@
-import { CircleAlert, LoaderCircle, Sparkles, type LucideIcon } from 'lucide-react';
+import { CircleAlert, Sparkles } from 'lucide-react';
+import type { ComponentType } from 'react';
 
+import Spinner from '@/components/Spinner';
 import type { ExplanationStatus } from '@/types/models';
 
 export interface ExplanationStyle {
     label: string;
-    icon: LucideIcon;
-    /** Classes for the icon: its color, and its motion while the explanation is being written. */
+    icon: ComponentType<{ className?: string }>;
+    /** The icon's color. */
     className: string;
 }
 
@@ -13,8 +15,8 @@ export interface ExplanationStyle {
 export const explanationStatuses: Record<ExplanationStatus, ExplanationStyle> = {
     generating: {
         label: 'Gerando a explicação',
-        icon: LoaderCircle,
-        className: 'animate-spin text-accent motion-reduce:animate-none',
+        icon: Spinner,
+        className: 'text-accent',
     },
     ready: { label: 'Explicação pronta', icon: Sparkles, className: 'text-fg-subtle' },
     failed: { label: 'A explicação falhou', icon: CircleAlert, className: 'text-danger' },

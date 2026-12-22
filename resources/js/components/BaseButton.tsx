@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from 'react';
 
 import { cx } from '@/classes';
 import { GlassLayer, GlassSwap } from '@/components/liquid-glass/glass-layer';
+import Spinner from '@/components/Spinner';
 import { controlGlass } from '@/glass';
 
 interface Props extends Omit<ComponentProps<typeof Button>, 'children' | 'className' | 'render'> {
@@ -12,6 +13,8 @@ interface Props extends Omit<ComponentProps<typeof Button>, 'children' | 'classN
     size?: 'sm' | 'md';
     /** An icon before the label, or the whole button when it has no label (give it an aria-label). */
     icon?: ReactNode;
+    /** Waits for what a press started: the icon gives way to a spinner, and the button can't be pressed. */
+    loading?: boolean;
     /** Renders an Inertia link that looks like the button. */
     href?: string;
     className?: string;
@@ -43,6 +46,8 @@ export default function BaseButton({
     size = 'md',
     type = 'button',
     icon,
+    loading = false,
+    disabled,
     href,
     className,
     children,
@@ -58,7 +63,7 @@ export default function BaseButton({
     const content = (
         <>
             {variant !== 'ghost' && <GlassLayer material="tinted" optics={controlGlass} />}
-            {icon && <GlassSwap>{icon}</GlassSwap>}
+            {(icon || loading) && <GlassSwap>{loading ? <Spinner /> : icon}</GlassSwap>}
             {children && <GlassSwap>{children}</GlassSwap>}
         </>
     );
@@ -78,7 +83,14 @@ export default function BaseButton({
     }
 
     return (
-        <Button {...props} data-glass-host="" type={type} className={classes}>
+        <Button
+            {...props}
+            disabled={disabled || loading}
+            aria-busy={loading || undefined}
+            data-glass-host=""
+            type={type}
+            className={classes}
+        >
             {content}
         </Button>
     );

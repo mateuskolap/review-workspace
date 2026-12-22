@@ -6,10 +6,10 @@ use laravel::task;
 
 use crate::analysis::{self, StepDraft};
 use crate::git::CommitFiles;
-use crate::models::{LinkDirection, Repository, Review, ReviewRound, RoundStatus, Step, StepLink};
+use crate::models::{AdherenceStatus, LinkDirection, Repository, Review, ReviewRound, RoundStatus, Step, StepLink};
 
-/// Analyzes a round's diff and saves the steps of its review script, then opens the round for review.
-/// Running it again replaces the steps, so a retried job never leaves duplicates.
+/// Analyzes a round's diff and saves the steps of its review script, then opens the round for review. Running it again
+/// replaces the steps, so a retried job never leaves duplicates.
 pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
     let review = Review::find_or_fail(round.review_id).await?;
     let repository = Repository::find_or_fail(review.repository_id).await?;
@@ -96,10 +96,11 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
     .await
 }
 
-/// Marks a round whose analysis gave up, so the page stops waiting for its script.
+/// Marks a round whose analysis gave up, so the page stops waiting for its script and for what depends on it.
 pub async fn fail_analysis(mut round: ReviewRound) -> laravel::Result<()> {
     update!(round {
-        status: RoundStatus::Failed
+        status: RoundStatus::Failed,
+        adherence_status: None::<AdherenceStatus>,
     })
     .await?;
 

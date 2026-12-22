@@ -2,27 +2,28 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use laravel::db::{self, col};
-use laravel::model::{Relation, create};
+use laravel::model::create;
 use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::git::{Change, Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
 use crate::models::{
-    AdherenceStatus, Conversation, Decision, ExplanationStatus, Message, MessageStatus, Repository, Review,
-    ReviewRound, ReviewedAgent, RoundStatus, Source, SourceType, Step,
+    AdherenceStatus, Conversation, Decision, Message, MessageStatus, Repository, Review, ReviewRound, ReviewedAgent,
+    RoundStatus, Source, SourceType,
 };
 use crate::sessions;
 
 /// Opens a review of what `head` changed since it diverged from `base`, with round 1 holding the snapshot of
 /// that change, which a job then analyzes into steps. Branches that can't be compared, or that already have a review
 /// in this repository, are rejected as validation errors on `base` or `head`. With `session_id`, what was asked in that
-/// session of the agent is imported as the intent of the change.
+/// session of the agent is imported as the intent of the change. `model` compares the change with that intent, once there are steps.
 pub async fn open(
     repository: &Repository,
     base: &str,
     head: &str,
     session_id: Option<&str>,
+    model: &str,
 ) -> laravel::Result<Review> {
     if base == head {
         invalid!(head => "Escolha uma branch de origem diferente da base.");
@@ -80,6 +81,8 @@ pub async fn open(
         None => None,
     };
 
+    // It waits for the script, and the page shows both on their way from the start...
+    let adherence_status = session.is_some().then_some(AdherenceStatus::Generating);
     let review = create!(Review {
         repository,
         source_type: SourceType::Branches,
@@ -95,18 +98,25 @@ pub async fn open(
             diff_snapshot: snapshot.diff,
             uncommitted_files: snapshot.uncommitted_files,
             status: RoundStatus::Analyzing,
+            adherence_status,
         }],
     })
     .await?;
 
     let round = review.rounds().first_or_fail().await?;
-    AnalyzeRound { round }.dispatch().await?;
+    AnalyzeRound {
+        round,
+        model: model.to_owned(),
+    }
+    .dispatch()
+    .await?;
 
     Ok(review)
 }
 
 /// Deletes a review with its rounds, steps, requests, chats, and runs of the agent, which go along in the database.
-/// It is refused while a job works on the review, so the job is never left writing to what is gone.
+/// It is refused while a job works on the review, so the job is never left writing to what is gone. The adherence, which
+/// starts on its own, and the explanations don't hold it: what they bring is dropped once the review is gone.
 pub async fn delete(review: Review) -> laravel::Result<()> {
     if is_in_progress(&review).await? {
         invalid!(review => "A revisão está sendo analisada ou a IA ainda está respondendo nela. Espere terminar para excluir.");
@@ -117,19 +127,15 @@ pub async fn delete(review: Review) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Whether a round is being analyzed, or the AI is comparing it with the request, explaining a step, or answering.
+/// Whether a round is being analyzed into steps, or the AI is answering in a chat.
 async fn is_in_progress(review: &Review) -> laravel::Result<bool> {
-    let is_working_on_a_round = review
+    let is_being_analyzed = review
         .rounds()
-        .filter(
-            ReviewRound::status.eq(RoundStatus::Analyzing)
-                | ReviewRound::adherence_status.eq(AdherenceStatus::Generating)
-                | ReviewRound::steps.exists_where(Step::explanation_status.eq(ExplanationStatus::Generating)),
-        )
+        .filter(ReviewRound::status.eq(RoundStatus::Analyzing))
         .exists()
         .await?;
 
-    if is_working_on_a_round {
+    if is_being_analyzed {
         return Ok(true);
     }
 

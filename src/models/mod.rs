@@ -1,5 +1,6 @@
 mod agent_run;
 mod change_request;
+mod convention_finding;
 mod conversation;
 mod message;
 mod repository;
@@ -11,6 +12,7 @@ mod user;
 
 pub use agent_run::{AgentRun, AgentRunFactory, RunPurpose, RunStatus};
 pub use change_request::{ChangeRequest, ChangeRequestFactory, RequestKind, RequestStatus};
+pub use convention_finding::{ConventionFinding, ConventionFindingFactory};
 pub use conversation::{Conversation, ConversationFactory};
 pub use message::{Message, MessageFactory, MessageRole, MessageStatus, ToolStatus, ToolUse};
 pub use repository::{Repository, RepositoryFactory};

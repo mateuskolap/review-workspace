@@ -4,6 +4,7 @@ import {
     ArrowDownLeft,
     ArrowLeft,
     ArrowUpRight,
+    BookOpen,
     ChevronDown,
     ChevronUp,
     Maximize2,
@@ -22,6 +23,7 @@ import BaseButton from '@/components/BaseButton';
 import BaseButtonGroup, { BaseButtonGroupItem, BaseButtonGroupText } from '@/components/BaseButtonGroup';
 import BaseField from '@/components/BaseField';
 import BaseTextarea from '@/components/BaseTextarea';
+import ConventionsDialog from '@/components/ConventionsDialog';
 import ColumnHandle from '@/components/ColumnHandle';
 import DependsOn from '@/components/DependsOn';
 import DiffView from '@/components/DiffView';
@@ -29,11 +31,13 @@ import KeyboardKey from '@/components/KeyboardKey';
 import ProgressBar from '@/components/ProgressBar';
 import Pill from '@/components/Pill';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import StepConventions from '@/components/StepConventions';
 import StepExplanation from '@/components/StepExplanation';
 import StepList from '@/components/StepList';
 import SymbolLinks from '@/components/SymbolLinks';
 import { decisions } from '@/decisions';
 import { useAiModel } from '@/hooks/useAiModel';
+import { useArrival } from '@/hooks/useArrival';
 import { useChatMessages } from '@/hooks/useChatMessages';
 import { type ChangeNavigation, useChangeNavigation } from '@/hooks/useChangeNavigation';
 import { useFullscreen } from '@/hooks/useFullscreen';
@@ -44,6 +48,7 @@ import { changeTypes, dependenciesOf, kindLabel, movedSummary, plural } from '@/
 import type {
     AgentModel,
     ChangeRequest,
+    ConventionFinding,
     Decision,
     Dependencies,
     Explanation,
@@ -66,6 +71,8 @@ interface Props {
     files: FileView[] | null;
     /** The AI's explanation of the step, once ready. */
     explanation: Explanation | null;
+    /** The rules of the reviewed repository the step breaks, found along with its explanation. */
+    convention_findings: ConventionFinding[];
     /** The models the reviewer can pick for explanations, the agent's default first. */
     models: AgentModel[];
     change_request: ChangeRequest | null;
@@ -102,6 +109,7 @@ export default function Show({
     diff,
     files,
     explanation,
+    convention_findings,
     models,
     change_request,
     callers,
@@ -139,7 +147,9 @@ export default function Show({
     const [sending, setSending] = useState(false);
     const composer = useRef<HTMLTextAreaElement>(null);
     const [columns] = useState(createResizableController);
+    const [conventions, setConventions] = useState<{ open: boolean; path: string | null }>({ open: false, path: null });
     const live = useChatMessages();
+    const isArriving = useArrival(step.explanation_status === 'generating', step.id);
     const changes = useChangeNavigation(codeArea, `${step.id}:${showCollapsed}`, isFullscreen);
 
     useEffect(() => {
@@ -245,7 +255,15 @@ export default function Show({
                 new Promise((resolve) => {
                     refreshQueued.current = false;
                     router.reload({
-                        only: ['round', 'steps', 'step', 'explanation', 'step_messages', 'review_messages'],
+                        only: [
+                            'round',
+                            'steps',
+                            'step',
+                            'explanation',
+                            'convention_findings',
+                            'step_messages',
+                            'review_messages',
+                        ],
                         onFinish: () => resolve(),
                     });
                 }),
@@ -503,7 +521,20 @@ export default function Show({
 
                     {/* The glass merges bodies that sit close, hidden or not: under the full-screen bar, this group
                         would bleed into the bar's own... */}
-                    {!isFullscreen && <div className="ml-auto">{stepNavigation}</div>}
+                    {!isFullscreen && (
+                        <div className="ml-auto flex shrink-0 items-center gap-3">
+                            <BaseButton
+                                variant="ghost"
+                                size="sm"
+                                icon={<BookOpen />}
+                                title="Ler as skills e as instruções do repositório revisado"
+                                onClick={() => setConventions({ open: true, path: null })}
+                            >
+                                Skills
+                            </BaseButton>
+                            {stepNavigation}
+                        </div>
+                    )}
                 </header>
 
                 {/* The handles answer to the pointer by position, so under the full-screen code they are off... */}
@@ -879,18 +910,35 @@ export default function Show({
                             onAsk={ask}
                             composer={composer}
                         >
+                            {step.explanation_status === 'ready' && explanation && (
+                                <StepConventions
+                                    findings={convention_findings}
+                                    applied={explanation.conventions}
+                                    isArriving={isArriving}
+                                    onOpen={(path) => setConventions({ open: true, path })}
+                                />
+                            )}
                             <StepExplanation
                                 step={step}
                                 explanation={explanation}
                                 models={models}
                                 canRequest={canExplain}
                                 requesting={requesting}
+                                isArriving={isArriving}
                                 onRequest={requestExplanation}
                             />
                         </AiColumn>
                     </ResizablePanel>
                 </Resizable>
             </div>
+
+            <ConventionsDialog
+                reviewId={review.id}
+                open={conventions.open}
+                onOpenChange={(open) => setConventions((current) => ({ ...current, open }))}
+                path={conventions.path}
+                applied={explanation?.conventions ?? []}
+            />
         </>
     );
 }

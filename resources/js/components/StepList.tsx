@@ -124,7 +124,7 @@ export default memo(function StepList({ reviewId, steps, dependencies, currentId
                             <span className="flex shrink-0 items-center gap-1.5 pt-0.5">
                                 {explanation && (
                                     <span className="flex" title={explanation.label}>
-                                        <explanation.icon className={explanation.className} aria-hidden="true" />
+                                        <explanation.icon className={explanation.className} />
                                         <span className="sr-only">{explanation.label}</span>
                                     </span>
                                 )}

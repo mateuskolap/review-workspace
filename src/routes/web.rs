@@ -20,6 +20,7 @@ pub fn routes(route: &mut Router) {
 
     resource!(reviews::events::{index});
     resource!(reviews::messages::{store});
+    resource!(reviews::conventions::{index});
     resource!(reviews::adherence::{store}).single();
 
     resource!(reviews::steps::{show});

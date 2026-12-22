@@ -30,6 +30,7 @@ async fn the_form_offers_the_branches_of_the_chosen_repository(app: Application)
         "branches": ["main", "work"],
         "current_branch": "work",
         "readable": true,
+        "models": [{ "id": "sonnet" }],
     }));
 
     app.get(format!("/review-form?repository={}", repository.id))

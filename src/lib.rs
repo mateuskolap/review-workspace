@@ -6,6 +6,7 @@ mod app;
 pub mod chat;
 pub mod config;
 mod console;
+pub mod conventions;
 pub mod events;
 pub mod explanations;
 pub mod git;

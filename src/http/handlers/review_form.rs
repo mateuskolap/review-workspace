@@ -3,6 +3,7 @@ use std::path::Path;
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::agents::{Agent, ClaudeCode, Model};
 use crate::git::LocalRepository;
 use crate::models::Repository;
 
@@ -23,6 +24,8 @@ pub struct ReviewForm {
     pub current_branch: Option<String>,
     /// False when the chosen repository's folder can't be read, such as one that moved.
     pub readable: bool,
+    /// The models that can explain the steps, the agent's default first.
+    pub models: &'static [Model],
 }
 
 pub async fn show(Query(query): Query<ReviewFormQuery>) -> laravel::Result<Json<ReviewForm>> {
@@ -49,5 +52,6 @@ pub async fn show(Query(query): Query<ReviewFormQuery>) -> laravel::Result<Json<
         branches,
         current_branch,
         readable,
+        models: ClaudeCode::configured().models(),
     }))
 }

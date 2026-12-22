@@ -10,7 +10,8 @@ import BaseSelect from '@/components/BaseSelect';
 import EmptyState from '@/components/EmptyState';
 import RepositoryDialog from '@/components/RepositoryDialog';
 import { formatDateTime } from '@/format';
-import type { AgentSession, Repository } from '@/types/models';
+import { rememberedModel, rememberModel } from '@/hooks/useAiModel';
+import type { AgentModel, AgentSession, Repository } from '@/types/models';
 
 interface Offer {
     repositories: Repository[];
@@ -18,6 +19,8 @@ interface Offer {
     branches: string[];
     current_branch: string | null;
     readable: boolean;
+    /** The models that can explain the steps, the agent's default first. */
+    models: AgentModel[];
 }
 
 interface Sessions {
@@ -73,11 +76,18 @@ function labelSessions(sessions: AgentSession[]): Map<string, AgentSession> {
 export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props) {
     const formId = useId();
 
-    const form = useForm<{ repository_id: number | null; base: string; head: string; session_id: string | null }>({
+    const form = useForm<{
+        repository_id: number | null;
+        base: string;
+        head: string;
+        session_id: string | null;
+        model: string | null;
+    }>({
         repository_id: null,
         base: '',
         head: '',
         session_id: null,
+        model: null,
     });
     const reading = useHttp<{ repository: number | null }, Offer>({ repository: null });
 
@@ -93,7 +103,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
     const [isRegistering, setRegistering] = useState(false);
     const headSelect = useRef<HTMLButtonElement>(null);
 
-    const { repositories = [], branches = [], readable = true } = offer ?? {};
+    const { repositories = [], branches = [], readable = true, models = [] } = offer ?? {};
+    const model = models.find((candidate) => candidate.id === form.data.model);
     const repository = repositories.find((candidate) => candidate.id === form.data.repository_id);
     const labels = labelRepositories(repositories);
     const repositoryLabel = [...labels].find(([, candidate]) => candidate.id === repository?.id)?.[0] ?? '';
@@ -122,7 +133,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
         }
 
         setOffer(null);
-        form.setData({ repository_id: repositoryId, base: '', head: '', session_id: null });
+        form.setData({ repository_id: repositoryId, base: '', head: '', session_id: null, model: null });
         void read(repositoryId);
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- starts over only when the dialog opens
     }, [open, repositoryId]);
@@ -189,7 +200,12 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
         }
 
         setOffer(result);
-        form.setData({ repository_id: result.repository_id, ...suggestedBranches(result), session_id: null });
+        form.setData((current) => ({
+            repository_id: result.repository_id,
+            ...suggestedBranches(result),
+            session_id: null,
+            model: current.model ?? rememberedModel(result.models),
+        }));
     }
 
     function choose(label: string): void {
@@ -199,7 +215,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
             return;
         }
 
-        form.setData({ repository_id: chosen.id, base: '', head: '', session_id: null });
+        form.setData({ ...form.data, repository_id: chosen.id, base: '', head: '', session_id: null });
         void read(chosen.id);
     }
 
@@ -210,6 +226,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
             <BaseModal
                 open={open}
                 onOpenChange={onOpenChange}
+                width="lg"
                 scrollable={false}
                 title="Nova revisão"
                 description="A revisão cobre o que a branch de origem mudou desde que saiu da base, só com o que está commitado."
@@ -221,7 +238,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                 variant="primary"
                                 type="submit"
                                 {...{ form: formId }}
-                                disabled={form.processing || areBranchesDisabled || isSearching}
+                                loading={form.processing}
+                                disabled={areBranchesDisabled || isSearching}
                             >
                                 {form.processing ? 'Abrindo…' : 'Abrir revisão'}
                             </BaseModalClose>
@@ -246,6 +264,11 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                         noValidate
                         onSubmit={(event) => {
                             event.preventDefault();
+
+                            if (form.data.model) {
+                                rememberModel(form.data.model);
+                            }
+
                             form.post('/reviews', { onSuccess: () => onOpenChange(false) });
                         }}
                     >
@@ -256,7 +279,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                     value={repositoryLabel}
                                     onChange={choose}
                                     options={[...labels.keys()]}
-                                    placeholder={offer ? 'Escolha um repositório' : 'Carregando…'}
+                                    loading={!offer && !hasFailed}
+                                    placeholder={offer || hasFailed ? 'Escolha um repositório' : 'Carregando…'}
                                     searchPlaceholder="Buscar repositório…"
                                     renderOption={(option) => (
                                         <span className="flex min-w-0 items-baseline gap-2">
@@ -270,46 +294,50 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                             )}
                         </BaseField>
 
-                        <BaseField
-                            label="Branch base"
-                            hint="O ponto de comparação. Sugerida a partir da branch padrão do repositório."
-                            error={form.errors.base}
-                        >
-                            {(control) => (
-                                <BaseSelect
-                                    {...control}
-                                    value={form.data.base}
-                                    onChange={(base) => form.setData('base', base)}
-                                    className={cx(form.data.base !== '' && 'font-mono text-code')}
-                                    disabled={areBranchesDisabled}
-                                    options={branches}
-                                    placeholder={branchPlaceholder}
-                                    searchPlaceholder="Buscar branch…"
-                                    renderOption={branchOption}
-                                />
-                            )}
-                        </BaseField>
+                        <div className="grid grid-cols-2 gap-5">
+                            <BaseField
+                                label="Branch base"
+                                hint="O ponto de comparação. Sugerida a partir da branch padrão do repositório."
+                                error={form.errors.base}
+                            >
+                                {(control) => (
+                                    <BaseSelect
+                                        {...control}
+                                        value={form.data.base}
+                                        onChange={(base) => form.setData('base', base)}
+                                        className={cx(form.data.base !== '' && 'font-mono text-code')}
+                                        loading={reading.processing}
+                                        disabled={areBranchesDisabled}
+                                        options={branches}
+                                        placeholder={branchPlaceholder}
+                                        searchPlaceholder="Buscar branch…"
+                                        renderOption={branchOption}
+                                    />
+                                )}
+                            </BaseField>
 
-                        <BaseField
-                            label="Branch de origem"
-                            hint="A branch com as mudanças a revisar, em geral a branch em que o agente trabalhou."
-                            error={form.errors.head}
-                        >
-                            {(control) => (
-                                <BaseSelect
-                                    {...control}
-                                    ref={headSelect}
-                                    value={form.data.head}
-                                    onChange={(head) => form.setData('head', head)}
-                                    className={cx(form.data.head !== '' && 'font-mono text-code')}
-                                    disabled={areBranchesDisabled}
-                                    options={branches}
-                                    placeholder={branchPlaceholder}
-                                    searchPlaceholder="Buscar branch…"
-                                    renderOption={branchOption}
-                                />
-                            )}
-                        </BaseField>
+                            <BaseField
+                                label="Branch de origem"
+                                hint="A branch com as mudanças a revisar, em geral a branch em que o agente trabalhou."
+                                error={form.errors.head}
+                            >
+                                {(control) => (
+                                    <BaseSelect
+                                        {...control}
+                                        ref={headSelect}
+                                        value={form.data.head}
+                                        onChange={(head) => form.setData('head', head)}
+                                        className={cx(form.data.head !== '' && 'font-mono text-code')}
+                                        loading={reading.processing}
+                                        disabled={areBranchesDisabled}
+                                        options={branches}
+                                        placeholder={branchPlaceholder}
+                                        searchPlaceholder="Buscar branch…"
+                                        renderOption={branchOption}
+                                    />
+                                )}
+                            </BaseField>
+                        </div>
 
                         <BaseField label="Sessão do agente" hint={sessionHint} error={form.errors.session_id}>
                             {(control) => (
@@ -319,7 +347,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                     onChange={(label) =>
                                         form.setData('session_id', sessionLabels.get(label)?.id ?? null)
                                     }
-                                    disabled={!found || isSearching || found.sessions.length === 0}
+                                    loading={isSearching}
+                                    disabled={!found || found.sessions.length === 0}
                                     options={[noSession, ...sessionLabels.keys()]}
                                     placeholder={isSearching ? 'Procurando a sessão…' : 'Escolha as branches primeiro'}
                                     searchPlaceholder="Buscar sessão…"
@@ -337,6 +366,29 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                             option
                                         );
                                     }}
+                                />
+                            )}
+                        </BaseField>
+
+                        <BaseField
+                            label="Modelo da IA"
+                            hint="Com uma sessão do agente, compara a mudança com o pedido assim que a revisão abre. Nos passos, a IA só trabalha quando você pede."
+                            error={form.errors.model}
+                        >
+                            {(control) => (
+                                <BaseSelect
+                                    {...control}
+                                    value={model?.label ?? ''}
+                                    onChange={(label) =>
+                                        form.setData(
+                                            'model',
+                                            models.find((candidate) => candidate.label === label)?.id ?? null,
+                                        )
+                                    }
+                                    options={models.map((candidate) => candidate.label)}
+                                    loading={!offer && !hasFailed}
+                                    placeholder={offer || hasFailed ? 'Escolha um modelo' : 'Carregando…'}
+                                    searchable={false}
                                 />
                             )}
                         </BaseField>

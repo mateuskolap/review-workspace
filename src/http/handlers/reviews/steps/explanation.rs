@@ -15,12 +15,13 @@ pub struct ExplanationRequest {
     pub model: String,
 }
 
-/// A model the agent offers for the AI's tasks.
+/// A model the agent offers for the AI's tasks. Like the framework's rules, it leaves an empty field to `required`.
 pub struct OfferedModel;
 
 impl ValidationRule for OfferedModel {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
         match field.value.and_then(|value| value.as_str()) {
+            None => Ok(()),
             Some(model) if explanations::offers(model) => Ok(()),
             _ => Err(field.reject("Escolha um modelo da lista.")),
         }
