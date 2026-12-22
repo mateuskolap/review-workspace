@@ -1,6 +1,5 @@
-import { useSyncExternalStore } from 'react';
-
 import { Switch } from '@/components/liquid-glass/controls/Switch';
+import { useTheme } from '@/hooks/useAppearance';
 
 interface Props {
     checked: boolean;
@@ -14,7 +13,7 @@ const tracks = { light: '#3463a6', dark: '#83adea' };
 
 /** An on/off setting that takes effect at once. */
 export default function BaseSwitch({ checked, onChange, label, description }: Props) {
-    const theme = useSyncExternalStore(watchTheme, currentTheme, () => 'light' as const);
+    const theme = useTheme();
 
     return (
         // The switch is the label's control, so its text names it and toggles it.
@@ -26,15 +25,4 @@ export default function BaseSwitch({ checked, onChange, label, description }: Pr
             <Switch checked={checked} onChange={onChange} label="" color={tracks[theme]} />
         </label>
     );
-}
-
-function currentTheme(): 'light' | 'dark' {
-    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-}
-
-function watchTheme(listener: () => void): () => void {
-    const observer = new MutationObserver(listener);
-    observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
-
-    return () => observer.disconnect();
 }

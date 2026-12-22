@@ -166,7 +166,10 @@ export default function BaseSelect({
                         className="h-10 min-w-0 flex-1 bg-transparent font-sans text-base text-fg outline-none placeholder:text-fg-subtle"
                     />
                 </div>
-                <ComboboxEmpty className="px-3 py-6 text-center text-sm text-fg-muted">Nenhum resultado</ComboboxEmpty>
+                {/* Always there, for screen readers to hear it change, so it takes room only once it has something to say. */}
+                <ComboboxEmpty className="text-center text-sm text-fg-muted not-empty:px-3 not-empty:py-6">
+                    Nenhum resultado
+                </ComboboxEmpty>
                 <ComboboxList className="max-h-72 overflow-y-auto rounded-row outline-none">
                     {results.map((option) => (
                         <ComboboxItem key={option} value={option} label={option} className="menu-item">
