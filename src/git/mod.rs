@@ -3,6 +3,7 @@
 mod change;
 mod commits;
 pub mod diff;
+pub mod patch;
 mod snapshot;
 
 use std::io;

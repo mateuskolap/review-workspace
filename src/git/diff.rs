@@ -1,4 +1,5 @@
-//! Reads the unified diffs `git diff` writes, as stored in a round's snapshot.
+//! Reads unified diffs: the ones `git diff` writes, as stored in a round's snapshot, and the patches people bring, which
+//! may come from other tools, inside e-mails, or cut short.
 
 use serde::Serialize;
 
@@ -65,6 +66,9 @@ pub struct Hunk {
     pub old_before: u32,
     /// How many lines of the new file come before the hunk.
     pub new_before: u32,
+    /// What follows the ranges in the hunk's header: the last line before the hunk that starts a declaration, as git
+    /// found it. Empty when there is none.
+    pub heading: String,
     pub lines: Vec<DiffLine>,
 }
 
@@ -104,56 +108,34 @@ pub fn files(diff: &str) -> Vec<FileChange> {
         .collect()
 }
 
-/// Breaks a diff into files, hunks and numbered lines.
+/// The highest line a hunk may start at. No code is that long, and the numbers come from whoever wrote the patch.
+const LAST_LINE: u32 = 100_000_000;
+
+/// Breaks a diff into files, hunks and numbered lines. What belongs to no file, such as the message of a commit, is
+/// skipped.
 pub fn parse(diff: &str) -> Vec<FileDiff> {
+    let lines: Vec<&str> = diff.lines().collect();
     let mut files: Vec<FileDiff> = Vec::new();
-    let mut old_lines_left = 0;
-    let mut new_lines_left = 0;
-    let mut old_number = 0;
-    let mut new_number = 0;
+    let mut open = OpenHunk::default();
+    // Whether the lines are still the ones of the last file's header...
+    let mut in_header = false;
 
-    for line in diff.lines() {
-        if old_lines_left > 0 || new_lines_left > 0 {
-            let Some(hunk) = files.last_mut().and_then(|file| file.hunks.last_mut()) else {
-                break;
-            };
+    for (index, &line) in lines.iter().enumerate() {
+        if open.is_unfinished() {
+            let hunk = files.last_mut().and_then(|file| file.hunks.last_mut());
 
-            let (kind, old, new) = match line.as_bytes().first() {
-                Some(b'+') => {
-                    new_lines_left -= 1;
-                    new_number += 1;
+            if let Some((hunk, diff_line)) = hunk.zip(open.read(line)) {
+                hunk.lines.push(diff_line);
+                continue;
+            }
 
-                    (LineKind::Added, None, Some(new_number))
-                }
-                Some(b'-') => {
-                    old_lines_left -= 1;
-                    old_number += 1;
-
-                    (LineKind::Removed, Some(old_number), None)
-                }
-                Some(b'\\') => (LineKind::NoNewline, None, None),
-                _ => {
-                    old_lines_left -= 1;
-                    new_lines_left -= 1;
-                    old_number += 1;
-                    new_number += 1;
-
-                    (LineKind::Context, Some(old_number), Some(new_number))
-                }
-            };
-
-            hunk.lines.push(DiffLine {
-                kind,
-                text: line.get(1..).unwrap_or_default().to_owned(),
-                old_number: old,
-                new_number: new,
-            });
-
-            continue;
+            // The hunk was cut short, and the line starts something else...
+            open = OpenHunk::default();
         }
 
         // The marker comes after the hunk's last line, once its counts are used up...
         if let Some(text) = line.strip_prefix('\\')
+            && !in_header
             && let Some(hunk) = files.last_mut().and_then(|file| file.hunks.last_mut())
         {
             hunk.lines.push(DiffLine {
@@ -167,32 +149,41 @@ pub fn parse(diff: &str) -> Vec<FileDiff> {
         }
 
         if let Some(names) = line.strip_prefix("diff --git ") {
-            files.push(FileDiff {
-                path: header_path(names),
-                old_path: None,
-                status: FileStatus::Modified,
-                binary: false,
-                header: String::new(),
-                hunks: Vec::new(),
-            });
+            files.push(FileDiff::named(header_path(names)));
+            in_header = true;
+        }
+
+        if let Some(names) = lines.get(index + 1).and_then(|next| side_names(line, next)) {
+            // Only git writes a line before the names, so without it they start the file...
+            if !in_header || files.last().is_none_or(|file| !file.hunks.is_empty()) {
+                files.push(FileDiff::named(String::new()));
+                in_header = true;
+            }
+
+            if let Some(file) = files.last_mut() {
+                file.name(names);
+            }
         }
 
         let Some(file) = files.last_mut() else { continue };
 
-        if let Some((old, new)) = hunk_lengths(line) {
-            let (old_start, new_start) = hunk_starts(line).unwrap_or((1, 1));
+        if let Some((hunk, lengths)) = hunk_header(line) {
+            // Hunks that follow something else than their file, as in a diff of merges, are left out...
+            if in_header || !file.hunks.is_empty() {
+                open = OpenHunk::of(&hunk, lengths);
+                file.hunks.push(hunk);
+                in_header = false;
+            }
 
-            old_lines_left = old;
-            new_lines_left = new;
-            // A range of zero lines starts after the line it names, so the first line is one further...
-            old_number = if old == 0 { old_start } else { old_start - 1 };
-            new_number = if new == 0 { new_start } else { new_start - 1 };
-            file.hunks.push(Hunk {
-                old_before: old_number,
-                new_before: new_number,
-                lines: Vec::new(),
-            });
+            continue;
+        }
 
+        if !in_header {
+            continue;
+        }
+
+        if !is_header(line) {
+            in_header = false;
             continue;
         }
 
@@ -208,12 +199,193 @@ pub fn parse(diff: &str) -> Vec<FileDiff> {
             file.old_path = Some(unquote(path));
         } else if let Some(path) = line.strip_prefix("rename to ") {
             file.path = unquote(path);
-        } else if line.starts_with("Binary files ") {
+        } else if line.starts_with("Binary files ") || line == "GIT binary patch" {
             file.binary = true;
         }
     }
 
     files
+}
+
+impl FileDiff {
+    fn named(path: String) -> Self {
+        Self {
+            path,
+            old_path: None,
+            status: FileStatus::Modified,
+            binary: false,
+            header: String::new(),
+            hunks: Vec::new(),
+        }
+    }
+
+    /// Takes the paths of the `---` and `+++` lines, which are clearer than the ones of `diff --git` and may be the only
+    /// ones; none stands for `/dev/null`.
+    fn name(&mut self, (old, new): (Option<String>, Option<String>)) {
+        match (old, new) {
+            (None, Some(new)) => {
+                self.status = FileStatus::Added;
+                self.path = new;
+            }
+            (Some(old), None) => {
+                self.status = FileStatus::Deleted;
+                self.path = old;
+            }
+            (Some(_), Some(new)) if self.old_path.is_none() => self.path = new,
+            _ => {}
+        }
+    }
+}
+
+/// The hunk being read: how many lines its header still promises, and the numbers of the last ones read.
+#[derive(Default)]
+struct OpenHunk {
+    old_left: u32,
+    new_left: u32,
+    old_number: u32,
+    new_number: u32,
+}
+
+impl OpenHunk {
+    fn of(hunk: &Hunk, (old, new): (u32, u32)) -> Self {
+        Self {
+            old_left: old,
+            new_left: new,
+            old_number: hunk.old_before,
+            new_number: hunk.new_before,
+        }
+    }
+
+    fn is_unfinished(&self) -> bool {
+        self.old_left > 0 || self.new_left > 0
+    }
+
+    /// The next line of the hunk, or none when the line can't be one.
+    fn read(&mut self, line: &str) -> Option<DiffLine> {
+        let (kind, in_old, in_new) = match line.as_bytes().first() {
+            Some(b'+') => (LineKind::Added, false, true),
+            Some(b'-') => (LineKind::Removed, true, false),
+            Some(b'\\') => (LineKind::NoNewline, false, false),
+            // An editor may have taken the space out of an empty line...
+            Some(b' ') | None => (LineKind::Context, true, true),
+            Some(_) => return None,
+        };
+
+        if (in_old && self.old_left == 0) || (in_new && self.new_left == 0) {
+            return None;
+        }
+
+        let next = |is_in: bool, left: &mut u32, number: &mut u32| {
+            is_in.then(|| {
+                *left -= 1;
+                *number += 1;
+
+                *number
+            })
+        };
+
+        Some(DiffLine {
+            kind,
+            text: line.get(1..).unwrap_or_default().to_owned(),
+            old_number: next(in_old, &mut self.old_left, &mut self.old_number),
+            new_number: next(in_new, &mut self.new_left, &mut self.new_number),
+        })
+    }
+}
+
+/// Whether the line is one git writes between `diff --git` and the first hunk.
+fn is_header(line: &str) -> bool {
+    const STARTS: [&str; 15] = [
+        "diff --git ",
+        "index ",
+        "old mode ",
+        "new mode ",
+        "new file mode ",
+        "deleted file mode ",
+        "similarity index ",
+        "dissimilarity index ",
+        "rename from ",
+        "rename to ",
+        "copy from ",
+        "copy to ",
+        "--- ",
+        "+++ ",
+        "Binary files ",
+    ];
+
+    line == "GIT binary patch" || STARTS.iter().any(|start| line.starts_with(start))
+}
+
+type Names = (Option<String>, Option<String>);
+
+/// The paths in a `--- a/<path>` line followed by a `+++ b/<path>` one; none for the side that is `/dev/null`.
+fn side_names(line: &str, next: &str) -> Option<Names> {
+    // Other tools write the date of the file after a tab...
+    let name = |line: &str| {
+        let name = unquote(line.split('\t').next().unwrap_or_default().trim_end());
+
+        (name != "/dev/null").then_some(name)
+    };
+    let (old, new) = (name(line.strip_prefix("--- ")?), name(next.strip_prefix("+++ ")?));
+
+    // Git names the sides `a` and `b`, or by what they are, as in `i` for the index, unless it is told not to...
+    let has_side = |name: &Option<String>| {
+        name.as_ref()
+            .is_none_or(|name| matches!(name.as_bytes(), [b'a' | b'b' | b'c' | b'i' | b'o' | b'w', b'/', ..]))
+    };
+
+    if has_side(&old) && has_side(&new) {
+        let bare = |name: Option<String>| name.map(|name| name[2..].to_owned());
+
+        return Some((bare(old), bare(new)));
+    }
+
+    Some((old, new))
+}
+
+/// Writes the files as git would, for a diff put together from others.
+pub fn render(files: &[FileDiff]) -> String {
+    let mut text = String::new();
+
+    for file in files {
+        text.push_str(&file.header);
+
+        for hunk in &file.hunks {
+            let count = |is_in: fn(&DiffLine) -> bool| hunk.lines.iter().filter(|line| is_in(line)).count() as u32;
+            let (old, new) = (
+                count(|line| line.old_number.is_some()),
+                count(|line| line.new_number.is_some()),
+            );
+            // A range of zero lines starts at the line before it...
+            let start = |before: u32, count: u32| if count == 0 { before } else { before + 1 };
+
+            text.push_str(&format!(
+                "@@ -{},{old} +{},{new} @@",
+                start(hunk.old_before, old),
+                start(hunk.new_before, new)
+            ));
+
+            if !hunk.heading.is_empty() {
+                text.push(' ');
+                text.push_str(&hunk.heading);
+            }
+
+            text.push('\n');
+
+            for line in &hunk.lines {
+                text.push(match line.kind {
+                    LineKind::Context => ' ',
+                    LineKind::Added => '+',
+                    LineKind::Removed => '-',
+                    LineKind::NoNewline => '\\',
+                });
+                text.push_str(&line.text);
+                text.push('\n');
+            }
+        }
+    }
+
+    text
 }
 
 /// The path in a `diff --git a/<path> b/<path>` header, the side after the change.
@@ -285,27 +457,32 @@ fn unquote(path: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The old and new line counts of a `@@ -start,count +start,count @@` hunk header.
-fn hunk_lengths(line: &str) -> Option<(u32, u32)> {
-    let ranges = line.strip_prefix("@@ -")?.split(" @@").next()?;
+/// An empty hunk from its `@@ -start,count +start,count @@ heading` header, and how many lines of the old and of the new
+/// file it covers.
+fn hunk_header(line: &str) -> Option<(Hunk, (u32, u32))> {
+    let (ranges, heading) = line.strip_prefix("@@ -")?.split_once(" @@")?;
     let (old, new) = ranges.split_once(" +")?;
+    let ((old_start, old), (new_start, new)) = (range(old)?, range(new)?);
+    // A range of zero lines starts after the line it names, so the first line is one further...
+    let before = |start: u32, count: u32| if count == 0 { start } else { start.saturating_sub(1) };
 
-    Some((range_length(old)?, range_length(new)?))
+    let hunk = Hunk {
+        old_before: before(old_start, old),
+        new_before: before(new_start, new),
+        // Git cuts a long one short, even in the middle of a character...
+        heading: heading.trim().trim_end_matches(char::REPLACEMENT_CHARACTER).to_owned(),
+        lines: Vec::new(),
+    };
+
+    Some((hunk, (old, new)))
 }
 
-/// The old and new first lines of a `@@ -start,count +start,count @@` hunk header.
-fn hunk_starts(line: &str) -> Option<(u32, u32)> {
-    let ranges = line.strip_prefix("@@ -")?.split(" @@").next()?;
-    let (old, new) = ranges.split_once(" +")?;
-    let start = |range: &str| range.split(',').next()?.parse().ok();
+/// The start and the length of a range; one without a count (`@@ -3 +3 @@`) covers a single line.
+fn range(range: &str) -> Option<(u32, u32)> {
+    let (start, count) = match range.split_once(',') {
+        Some((start, count)) => (start.parse().ok()?, count.parse().ok()?),
+        None => (range.parse().ok()?, 1),
+    };
 
-    Some((start(old)?, start(new)?))
-}
-
-/// A range without a count (`@@ -3 +3 @@`) covers a single line.
-fn range_length(range: &str) -> Option<u32> {
-    match range.split_once(',') {
-        Some((_, count)) => count.parse().ok(),
-        None => Some(1),
-    }
+    (start <= LAST_LINE && count <= LAST_LINE).then_some((start, count))
 }
