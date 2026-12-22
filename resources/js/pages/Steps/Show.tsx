@@ -16,6 +16,7 @@ import {
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { cx } from '@/classes';
+import AiColumn, { type Chat } from '@/components/AiColumn';
 import BaseButton from '@/components/BaseButton';
 import BaseField from '@/components/BaseField';
 import BaseTextarea from '@/components/BaseTextarea';
@@ -30,8 +31,9 @@ import StepExplanation from '@/components/StepExplanation';
 import StepList from '@/components/StepList';
 import SymbolLinks from '@/components/SymbolLinks';
 import { decisions } from '@/decisions';
+import { useAiModel } from '@/hooks/useAiModel';
+import { useChatMessages } from '@/hooks/useChatMessages';
 import { type ChangeNavigation, useChangeNavigation } from '@/hooks/useChangeNavigation';
-import { useExplanationModel } from '@/hooks/useExplanationModel';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
@@ -44,6 +46,7 @@ import type {
     Dependencies,
     Explanation,
     FileView,
+    Message,
     Review,
     ReviewRound,
     Step,
@@ -68,6 +71,10 @@ interface Props {
     callers: StepLink[];
     /** The symbols this step's symbols use, changed or not. */
     callees: StepLink[];
+    /** The chat about this step, oldest message first. */
+    step_messages: Message[];
+    /** The chat about the whole review, oldest message first. */
+    review_messages: Message[];
 }
 
 type RequestKind = 'change' | 'revert';
@@ -94,6 +101,8 @@ export default function Show({
     change_request,
     callers,
     callees,
+    step_messages,
+    review_messages,
 }: Props) {
     const isOpen = round.status === 'in_review';
     const index = steps.findIndex((candidate) => candidate.id === step.id);
@@ -110,26 +119,28 @@ export default function Show({
 
     useTimeSpent(isOpen ? `${stepUrl(step)}/time` : null);
 
-    // The columns scroll on their own, so each new step starts at the top of its diff and explanation...
+    // The columns scroll on their own, so each new step starts at the top of its diff...
     const center = useRef<HTMLDivElement>(null);
-    const right = useRef<HTMLElement>(null);
     const [showCollapsed, setShowCollapsed] = useState(false);
     const [requestKind, setRequestKind] = useState<RequestKind | null>(null);
     const [requestText, setRequestText] = useState('');
     const [bodyError, setBodyError] = useState('');
     const [saving, setSaving] = useState(false);
     const [requesting, setRequesting] = useState(false);
-    const [model, setModel] = useExplanationModel(models);
+    const [model, setModel] = useAiModel(models);
     const requestField = useRef<HTMLTextAreaElement>(null);
     const [isFullscreen, setFullscreen] = useFullscreen();
     const codeArea = useRef<HTMLDivElement>(null);
+    const [chat, setChat] = useState<Chat>('step');
+    const [sending, setSending] = useState(false);
+    const composer = useRef<HTMLTextAreaElement>(null);
+    const live = useChatMessages();
     const changes = useChangeNavigation(codeArea, `${step.id}:${showCollapsed}`, isFullscreen);
 
     useEffect(() => {
         setShowCollapsed(false);
         setRequestKind(null);
         center.current?.scrollTo({ top: 0 });
-        right.current?.scrollTo({ top: 0 });
     }, [step.id]);
 
     useEffect(() => {
@@ -228,12 +239,24 @@ export default function Show({
             () =>
                 new Promise((resolve) => {
                     refreshQueued.current = false;
-                    router.reload({ only: ['round', 'steps', 'step', 'explanation'], onFinish: () => resolve() });
+                    router.reload({
+                        only: ['round', 'steps', 'step', 'explanation', 'step_messages', 'review_messages'],
+                        onFinish: () => resolve(),
+                    });
                 }),
         );
     }
 
-    useReviewEvents(review.id, refresh);
+    // An answer arrives whole at each change, so it goes straight to the screen; the page reads the rest again...
+    useReviewEvents(review.id, (event) => {
+        if (event.type === 'message') {
+            live.receive(event.message);
+        }
+
+        if (event.type !== 'message' || event.message.status !== 'generating') {
+            refresh();
+        }
+    });
 
     const canExplain = isOpen && step.kind !== 'generated' && step.kind !== 'moved';
 
@@ -261,6 +284,43 @@ export default function Show({
                     );
                 }),
         );
+    }
+
+    function openChat(target: Chat): void {
+        setFullscreen(false);
+        setChat(target);
+        composer.current?.focus();
+    }
+
+    function ask(question: string): Promise<boolean> {
+        const url = chat === 'step' ? `${stepUrl(step)}/messages` : `/reviews/${review.id}/messages`;
+
+        return new Promise((resolve) => {
+            void enqueue(
+                () =>
+                    new Promise<void>((done) => {
+                        setSending(true);
+                        router.post(
+                            url,
+                            { content: question, model },
+                            {
+                                preserveScroll: true,
+                                preserveState: true,
+                                onSuccess: () => resolve(true),
+                                onError: (errors) =>
+                                    toast.error(
+                                        errors.content ?? errors.model ?? 'Não foi possível enviar a pergunta.',
+                                    ),
+                                onFinish: () => {
+                                    setSending(false);
+                                    resolve(false);
+                                    done();
+                                },
+                            },
+                        );
+                    }),
+            );
+        });
     }
 
     /** The key asks only for what is missing; a ready explanation is made again by its button, on purpose. */
@@ -336,6 +396,12 @@ export default function Show({
         { key: 'd', description: 'Marcar dúvida ou adiar', handler: () => toggle('doubt') },
         { key: 'r', description: 'Pedir a reversão', handler: () => openRequest('revert') },
         { key: 'e', description: 'Pedir à IA a explicação do passo', handler: explainByKey },
+        { key: '/', description: 'Escrever no chat do passo', handler: () => openChat('step') },
+        {
+            key: 'g',
+            description: 'Alternar entre o chat da revisão e o do passo',
+            handler: () => (chat === 'review' && !isFullscreen ? setChat('step') : openChat('review')),
+        },
         { key: 'n', description: 'Ir para a próxima mudança do passo', handler: changes.next },
         { key: 'p', description: 'Voltar à mudança anterior do passo', handler: changes.previous },
         { key: 'f', description: 'Ver o código em tela cheia', handler: () => setFullscreen(!isFullscreen) },
@@ -761,22 +827,28 @@ export default function Show({
                         )}
                     </section>
 
-                    <section
-                        ref={right}
-                        aria-label="Explicação do passo"
-                        className="flex min-h-0 flex-col overflow-y-auto p-4"
+                    <AiColumn
+                        chat={chat}
+                        onChatChange={setChat}
+                        subject={chat === 'step' ? `step-${step.id}` : 'review'}
+                        messages={live.merge(chat === 'step' ? step_messages : review_messages)}
+                        models={models}
+                        model={model}
+                        onModelChange={setModel}
+                        canAsk={isOpen}
+                        sending={sending}
+                        onAsk={ask}
+                        composer={composer}
                     >
                         <StepExplanation
                             step={step}
                             explanation={explanation}
                             models={models}
-                            model={model}
-                            onModelChange={setModel}
                             canRequest={canExplain}
                             requesting={requesting}
                             onRequest={requestExplanation}
                         />
-                    </section>
+                    </AiColumn>
                 </div>
             </div>
         </>

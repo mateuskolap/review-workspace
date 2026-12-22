@@ -134,6 +134,35 @@ export interface Explanation {
     impacts: string[];
 }
 
+export type MessageStatus = 'generating' | 'ready' | 'failed';
+
+/** Something the AI did while it answered. */
+export interface ToolUse {
+    id: string;
+    kind: 'command' | 'read' | 'search' | 'other';
+    /** The command it ran, the file it read, or what it searched for. */
+    detail: string;
+    /** The end of what a command printed. */
+    output: string | null;
+    status: 'running' | 'done' | 'failed';
+    /** Where in the message's text it happened. */
+    position: number;
+}
+
+/** One question of the reviewer, or one answer of the AI, which grows while the AI writes it. */
+export interface Message {
+    id: number;
+    conversation_id: number;
+    role: 'user' | 'assistant';
+    /** The AI answers in Markdown. */
+    content: string;
+    events: ToolUse[];
+    status: MessageStatus;
+    /** Why the answer failed. */
+    error: string | null;
+    model: string | null;
+}
+
 /** For each step, by id, the ids of the steps before it that it uses. Steps that use nothing are left out. */
 export type Dependencies = Record<number, number[]>;
 
