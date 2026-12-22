@@ -39,7 +39,7 @@ async fn register(git: &GitRepository) -> Repository {
 
 async fn open_review(app: &Application, repository: &Repository, base: &str, head: &str) -> TestResponse {
     app.post("/reviews")
-        .from("/reviews/create")
+        .from("/reviews")
         .form([
             ("repository_id", repository.id.to_string().as_str()),
             ("base", base),
@@ -296,67 +296,12 @@ async fn a_review_needs_a_registered_repository(app: Application) {
         ("999999", "Este repositório não está cadastrado."),
     ] {
         app.post("/reviews")
-            .from("/reviews/create")
+            .from("/reviews")
             .form([("repository_id", repository_id), ("base", "main"), ("head", "feature")])
             .await
             .assert_redirect_back_with_errors(&["repository_id"])
             .assert_invalid_messages(&[("repository_id", message)]);
     }
-}
-
-#[laravel::test]
-async fn the_create_page_lists_the_branches_of_the_chosen_repository(app: Application) -> laravel::Result<()> {
-    let (_git, repository) = repository_with_feature().await;
-    let other = GitRepository::new().await;
-    other.git(&["switch", "--create", "work"]).await;
-    let mut other_repository = register(&other).await;
-    laravel::model::update!(other_repository { name: "another" }).await?;
-
-    app.get("/reviews/create")
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .component("Reviews/Create")
-        .has_count("repositories", 2)
-        .equals("repository_id", other_repository.id)
-        .equals("branches", json!(["main", "work"]))
-        .equals("current_branch", "work")
-        .equals("readable", true);
-
-    app.get(format!("/reviews/create?repository={}", repository.id))
-        .await
-        .assert_inertia()
-        .equals("repository_id", repository.id)
-        .equals("branches", json!(["feature", "main"]))
-        .equals("current_branch", "feature");
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn the_create_page_flags_a_repository_it_cannot_read(app: Application) -> laravel::Result<()> {
-    let repository = Repository::factory().create().await?;
-
-    app.get("/reviews/create")
-        .await
-        .assert_inertia()
-        .equals("repository_id", repository.id)
-        .equals("branches", json!([]))
-        .equals("current_branch", json!(null))
-        .equals("readable", false);
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn the_create_page_renders_without_repositories(app: Application) {
-    app.get("/reviews/create")
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .has_count("repositories", 0)
-        .equals("repository_id", json!(null))
-        .equals("readable", true);
 }
 
 #[laravel::test]

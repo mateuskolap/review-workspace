@@ -61,7 +61,7 @@ async fn analyzed_review(app: &Application, repository: &Repository) -> laravel:
     let _queue = queue::fake();
 
     app.post("/reviews")
-        .from("/reviews/create")
+        .from("/reviews")
         .form([
             ("repository_id", repository.id.to_string().as_str()),
             ("base", "main"),
