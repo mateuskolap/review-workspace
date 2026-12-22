@@ -1,7 +1,17 @@
 import { Head, router } from '@inertiajs/react';
-import { CalendarClock, ChevronRight, FolderGit2, GitCommitHorizontal, Layers, TriangleAlert } from 'lucide-react';
+import {
+    CalendarClock,
+    ChevronRight,
+    FolderGit2,
+    GitCommitHorizontal,
+    Layers,
+    Trash2,
+    TriangleAlert,
+} from 'lucide-react';
+import { useState } from 'react';
 
 import BaseButton from '@/components/BaseButton';
+import DeleteReviewDialog from '@/components/DeleteReviewDialog';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import Pill, { type PillTone } from '@/components/Pill';
 import PageHeader from '@/components/PageHeader';
@@ -57,6 +67,8 @@ function Path({ path }: { path: string }) {
 }
 
 export default function Show({ review, round, files, steps, dependencies, intent, adherence, models }: Props) {
+    const [isDeleteOpen, setDeleteOpen] = useState(false);
+
     // The analysis runs in the background; the server says when the round's status changes, and the page then reads
     // the script. A connection that opens while the round is analyzing reads it too, as the analysis may have just
     // ended...
@@ -124,6 +136,13 @@ export default function Show({ review, round, files, steps, dependencies, intent
                 }
                 actions={
                     <>
+                        <BaseButton
+                            variant="ghost"
+                            icon={<Trash2 />}
+                            aria-label="Excluir a revisão"
+                            title="Excluir"
+                            onClick={() => setDeleteOpen(true)}
+                        />
                         {round.status === 'in_review' && resume.step && (
                             <BaseButton variant="primary" href={`/reviews/${review.id}/steps/${resume.step.id}`}>
                                 {resume.label}
@@ -135,6 +154,8 @@ export default function Show({ review, round, files, steps, dependencies, intent
                     </>
                 }
             />
+
+            <DeleteReviewDialog open={isDeleteOpen} onOpenChange={setDeleteOpen} review={review} />
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-8 py-8">
                 {uncommitted > 0 && (

@@ -1,8 +1,11 @@
 mod support;
 
 use app::http::handlers::reviews;
-use app::models::{Decision, Repository, Review, ReviewRound, ReviewStatus, RoundStatus, Source, SourceType, Step};
-use laravel::model::create;
+use app::models::{
+    AdherenceStatus, AgentRun, ChangeRequest, Conversation, Decision, ExplanationStatus, Message, MessageStatus,
+    Repository, Review, ReviewRound, ReviewStatus, RoundStatus, Source, SourceType, Step,
+};
+use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use support::GitRepository;
@@ -421,6 +424,109 @@ async fn the_reviews_page_shows_the_progress_of_the_latest_round(app: Applicatio
         .equals(&format!("progress.{}.steps", review.id), 3)
         .equals(&format!("progress.{}.status", analyzing.review_id), "analyzing")
         .equals(&format!("progress.{}.steps", analyzing.review_id), 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_review_deletes_everything_made_in_it(app: Application) -> laravel::Result<()> {
+    let round = ReviewRound::factory().create().await?;
+    let review = Review::find_or_fail(round.review_id).await?;
+    let repository = Repository::find_or_fail(review.repository_id).await?;
+    let step = Step::factory().for_(Step::round, &round).create().await?;
+    let request = ChangeRequest::factory()
+        .for_(ChangeRequest::step, &step)
+        .create()
+        .await?;
+    let conversation = Conversation::factory()
+        .for_(Conversation::review, &review)
+        .create()
+        .await?;
+    let message = Message::factory()
+        .for_(Message::conversation, &conversation)
+        .create()
+        .await?;
+    let run = AgentRun::factory().for_(AgentRun::review, &review).create().await?;
+    let other = ReviewRound::factory().create().await?;
+
+    app.delete(format!("/reviews/{}", review.id))
+        .await
+        .assert_redirect_to_route(reviews::index, ());
+
+    app.assert_model_missing(&review).await;
+    app.assert_model_missing(&round).await;
+    app.assert_model_missing(&step).await;
+    app.assert_model_missing(&request).await;
+    app.assert_model_missing(&conversation).await;
+    app.assert_model_missing(&message).await;
+    app.assert_model_missing(&run).await;
+    app.assert_model_exists(&repository).await;
+    app.assert_model_exists(&other).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_completed_review_goes_back_to_the_completed_ones(app: Application) -> laravel::Result<()> {
+    let review = Review::factory()
+        .state(|review, _| review.status(ReviewStatus::Completed))
+        .create()
+        .await?;
+
+    app.delete(format!("/reviews/{}", review.id))
+        .await
+        .assert_redirect_to("/reviews?status=completed");
+
+    app.assert_model_missing(&review).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_review_is_not_deleted_while_something_works_on_it(app: Application) -> laravel::Result<()> {
+    let analyzing = ReviewRound::factory()
+        .state(|round, _| round.status(RoundStatus::Analyzing))
+        .create()
+        .await?;
+    let comparing = ReviewRound::factory()
+        .state(|round, _| round.adherence_status(AdherenceStatus::Generating))
+        .create()
+        .await?;
+    let explaining = ReviewRound::factory().create().await?;
+    Step::factory()
+        .for_(Step::round, &explaining)
+        .state(|step, _| step.explanation_status(ExplanationStatus::Generating))
+        .create()
+        .await?;
+    let conversation = Conversation::factory().create().await?;
+    let mut answer = Message::factory()
+        .for_(Message::conversation, &conversation)
+        .state(|message, _| message.status(MessageStatus::Generating))
+        .create()
+        .await?;
+
+    for review_id in [
+        analyzing.review_id,
+        comparing.review_id,
+        explaining.review_id,
+        conversation.review_id,
+    ] {
+        app.delete(format!("/reviews/{review_id}"))
+            .from("/reviews")
+            .await
+            .assert_redirect_back_with_errors(&["review"]);
+
+        app.assert_model_exists(&Review::find_or_fail(review_id).await?).await;
+    }
+
+    update!(answer {
+        status: MessageStatus::Ready
+    })
+    .await?;
+
+    app.delete(format!("/reviews/{}", conversation.review_id))
+        .await
+        .assert_redirect_to_route(reviews::index, ());
 
     Ok(())
 }

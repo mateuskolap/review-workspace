@@ -2,13 +2,16 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use laravel::db::{self, col};
-use laravel::model::create;
+use laravel::model::{Relation, create};
 use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::git::{Change, Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
-use crate::models::{Decision, Repository, Review, ReviewRound, ReviewedAgent, RoundStatus, Source, SourceType};
+use crate::models::{
+    AdherenceStatus, Conversation, Decision, ExplanationStatus, Message, MessageStatus, Repository, Review,
+    ReviewRound, ReviewedAgent, RoundStatus, Source, SourceType, Step,
+};
 use crate::sessions;
 
 /// Opens a review of what `head` changed since it diverged from `base`, with round 1 holding the snapshot of
@@ -100,6 +103,41 @@ pub async fn open(
     AnalyzeRound { round }.dispatch().await?;
 
     Ok(review)
+}
+
+/// Deletes a review with its rounds, steps, requests, chats, and runs of the agent, which go along in the database.
+/// It is refused while a job works on the review, so the job is never left writing to what is gone.
+pub async fn delete(review: Review) -> laravel::Result<()> {
+    if is_in_progress(&review).await? {
+        invalid!(review => "A revisão está sendo analisada ou a IA ainda está respondendo nela. Espere terminar para excluir.");
+    }
+
+    review.delete().await?;
+
+    Ok(())
+}
+
+/// Whether a round is being analyzed, or the AI is comparing it with the request, explaining a step, or answering.
+async fn is_in_progress(review: &Review) -> laravel::Result<bool> {
+    let is_working_on_a_round = review
+        .rounds()
+        .filter(
+            ReviewRound::status.eq(RoundStatus::Analyzing)
+                | ReviewRound::adherence_status.eq(AdherenceStatus::Generating)
+                | ReviewRound::steps.exists_where(Step::explanation_status.eq(ExplanationStatus::Generating)),
+        )
+        .exists()
+        .await?;
+
+    if is_working_on_a_round {
+        return Ok(true);
+    }
+
+    Conversation::query()
+        .filter(Conversation::review_id.eq(review.id))
+        .has_where(Conversation::messages, Message::status.eq(MessageStatus::Generating))
+        .exists()
+        .await
 }
 
 /// How far the reviewer is in a review's latest round.

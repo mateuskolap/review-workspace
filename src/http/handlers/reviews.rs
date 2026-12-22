@@ -94,3 +94,15 @@ pub async fn show(mut review: Review) -> laravel::Result<Page> {
         props! { review, round, files, steps, dependencies, intent, adherence, models },
     ))
 }
+
+/// Deletes the review and everything made in it, for good; the repository and the agent's session are never touched.
+/// Goes to the list the review was in.
+pub async fn destroy(review: Review) -> laravel::Result<Redirect> {
+    let status = review.status;
+    actions::reviews::delete(review).await?;
+
+    Ok(match status {
+        ReviewStatus::Open => redirect!(index),
+        ReviewStatus::Completed => redirect!(index).with_query([("status", "completed")]),
+    })
+}

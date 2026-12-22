@@ -16,7 +16,7 @@ pub fn routes(route: &mut Router) {
     // The new review form is a dialog too, and reads what it offers from here as it opens.
     route.get("/review-form", review_form::show);
     route.get("/review-form/sessions", review_form::sessions::index);
-    resource!(reviews::{index, store, show});
+    resource!(reviews::{index, store, show, destroy});
 
     resource!(reviews::events::{index});
     resource!(reviews::messages::{store});
