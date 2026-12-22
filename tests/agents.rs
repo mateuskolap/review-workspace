@@ -13,8 +13,15 @@ fn claude() -> ClaudeCode {
     ClaudeCode::new("claude")
 }
 
+/// An absolute path, which on Windows needs a drive.
+const PROJECT: &str = if cfg!(windows) {
+    r"C:\Users\reviewer\project"
+} else {
+    "/home/reviewer/project"
+};
+
 fn task(permissions: Permissions) -> Task {
-    Task::new("Explique o passo.", "/home/reviewer/project", permissions)
+    Task::new("Explique o passo.", PROJECT, permissions)
 }
 
 /// The lines Claude Code prints with `--output-format stream-json`, as the real program writes them.
@@ -192,7 +199,7 @@ async fn a_run_passes_the_prompt_through_standard_input_in_the_task_folder(_app:
 
     processes.assert_ran_where(|process| {
         process.program() == "claude"
-            && process.path() == std::path::Path::new("/home/reviewer/project")
+            && process.path() == std::path::Path::new(PROJECT)
             && process.input() == Some(b"Explique o passo.".as_slice())
             && option(&arguments(process), "--allowedTools") == Some("Bash")
     });
