@@ -4,8 +4,8 @@ use app::explanations;
 use app::http::handlers::reviews::steps;
 use app::jobs::{AnalyzeRound, ExplainStep};
 use app::models::{
-    AgentRun, ChangeNote, ChangeType, Explanation, ExplanationStatus, LineChange, Repository, Review, ReviewRound,
-    RoundStatus, Step, StepKind, SymbolKind,
+    AgentRun, ChangeNote, ChangeType, Explanation, ExplanationStatus, Intent, LineChange, Repository, Request, Review,
+    ReviewRound, RoundStatus, Step, StepKind, SymbolKind,
 };
 use laravel::model::{create, update};
 use laravel::process::{self, Invocation};
@@ -362,6 +362,42 @@ async fn a_failed_explanation_keeps_the_reason(app: Application) -> laravel::Res
     let step = Step::find_or_fail(step.id).await?;
     assert_eq!(step.explanation_status, Some(ExplanationStatus::Failed));
     assert_eq!(step.explanation_error.as_deref(), Some("Limite de uso atingido."));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn what_was_asked_goes_with_the_step(app: Application) -> laravel::Result<()> {
+    let (_git, repository) = repository_with_feature().await;
+    let (mut review, round) = analyzed_review(&app, &repository).await?;
+    let step = step_named(&round, "helper").await?;
+    let request = |text: String| Request {
+        text,
+        sent_at: laravel::now().into(),
+    };
+    let intent = Intent {
+        requests: vec![request("Some um no helper".to_owned()), request("x".repeat(50_000))],
+        plan: Some("1. Mudar `helper`".to_owned()),
+        skills: Vec::new(),
+        left_out: 0,
+    };
+    update!(review { intent: Some(intent) }).await?;
+
+    let processes = process::fake().with(
+        "claude *",
+        answer(json!({ "summary": "Soma um.", "changes": { "D1": "", "I1": "" }, "impacts": [] })),
+    );
+
+    explanations::explain(step, "sonnet").await?;
+
+    processes.assert_ran_where(|process| {
+        let prompt = input(process);
+
+        prompt.contains("Some um no helper")
+            && prompt.contains("1. Mudar `helper`")
+            && prompt.contains("[...cortado pelo painel]")
+            && prompt.len() < 15_000
+    });
 
     Ok(())
 }

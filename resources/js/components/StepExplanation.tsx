@@ -4,6 +4,7 @@ import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
 import Pill from '@/components/Pill';
+import Prose from '@/components/Prose';
 import type { AgentModel, ChangeNote, Explanation, Step } from '@/types/models';
 
 interface Props {
@@ -170,23 +171,6 @@ function NoteHeading({ note, showFile }: { note: ChangeNote; showFile: boolean }
                 {lines}
             </span>
             {showFile && <span className="font-mono text-code break-all">{note.file_path}</span>}
-        </p>
-    );
-}
-
-/** The AI's plain text, with the names of code it wraps in backticks set as code. */
-function Prose({ text }: { text: string }) {
-    return (
-        <p className="break-words whitespace-pre-wrap text-fg">
-            {text.split('`').map((part, index) =>
-                index % 2 === 1 ? (
-                    <code key={index} className="rounded-md bg-fill-strong px-1 py-px font-mono text-code">
-                        {part}
-                    </code>
-                ) : (
-                    part
-                ),
-            )}
         </p>
     );
 }

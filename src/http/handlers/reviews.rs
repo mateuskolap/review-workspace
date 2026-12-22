@@ -2,9 +2,11 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::actions;
+use crate::agents::{Agent, ClaudeCode};
 use crate::git::diff;
 use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
 
+pub mod adherence;
 pub mod events;
 pub mod messages;
 pub mod steps;
@@ -33,6 +35,8 @@ pub struct NewReview {
         max_length(255).message("A branch pode ter no máximo :max caracteres.")
     )]
     pub head: String,
+    /// The agent's session that made the change; none to go on without it.
+    pub session_id: Option<String>,
 }
 
 pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page> {
@@ -64,7 +68,7 @@ pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page
 
 pub async fn store(Valid(form): Valid<NewReview>) -> laravel::Result<Redirect> {
     let repository = Repository::find_or_fail(form.repository_id).await?;
-    let review = actions::reviews::open(&repository, &form.base, &form.head).await?;
+    let review = actions::reviews::open(&repository, &form.base, &form.head, form.session_id.as_deref()).await?;
 
     Ok(redirect!(show, &review))
 }
@@ -81,9 +85,24 @@ pub async fn show(mut review: Review) -> laravel::Result<Page> {
     let files = diff::files(&round.diff_snapshot);
     let steps = round.steps().order_by(Step::position).get().await?;
     let dependencies = actions::steps::dependencies(&steps).await?;
+    let intent = review.intent.clone();
+    let adherence = round.adherence.clone();
+    let models = ClaudeCode::configured().models();
 
     Ok(inertia::render(
         "Reviews/Show",
-        props! { review, round, files, steps, dependencies },
+        props! { review, round, files, steps, dependencies, intent, adherence, models },
     ))
+}
+
+/// Deletes the review and everything made in it, for good; the repository and the agent's session are never touched.
+/// Goes to the list the review was in.
+pub async fn destroy(review: Review) -> laravel::Result<Redirect> {
+    let status = review.status;
+    actions::reviews::delete(review).await?;
+
+    Ok(match status {
+        ReviewStatus::Open => redirect!(index),
+        ReviewStatus::Completed => redirect!(index).with_query([("status", "completed")]),
+    })
 }

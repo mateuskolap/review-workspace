@@ -16,7 +16,7 @@ export default function ChatMessages({ messages, models }: Props) {
             {messages.map((message) => (
                 <li key={message.id} className="flex min-w-0 flex-col">
                     {message.role === 'user' ? (
-                        <div className="max-w-[90%] self-end rounded-card bg-accent-soft px-4 py-2.5">
+                        <div className="max-w-[90%] self-end rounded-card bg-fill-strong px-4 py-2.5">
                             <span className="sr-only">Você perguntou:</span>
                             <p className="break-words whitespace-pre-wrap text-fg">{message.content}</p>
                         </div>
@@ -67,7 +67,7 @@ function Answer({ message, model }: { message: Message; model: string | null }) 
                 </div>
             )}
 
-            {message.status === 'ready' && model && <p className="text-fg-muted">Respondida com {model}</p>}
+            {message.status === 'ready' && model && <p className="text-sm text-fg-subtle">Respondida com {model}</p>}
         </article>
     );
 }

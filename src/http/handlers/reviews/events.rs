@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::task;
 use serde::Serialize;
 
-use crate::models::{Conversation, ExplanationStatus, Message, MessageStatus, Review, RoundStatus};
+use crate::models::{AdherenceStatus, Conversation, ExplanationStatus, Message, MessageStatus, Review, RoundStatus};
 
 /// Something that changed in a review, for the pages showing it.
 #[derive(Clone, Debug, Serialize)]
@@ -15,6 +15,11 @@ use crate::models::{Conversation, ExplanationStatus, Message, MessageStatus, Rev
 pub enum ReviewEvent {
     /// A round's status changed, such as when its analysis ended.
     Round { round_id: u64, status: RoundStatus },
+    /// The analysis of a round's adherence to what was asked started, ended, or failed.
+    Adherence {
+        round_id: u64,
+        status: Option<AdherenceStatus>,
+    },
     /// A step's explanation started, ended, or failed.
     Explanation {
         step_id: u64,
@@ -68,18 +73,19 @@ pub async fn index(review: Review) -> laravel::Result<EventStream> {
 #[derive(Default, PartialEq)]
 struct State {
     rounds: HashMap<u64, RoundStatus>,
+    adherences: HashMap<u64, Option<AdherenceStatus>>,
     explanations: HashMap<u64, Option<ExplanationStatus>>,
 }
 
 impl State {
     async fn of(review_id: u64) -> laravel::Result<Self> {
-        let rounds: HashMap<u64, RoundStatus> = db::table("review_rounds")
-            .select(["id", "status"])
+        let statuses = db::table("review_rounds")
+            .select(["id", "status", "adherence_status"])
             .filter(col("review_id").eq(review_id))
-            .get::<(u64, RoundStatus)>()
-            .await?
-            .into_iter()
-            .collect();
+            .get::<(u64, RoundStatus, Option<AdherenceStatus>)>()
+            .await?;
+        let rounds: HashMap<u64, RoundStatus> = statuses.iter().map(|&(id, status, _)| (id, status)).collect();
+        let adherences = statuses.iter().map(|&(id, _, adherence)| (id, adherence)).collect();
         let ids: Vec<u64> = rounds.keys().copied().collect();
 
         let explanations = db::table("steps")
@@ -90,7 +96,11 @@ impl State {
             .into_iter()
             .collect();
 
-        Ok(Self { rounds, explanations })
+        Ok(Self {
+            rounds,
+            adherences,
+            explanations,
+        })
     }
 
     fn changes_to(&self, now: &Self) -> Vec<ReviewEvent> {
@@ -100,13 +110,19 @@ impl State {
             .filter(|(id, status)| self.rounds.get(id) != Some(status))
             .map(|(&round_id, &status)| ReviewEvent::Round { round_id, status });
 
+        let adherences = now
+            .adherences
+            .iter()
+            .filter(|(id, status)| self.adherences.get(id).is_some_and(|seen| seen != *status))
+            .map(|(&round_id, &status)| ReviewEvent::Adherence { round_id, status });
+
         let explanations = now
             .explanations
             .iter()
             .filter(|(id, status)| self.explanations.get(id).is_some_and(|seen| seen != *status))
             .map(|(&step_id, &status)| ReviewEvent::Explanation { step_id, status });
 
-        rounds.chain(explanations).collect()
+        rounds.chain(adherences).chain(explanations).collect()
     }
 }
 

@@ -626,8 +626,8 @@ export default function Show({
                                     </div>
                                 </>
                             ) : (
-                                <div ref={center} className="min-h-0 flex-1 overflow-y-auto">
-                                    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-8 py-6">
+                                <div ref={center} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                                    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-8 py-6">
                                         <div className="flex flex-col gap-3">
                                             <div className="flex flex-wrap items-center gap-3">
                                                 <Pill tone={change.tone}>
@@ -696,15 +696,17 @@ export default function Show({
                                                 })}
                                             </BaseButtonGroup>
                                             {step.decision !== 'pending' && (
+                                                // Only its icon, as small as the others: a wider one would wrap the row, and
+                                                // every decision would push the code down...
                                                 <BaseButton
                                                     variant="ghost"
+                                                    size="sm"
                                                     icon={<Undo2 />}
                                                     disabled={!isOpen}
-                                                    title="Voltar o passo para pendente"
+                                                    aria-label="Desfazer a decisão"
+                                                    title="Desfazer: voltar o passo para pendente"
                                                     onClick={() => void decide('pending')}
-                                                >
-                                                    Desfazer
-                                                </BaseButton>
+                                                />
                                             )}
                                             <div className="ml-auto flex items-center gap-2">
                                                 <ChangeControls changes={changes} />
@@ -790,7 +792,14 @@ export default function Show({
                                                 </div>
                                             )}
 
-                                        <div ref={codeArea}>{code}</div>
+                                        {/* A single file scrolls in the height left under the rest, which changes with the step and
+                                            its decision; the column only scrolls when that is too little to read in... */}
+                                        <div
+                                            ref={codeArea}
+                                            className={cx(files?.length === 1 && 'flex min-h-64 flex-[1_1_0] flex-col')}
+                                        >
+                                            {code}
+                                        </div>
                                     </div>
                                 </div>
                             )}
@@ -860,7 +869,7 @@ export default function Show({
                         <AiColumn
                             chat={chat}
                             onChatChange={setChat}
-                            subject={chat === 'step' ? `step-${step.id}` : 'review'}
+                            stepId={step.id}
                             messages={live.merge(chat === 'step' ? step_messages : review_messages)}
                             models={models}
                             model={model}

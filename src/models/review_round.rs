@@ -1,4 +1,4 @@
-use laravel::db::Json;
+use laravel::db::{self, Json};
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -19,6 +19,13 @@ pub struct ReviewRound {
     #[default]
     pub uncommitted_files: Json<Vec<String>>,
     pub status: RoundStatus,
+    /// How the change compares to what was asked, once ready...
+    #[serde(skip)]
+    pub adherence: Option<Adherence>,
+    /// Where the analysis the reviewer asked for is; none until they ask.
+    pub adherence_status: Option<AdherenceStatus>,
+    /// Why the last analysis failed, for the reviewer.
+    pub adherence_error: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -37,6 +44,35 @@ pub enum RoundStatus {
     Closed,
     /// The analysis could not read the change, so the round has no script.
     Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum AdherenceStatus {
+    Generating,
+    Ready,
+    Failed,
+}
+
+/// The AI's comparison between what was asked and what was done.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]
+pub struct Adherence {
+    /// The model that wrote it.
+    pub model: String,
+    pub summary: String,
+    /// What was asked for and is missing, or only partly there.
+    pub not_done: Vec<AdherenceNote>,
+    /// What was done without being asked for.
+    pub not_asked: Vec<AdherenceNote>,
+    /// How many steps were too large for the AI to be shown their code.
+    pub unseen_steps: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AdherenceNote {
+    pub text: String,
+    /// The ids of the steps it is about.
+    pub steps: Vec<u64>,
 }
 
 #[factory(ReviewRound)]

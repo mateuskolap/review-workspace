@@ -1,10 +1,12 @@
-import { Head, router } from '@inertiajs/react';
-import { ChevronRight, CircleCheck, FolderGit2, GitBranch, ListChecks, Plus } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { CircleCheck, FolderGit2, GitBranch, ListChecks, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 
 import { cx } from '@/classes';
 import BaseButton from '@/components/BaseButton';
+import DeleteReviewDialog from '@/components/DeleteReviewDialog';
 import EmptyState from '@/components/EmptyState';
-import { GroupedList, GroupedListItem, GroupedListLink } from '@/components/GroupedList';
+import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
 import IconTile from '@/components/IconTile';
 import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGroup';
 import PageHeader from '@/components/PageHeader';
@@ -84,6 +86,13 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
     const groups = groupByRepository(reviews);
 
     const openReviewDialog = useReviewDialog();
+    const [deleting, setDeleting] = useState<Review | null>(null);
+    const [isDeleteOpen, setDeleteOpen] = useState(false);
+
+    function confirmDeletion(review: Review): void {
+        setDeleting(review);
+        setDeleteOpen(true);
+    }
 
     useShortcuts([{ key: 'n', description: 'Nova revisão', handler: () => openReviewDialog() }]);
 
@@ -159,9 +168,15 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                         <GroupedList>
                             {group.reviews.map((review) => (
                                 <GroupedListItem key={review.id} inset="icon">
-                                    <GroupedListLink href={`/reviews/${review.id}`} className="group">
+                                    <div className={cx(rowClasses, pressable, 'relative')}>
                                         <IconTile icon={GitBranch} />
-                                        <span className="flex min-w-0 flex-1 items-center gap-2 font-mono text-code text-fg">
+                                        <Link
+                                            href={`/reviews/${review.id}`}
+                                            className={cx(
+                                                'flex min-w-0 flex-1 items-center gap-2 font-mono text-code text-fg',
+                                                stretchedLink,
+                                            )}
+                                        >
                                             <span className="truncate" title={review.source.head}>
                                                 {review.source.head}
                                             </span>
@@ -172,7 +187,7 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                                             <span className="truncate" title={review.source.base}>
                                                 {review.source.base}
                                             </span>
-                                        </span>
+                                        </Link>
                                         <span className="flex w-36 shrink-0 items-center justify-end gap-3 sm:w-52">
                                             <RoundProgress progress={progress[review.id]} />
                                         </span>
@@ -187,13 +202,23 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                                         >
                                             {formatDateTime(review.created_at)}
                                         </time>
-                                        <ChevronRight className="shrink-0 text-fg-subtle transition-transform duration-150 group-hover:translate-x-0.5" />
-                                    </GroupedListLink>
+                                        <BaseButton
+                                            variant="ghost"
+                                            size="sm"
+                                            icon={<Trash2 />}
+                                            className="relative z-10"
+                                            aria-label={`Excluir a revisão de ${review.source.head}`}
+                                            title="Excluir"
+                                            onClick={() => confirmDeletion(review)}
+                                        />
+                                    </div>
                                 </GroupedListItem>
                             ))}
                         </GroupedList>
                     </section>
                 ))}
+
+                <DeleteReviewDialog open={isDeleteOpen} onOpenChange={setDeleteOpen} review={deleting} />
             </div>
         </>
     );

@@ -52,7 +52,7 @@ impl Snapshot {
 }
 
 /// The merge base of the two branches and the tip of `head`.
-fn commits(root: &Path, base: &str, head: &str) -> Result<(String, String), SnapshotError> {
+pub(super) fn commits(root: &Path, base: &str, head: &str) -> Result<(String, String), SnapshotError> {
     let repository = gix::open(root).map_err(unreadable)?;
     let base = tip(&repository, base)?;
     let head = tip(&repository, head)?;
@@ -129,7 +129,7 @@ async fn uncommitted_files(root: &Path) -> Result<Vec<String>, SnapshotError> {
 }
 
 /// Runs a read-only git command at the repository's root, without taking the index lock `git status` may take.
-async fn git(root: &Path, args: &[&str]) -> Result<String, SnapshotError> {
+pub(super) async fn git(root: &Path, args: &[&str]) -> Result<String, SnapshotError> {
     let command = ["git", "--no-optional-locks", "-c", "core.quotePath=false"]
         .into_iter()
         .chain(args.iter().copied());

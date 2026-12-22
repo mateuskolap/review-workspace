@@ -23,7 +23,7 @@ const sidebarKey = { key: 'b', mod: true };
 
 export default function AppLayout({ children }: { children: ReactNode }) {
     const page = usePage();
-    const sidebar = useSidebar();
+    const sidebar = useSidebar(page.component);
     const theme = useTheme();
     const [isAppearanceOpen, setAppearanceOpen] = useState(false);
     const [isPaletteOpen, setPaletteOpen] = useState(false);

@@ -15,10 +15,12 @@ pub fn routes(route: &mut Router) {
     route.post("/diagnostics/test-run", diagnostics::test_run::store);
     // The new review form is a dialog too, and reads what it offers from here as it opens.
     route.get("/review-form", review_form::show);
-    resource!(reviews::{index, store, show});
+    route.get("/review-form/sessions", review_form::sessions::index);
+    resource!(reviews::{index, store, show, destroy});
 
     resource!(reviews::events::{index});
     resource!(reviews::messages::{store});
+    resource!(reviews::adherence::{store}).single();
 
     resource!(reviews::steps::{show});
     resource!(reviews::steps::explanation::{store}).single();

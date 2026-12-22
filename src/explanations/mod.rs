@@ -13,7 +13,7 @@ use crate::agents::{self, Agent, AgentFailed, ClaudeCode, Permissions, Task};
 use crate::git::CommitFiles;
 use crate::jobs::ExplainStep;
 use crate::models::{Explanation, ExplanationStatus, Repository, Review, ReviewRound, RunPurpose, Step, StepKind};
-pub use prompt::change_label;
+pub use prompt::{change_label, describe_intent};
 
 /// Whether `model` is one the reviewer may pick for the AI's tasks.
 pub fn offers(model: &str) -> bool {
@@ -139,6 +139,7 @@ pub async fn context_of(step: &Step) -> laravel::Result<StepContext> {
         head_ref: &head_ref,
         surroundings: prompt::surroundings(&files, &versions),
         dependencies: explained_dependencies(step).await?,
+        intent: review.intent.as_ref(),
     };
     let description = prompt::describe(&context, &diff, &blocks);
 

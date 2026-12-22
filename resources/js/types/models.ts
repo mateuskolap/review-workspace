@@ -23,11 +23,36 @@ export interface Review {
     repository_id: number;
     source_type: SourceType;
     source: BranchesSource;
+    /** The agent that made the change and its session, when the reviewer linked one. */
+    agent: 'claude_code' | null;
+    agent_session_id: string | null;
+    /** Why the session was taken for the one that made the change. */
+    session_match_reason: string | null;
     status: ReviewStatus;
     created_at: string;
     updated_at: string;
     repository?: Repository;
     rounds_count?: number;
+}
+
+/** What the person asked the agent for, imported from its session. */
+export interface Intent {
+    requests: { text: string; sent_at: string }[];
+    /** The last plan the agent presented, in Markdown. */
+    plan: string | null;
+    skills: string[];
+    /** How many requests of the session were about other branches. */
+    left_out: number;
+}
+
+/** A session of the agent that may have made the change under review. */
+export interface AgentSession {
+    id: string;
+    title: string;
+    started_at: string;
+    ended_at: string;
+    /** What it has in common with the change. */
+    reason: string;
 }
 
 export type RoundStatus = 'analyzing' | 'in_review' | 'batch_sent' | 'closed' | 'failed';
@@ -40,8 +65,30 @@ export interface ReviewRound {
     head_ref: string | null;
     uncommitted_files: string[];
     status: RoundStatus;
+    /** Null until the reviewer asks to compare the change with what was asked for. */
+    adherence_status: AdherenceStatus | null;
+    /** Why the last comparison failed. */
+    adherence_error: string | null;
     created_at: string;
     updated_at: string;
+}
+
+export type AdherenceStatus = 'generating' | 'ready' | 'failed';
+
+/** The AI's comparison between what was asked and what was done. */
+export interface Adherence {
+    model: string;
+    summary: string;
+    not_done: AdherenceNote[];
+    not_asked: AdherenceNote[];
+    /** How many steps were too large for the AI to be shown their code. */
+    unseen_steps: number;
+}
+
+export interface AdherenceNote {
+    text: string;
+    /** The ids of the steps it is about. */
+    steps: number[];
 }
 
 /** How far the reviewer is in a review's latest round. */

@@ -1,5 +1,4 @@
-import { Link } from '@inertiajs/react';
-import type { ComponentProps, HTMLAttributes, LiHTMLAttributes, RefCallback } from 'react';
+import type { HTMLAttributes, LiHTMLAttributes, RefCallback } from 'react';
 
 import { cx } from '@/classes';
 
@@ -44,11 +43,6 @@ export function GroupedListItem({ inset = 'text', className, ...props }: ItemPro
 
 /** The layout every row shares. */
 export const rowClasses = 'flex items-center gap-4 rounded-row px-4 py-3';
-
-/** A row that opens something: the whole row is the link. */
-export function GroupedListLink({ className, ...props }: ComponentProps<typeof Link>) {
-    return <Link className={cx(rowClasses, pressable, 'focus-visible:outline-offset-0', className)} {...props} />;
-}
 
 /**
  * For a row that holds controls of its own besides the link: put these on the link, and `relative` on the row, and

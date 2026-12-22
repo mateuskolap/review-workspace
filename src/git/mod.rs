@@ -1,5 +1,6 @@
 //! Read-only access to the local git repositories the panel reviews.
 
+mod change;
 mod commits;
 pub mod diff;
 mod snapshot;
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use gix::refs::TargetRef;
 
+pub use change::Change;
 pub use commits::{CommitFiles, CommitFilesError};
 pub use snapshot::{Snapshot, SnapshotError};
 
@@ -97,6 +99,37 @@ impl LocalRepository {
     pub fn has_branch(&self, name: &str) -> bool {
         self.branches.iter().any(|branch| branch == name)
     }
+}
+
+/// The folders the repository is checked out in: `root` and its other worktrees.
+pub fn checkouts(root: &Path) -> Vec<PathBuf> {
+    let mut folders = vec![root.to_owned()];
+
+    if let Ok(repository) = gix::open(root) {
+        let worktrees = repository.worktrees().unwrap_or_default();
+
+        folders.extend(worktrees.iter().filter_map(|worktree| worktree.base().ok()));
+    }
+
+    folders
+}
+
+/// The name a branch has when checked out: `origin/feature` is worked on as `feature`.
+pub fn checkout_name(root: &Path, branch: &str) -> String {
+    let Ok(repository) = gix::open(root) else {
+        return branch.to_owned();
+    };
+
+    if let Ok(Some(_)) = repository.try_find_reference(format!("refs/heads/{branch}").as_str()) {
+        return branch.to_owned();
+    }
+
+    repository
+        .remote_names()
+        .iter()
+        .find_map(|remote| branch.strip_prefix(&format!("{remote}/")))
+        .unwrap_or(branch)
+        .to_owned()
 }
 
 fn branches(repository: &gix::Repository) -> Result<Vec<String>, OpenError> {
