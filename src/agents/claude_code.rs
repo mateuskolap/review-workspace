@@ -150,6 +150,8 @@ impl Agent for ClaudeCode {
             "Bash" => (ActivityKind::Command, "command"),
             "Read" => (ActivityKind::Read, "file_path"),
             "Grep" | "Glob" => (ActivityKind::Search, "pattern"),
+            "Edit" | "Write" => (ActivityKind::Edit, "file_path"),
+            "NotebookEdit" => (ActivityKind::Edit, "notebook_path"),
             _ => (ActivityKind::Other, ""),
         };
 
