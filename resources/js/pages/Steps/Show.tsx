@@ -39,6 +39,7 @@ import StepExplanation from '@/components/StepExplanation';
 import StepList from '@/components/StepList';
 import SymbolLinks from '@/components/SymbolLinks';
 import { decisions } from '@/decisions';
+import { formatMinutes } from '@/format';
 import { useAiModel } from '@/hooks/useAiModel';
 import { useArrival } from '@/hooks/useArrival';
 import { useChatMessages } from '@/hooks/useChatMessages';
@@ -47,6 +48,7 @@ import { useFullscreen } from '@/hooks/useFullscreen';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
 import { useTimeSpent } from '@/hooks/useTimeSpent';
+import { minutesOf } from '@/parts';
 import { isPatchOnly, reviewTitle } from '@/reviews';
 import { changeTypes, dependenciesOf, kindLabel, movedSummary, plural } from '@/steps';
 import type {
@@ -60,6 +62,7 @@ import type {
     Message,
     Review,
     ReviewRound,
+    RoundPart,
     RoundSummary,
     Step,
     StepLink,
@@ -71,6 +74,8 @@ interface Props {
     /** All of the review's, the first one first. */
     rounds: RoundSummary[];
     steps: Step[];
+    /** Empty when the round is a single script. */
+    parts: RoundPart[];
     dependencies: Dependencies;
     step: Step;
     diff: string;
@@ -112,6 +117,7 @@ export default function Show({
     round,
     rounds,
     steps,
+    parts,
     dependencies,
     step,
     diff,
@@ -133,6 +139,7 @@ export default function Show({
     const used = dependenciesOf(step, steps, dependencies);
 
     const decided = steps.filter((candidate) => candidate.decision !== 'pending').length;
+    const minutesLeft = minutesOf(steps.filter((candidate) => candidate.decision === 'pending'));
     const tally = (['approved', 'change_requested', 'doubt', 'revert_requested'] as const).map((decision) => ({
         decision,
         count: steps.filter((candidate) => candidate.decision === decision).length,
@@ -268,6 +275,7 @@ export default function Show({
                             'round',
                             'rounds',
                             'steps',
+                            'parts',
                             'step',
                             'explanation',
                             'convention_findings',
@@ -598,12 +606,23 @@ export default function Show({
                                             </li>
                                         );
                                     })}
+                                    {isOpen && minutesLeft !== null && (
+                                        <li
+                                            className="ml-auto tabular-nums"
+                                            title="Tempo estimado para os passos pendentes"
+                                        >
+                                            <span className="sr-only">Faltam cerca de </span>~
+                                            {formatMinutes(minutesLeft)}
+                                        </li>
+                                    )}
                                 </ul>
                             </div>
                             <div className="min-h-0 flex-1 overflow-y-auto">
                                 <StepList
                                     reviewId={review.id}
                                     steps={steps}
+                                    parts={parts}
+                                    isNaming={round.titles_status === 'generating'}
                                     dependencies={dependencies}
                                     currentId={step.id}
                                 />

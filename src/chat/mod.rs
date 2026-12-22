@@ -15,6 +15,7 @@ use crate::models::{
     ConventionFinding, Conversation, Message, MessageRole, MessageStatus, Repository, Review, ReviewRound, RunPurpose,
     Step,
 };
+use crate::parts;
 
 /// How often a growing answer is saved: often enough to read as it is written, without a write per word.
 const SAVE_EVERY: Duration = Duration::from_millis(250);
@@ -141,7 +142,8 @@ async fn converse(mut message: Message) -> laravel::Result<()> {
     };
 
     if let Some(session_id) = &conversation.agent_session_id {
-        // A round that opened since the last answer has another script and other commits...
+        // A round that opened since the last answer has another script and other commits, and one that was divided into
+        // parts has other numbers...
         let prompt = if is_outdated(&conversation, &earlier, &review).await? {
             [
                 opening(&conversation, &review, &repository).await?,
@@ -172,8 +174,8 @@ async fn converse(mut message: Message) -> laravel::Result<()> {
     finish(&mut conversation, &mut message, outcome, progress).await
 }
 
-/// Whether the conversation about the whole review went on without the latest round. The ones about a step never leave
-/// the step's own round.
+/// Whether the conversation about the whole review went on without the latest round, or before its steps got other
+/// numbers. The ones about a step never leave the step's own round, nor tell its number.
 async fn is_outdated(conversation: &Conversation, earlier: &[Message], review: &Review) -> laravel::Result<bool> {
     let Some(last) = earlier.last().filter(|_| conversation.step_id.is_none()) else {
         return Ok(false);
@@ -181,7 +183,7 @@ async fn is_outdated(conversation: &Conversation, earlier: &[Message], review: &
 
     review
         .rounds()
-        .filter(ReviewRound::created_at.gt(last.created_at))
+        .filter(ReviewRound::created_at.gt(last.created_at) | ReviewRound::numbered_at.gt(last.created_at))
         .exists()
         .await
 }
@@ -209,7 +211,9 @@ async fn opening(conversation: &Conversation, review: &Review, repository: &Repo
         .await?;
     let steps = round.steps().order_by(Step::position).get().await?;
 
-    Ok(prompt::about_review(review, repository, &round, &steps))
+    let parts = parts::of(&round).await?;
+
+    Ok(prompt::about_review(review, repository, &round, &steps, &parts))
 }
 
 /// Runs the agent while saving what it writes into `message`, so the page can show the answer as it comes.

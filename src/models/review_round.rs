@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Delivery, Review, Step};
+use crate::models::{Delivery, Review, RoundPart, Step};
 
 #[model]
 pub struct ReviewRound {
@@ -34,6 +34,16 @@ pub struct ReviewRound {
     pub evaluation_status: Option<EvaluationStatus>,
     /// Why the last check failed, for the reviewer.
     pub evaluation_error: Option<String>,
+    /// How long the whole round should take to review, from its steps' own estimates.
+    pub estimated_minutes: Option<u32>,
+    /// What the reviewer made of dividing the round into parts; none until they say.
+    pub split: Option<Split>,
+    /// Where the titles of the parts are; none while the round is a single script.
+    pub titles_status: Option<TitlesStatus>,
+    /// Why the parts have no titles, for the reviewer.
+    pub titles_error: Option<String>,
+    /// When dividing the round, or going back, last gave its steps other numbers.
+    pub numbered_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -41,6 +51,8 @@ pub struct ReviewRound {
     pub review: BelongsTo<Review>,
     #[has_many(foreign_key = "round_id")]
     pub steps: HasMany<Step>,
+    #[has_many(foreign_key = "round_id")]
+    pub parts: HasMany<RoundPart>,
     #[has_many(foreign_key = "round_id")]
     pub deliveries: HasMany<Delivery>,
 }
@@ -76,6 +88,23 @@ pub enum AdherenceStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum EvaluationStatus {
+    Generating,
+    Ready,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Split {
+    /// The script goes in parts.
+    Accepted,
+    /// The script stays whole, whether the reviewer refused the parts or gave up on them.
+    Declined,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum TitlesStatus {
     Generating,
     Ready,
     Failed,

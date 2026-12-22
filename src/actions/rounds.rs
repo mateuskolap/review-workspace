@@ -5,7 +5,7 @@ use laravel::model::{create, update};
 use laravel::task;
 use serde::Serialize;
 
-use crate::actions;
+use crate::actions::{self, estimates::Pace};
 use crate::analysis::{self, StepDraft};
 use crate::batch::Destination;
 use crate::explanations;
@@ -218,6 +218,12 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
         None => drafts_of_commits(&round).await?,
     };
 
+    let pace = Pace::of_reviewer().await?;
+    let seconds: Vec<u32> = drafts
+        .iter()
+        .map(|draft| pace.seconds(draft.kind, draft.language, draft.lines_changed))
+        .collect();
+
     let mut round = round;
 
     db::transaction(async |_| {
@@ -238,6 +244,7 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
                 change_type: draft.change_type,
                 diff: &draft.diff,
                 lines_changed: draft.lines_changed,
+                estimated_seconds: seconds[index],
                 tests_step_id: draft.tests.map(|tested| ids[tested]),
                 previous_file_path: draft.previous_file_path.as_deref(),
                 previous_symbol_name: draft.previous_symbol_name.as_deref(),
@@ -277,7 +284,8 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
         }
 
         update!(round {
-            status: RoundStatus::InReview
+            status: RoundStatus::InReview,
+            estimated_minutes: seconds.iter().sum::<u32>().div_ceil(60),
         })
         .await?;
 

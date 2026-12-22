@@ -10,6 +10,7 @@ import {
     GitCommitHorizontal,
     Layers,
     RotateCw,
+    Scaling,
     Send,
     TriangleAlert,
 } from 'lucide-react';
@@ -32,17 +33,18 @@ import ReviewRequests from '@/components/ReviewRequests';
 import RoundMenu from '@/components/RoundMenu';
 import { cx } from '@/classes';
 import { decisions } from '@/decisions';
-import { formatDateTime } from '@/format';
+import { formatDateTime, formatMinutes } from '@/format';
 import { useBatchModel } from '@/hooks/useAiModel';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { isPatchOnly, reviewTitle } from '@/reviews';
-import { plural } from '@/steps';
+import { isCollapsed, plural } from '@/steps';
 import type {
     AgentModel,
     AskedRequest,
     Delivery,
     Destination,
     MessageStatus,
+    RepositorySettings,
     Review,
     ReviewRound,
     RoundSummary,
@@ -55,6 +57,8 @@ interface Props {
     /** All of the review's, the first one first. */
     rounds: RoundSummary[];
     steps: Step[];
+    /** Whether the round is over the limits of its repository. */
+    is_large: boolean;
     /** The requests that go in the batch: the round's own, and the earlier ones that were not met. */
     requests: AskedRequest[];
     /** The round's own requests and the earlier ones it answers for, whatever became of them. */
@@ -85,6 +89,7 @@ export default function Batch({
     round,
     rounds,
     steps,
+    is_large,
     requests,
     asked,
     destination,
@@ -390,6 +395,9 @@ export default function Batch({
                         className="order-first flex min-w-0 flex-col gap-8 @4xl:order-none"
                     >
                         <Summary steps={steps} />
+                        {is_large && review.repository && (
+                            <TooLarge round={round} steps={steps} limits={review.repository.settings} />
+                        )}
                         {(requests.length > 0 || deliveries.length > 0) && (
                             <Workplace review={review} agent={agent} destination={destination} isOpen={isOpen} />
                         )}
@@ -750,6 +758,27 @@ function Summary({ steps }: { steps: Step[] }) {
                 ))}
             </GroupedList>
         </section>
+    );
+}
+
+/** A word for the next time: how far over the limits the round was. */
+function TooLarge({ round, steps, limits }: { round: ReviewRound; steps: Step[]; limits: RepositorySettings }) {
+    const count = steps.filter((step) => !isCollapsed(step)).length;
+    const minutes = round.estimated_minutes;
+
+    return (
+        <div role="note" className="flex gap-3 rounded-card bg-fill px-5 py-4">
+            <Scaling className="mt-0.5 shrink-0 text-fg-subtle" aria-hidden="true" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <p className="font-medium text-fg">Esta mudança foi grande demais para uma revisão confortável.</p>
+                <p className="text-fg-muted">
+                    {plural(count, 'passo', 'passos')} para revisar
+                    {minutes !== null && <>, em cerca de {formatMinutes(minutes)}</>}. O limite deste repositório é de{' '}
+                    {plural(limits.max_steps, 'passo', 'passos')} ou {formatMinutes(limits.max_minutes)}. Da próxima
+                    vez, peça ao agente que entregue o trabalho em mudanças menores.
+                </p>
+            </div>
+        </div>
     );
 }
 

@@ -78,6 +78,11 @@ impl GitRepository {
         git_in(&self.root, &["rev-parse", revision]).await.trim().to_owned()
     }
 
+    /// The diff between two commits.
+    pub async fn diff(&self, base: &str, head: &str) -> String {
+        git_in(&self.root, &["diff", base, head]).await
+    }
+
     /// What `git format-patch` makes of the last `commits` commits.
     pub async fn format_patch(&self, commits: usize) -> String {
         git_in(&self.root, &["format-patch", "--stdout", &format!("-{commits}")]).await

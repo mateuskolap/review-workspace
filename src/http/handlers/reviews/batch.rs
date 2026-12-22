@@ -7,7 +7,7 @@ use crate::actions::rounds;
 use crate::agents::{Agent, ClaudeCode};
 use crate::batch::{self, Destination};
 use crate::models::{Delivery, DeliveryKind, DeliveryStatus, Repository, Review, ReviewRound, RoundStatus, Step};
-use crate::requests;
+use crate::{parts, requests};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -30,6 +30,7 @@ pub async fn show(mut review: Review, Query(picked): Query<PickedRound>) -> lara
 
     let round = rounds::numbered(&review, picked.round).await?;
     let steps = round.steps().order_by(Step::position).get().await?;
+    let is_large = parts::is_large(&round, &steps, &review.repository.settings);
     let requests = requests::of_batch(&round).await?;
     let asked = requests::around(&round).await?;
     let destination = Destination::of(&review, &review.repository).await;
@@ -48,7 +49,8 @@ pub async fn show(mut review: Review, Query(picked): Query<PickedRound>) -> lara
     Ok(inertia::render(
         "Reviews/Batch",
         props! {
-            review, round, rounds, steps, requests, asked, destination, body, deliveries, agent, models, has_news
+            review, round, rounds, steps, is_large, requests, asked, destination, body, deliveries, agent, models,
+            has_news
         },
     ))
 }

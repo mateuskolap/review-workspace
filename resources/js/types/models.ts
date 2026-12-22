@@ -3,10 +3,17 @@ export interface Repository {
     name: string;
     path: string;
     default_branch: string;
-    settings: Record<string, unknown>;
+    settings: RepositorySettings;
     created_at: string;
     updated_at: string;
     reviews_count?: number;
+}
+
+/** How large a round may be before the panel offers to divide it. */
+export interface RepositorySettings {
+    /** Counting only the steps with something to review. */
+    max_steps: number;
+    max_minutes: number;
 }
 
 export type ReviewStatus = 'open' | 'completed';
@@ -79,8 +86,25 @@ export interface ReviewRound {
     evaluation_status: EvaluationStatus | null;
     /** Why the last check failed. */
     evaluation_error: string | null;
+    /** Null in the rounds made before there were estimates. */
+    estimated_minutes: number | null;
+    /** Null until the reviewer accepts or declines dividing the round into parts. */
+    split: 'accepted' | 'declined' | null;
+    /** Null while the round is a single script. */
+    titles_status: 'generating' | 'ready' | 'failed' | null;
+    /** Why the parts have no titles. */
+    titles_error: string | null;
     created_at: string;
     updated_at: string;
+}
+
+/** A stretch of a large round's script, which depends on nothing but itself and the parts before it. */
+export interface RoundPart {
+    id: number;
+    round_id: number;
+    position: number;
+    /** Null until the AI names it. */
+    title: string | null;
 }
 
 /** A round without its diff, for moving between the rounds of a review. */
@@ -185,6 +209,8 @@ export interface Step {
     id: number;
     round_id: number;
     position: number;
+    /** The part of the round it is in; null when the round is a single script. */
+    part_id: number | null;
     kind: StepKind;
     language: string | null;
     file_path: string;
@@ -192,6 +218,8 @@ export interface Step {
     symbol_kind: SymbolKind | null;
     change_type: ChangeType;
     lines_changed: number;
+    /** Null in the steps made before there were estimates. */
+    estimated_seconds: number | null;
     /** For a test, the step of the symbol it tests. */
     tests_step_id: number | null;
     /** For a symbol that moved, the file it was in, when it was another one. */

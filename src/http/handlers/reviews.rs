@@ -6,8 +6,7 @@ use crate::agents::{Agent, ClaudeCode};
 use crate::explanations;
 use crate::git::diff;
 use crate::models::{Repository, Review, ReviewStatus, RoundStatus, SourceType, Step};
-use crate::requests;
-use crate::{actions, batch as deliveries};
+use crate::{actions, batch as deliveries, parts, requests};
 
 pub mod adherence;
 pub mod batch;
@@ -18,7 +17,9 @@ pub mod conventions;
 pub mod evaluation;
 pub mod events;
 pub mod messages;
+pub mod part_titles;
 pub mod rounds;
+pub mod split;
 pub mod steps;
 
 #[laravel::query]
@@ -127,6 +128,12 @@ pub async fn show(mut review: Review, Query(picked): Query<PickedRound>) -> lara
     let files = diff::files(&round.diff_snapshot);
     let steps = round.steps().order_by(Step::position).get().await?;
     let dependencies = actions::steps::dependencies(&steps).await?;
+    let limits = &review.repository.settings;
+    let proposal = match round.status {
+        RoundStatus::InReview => parts::propose(&round, &steps, &dependencies, limits),
+        _ => None,
+    };
+    let parts = parts::of(&round).await?;
     let intent = review.intent.clone();
     let adherence = round.adherence.clone();
     let models = ClaudeCode::configured().models();
@@ -139,7 +146,8 @@ pub async fn show(mut review: Review, Query(picked): Query<PickedRound>) -> lara
     Ok(inertia::render(
         "Reviews/Show",
         props! {
-            review, round, rounds, requests, files, steps, dependencies, intent, adherence, models, has_news
+            review, round, rounds, requests, files, steps, dependencies, proposal, parts, intent, adherence,
+            models, has_news
         },
     ))
 }

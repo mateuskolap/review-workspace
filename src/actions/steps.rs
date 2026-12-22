@@ -52,7 +52,7 @@ pub async fn add_time(mut step: Step, seconds: u32) -> laravel::Result<()> {
     Ok(())
 }
 
-/// What each step uses among the steps of its round: the ids of the steps before it, in script order.
+/// What each step uses among the steps of its round: the ids of the steps before it, in the order of the whole script.
 pub async fn dependencies(steps: &[Step]) -> laravel::Result<HashMap<u64, Vec<u64>>> {
     let ids: Vec<u64> = steps.iter().map(|step| step.id).collect();
     let links: Vec<(u64, u64)> = db::table("step_dependencies")
@@ -66,7 +66,7 @@ pub async fn dependencies(steps: &[Step]) -> laravel::Result<HashMap<u64, Vec<u6
         dependencies.entry(step).or_default().push(used);
     }
 
-    // Steps are saved in script order, so their ids are too...
+    // Steps are saved in script order, so their ids tell it, even after the round is divided into parts...
     for used in dependencies.values_mut() {
         used.sort_unstable();
     }

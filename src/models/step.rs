@@ -5,15 +5,17 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::git::diff::{self, FileDiff, FileStatus};
-use crate::models::{ChangeRequest, ConventionFinding, ReviewRound, StepLink};
+use crate::models::{ChangeRequest, ConventionFinding, ReviewRound, RoundPart, StepLink};
 
 /// One unit of a round's review script: usually a changed symbol, otherwise a block of changed lines.
 #[model]
 pub struct Step {
     pub id: u64,
     pub round_id: u64,
-    /// The step's place in the script, counted from 1.
+    /// The step's place in the script, counted from 1. It changes when the round is divided into parts.
     pub position: u32,
+    /// The part of the round it is in; none when the round is a single script.
+    pub part_id: Option<u64>,
     pub kind: StepKind,
     /// The language the file was analyzed as, or none when its language isn't supported yet.
     pub language: Option<String>,
@@ -25,6 +27,8 @@ pub struct Step {
     #[serde(skip)]
     pub diff: String,
     pub lines_changed: u32,
+    /// How long the reviewer should take on it, from the time they took on others.
+    pub estimated_seconds: Option<u32>,
     /// For a test, the step of the symbol it tests, which it comes right after.
     pub tests_step_id: Option<u64>,
     /// For a symbol that moved, the file it was in, when it was another one.
@@ -49,6 +53,8 @@ pub struct Step {
 
     #[belongs_to]
     pub round: BelongsTo<ReviewRound>,
+    #[belongs_to]
+    pub part: BelongsTo<Option<RoundPart>>,
     #[has_many]
     pub change_requests: HasMany<ChangeRequest>,
     #[has_many]
@@ -80,7 +86,7 @@ impl Step {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum StepKind {
     /// A changed function, method, type, class, test or other named piece of code.
@@ -167,9 +173,14 @@ pub enum ExplanationStatus {
 }
 
 impl StepKind {
-    /// Moved and generated steps are collapsed in the script and never go to the AI.
-    pub fn is_explained(self) -> bool {
+    /// Moved and generated steps are collapsed in the script, and take next to no time.
+    pub fn is_reviewable(self) -> bool {
         !matches!(self, Self::Moved | Self::Generated)
+    }
+
+    /// What there is nothing to review in never goes to the AI either.
+    pub fn is_explained(self) -> bool {
+        self.is_reviewable()
     }
 }
 

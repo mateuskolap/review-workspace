@@ -24,10 +24,12 @@ import PatchOnlyPill from '@/components/PatchOnlyPill';
 import ReviewRequests from '@/components/ReviewRequests';
 import ReviewIntent from '@/components/ReviewIntent';
 import ReviewScript from '@/components/ReviewScript';
+import ReviewSplit from '@/components/ReviewSplit';
 import RoundMenu from '@/components/RoundMenu';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { formatDateTime } from '@/format';
+import { formatDateTime, formatMinutes } from '@/format';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
+import { minutesOf } from '@/parts';
 import { isPatchOnly, reviewTitle } from '@/reviews';
 import { plural } from '@/steps';
 import type {
@@ -39,6 +41,7 @@ import type {
     Intent,
     Review,
     ReviewRound,
+    RoundPart,
     RoundSummary,
     Step,
 } from '@/types/models';
@@ -53,6 +56,10 @@ interface Props {
     files: FileChange[];
     steps: Step[];
     dependencies: Dependencies;
+    /** The parts the panel offers to divide the round into, as the ids of their steps; null when it doesn't. */
+    proposal: number[][] | null;
+    /** Empty when the round is a single script. */
+    parts: RoundPart[];
     /** None when the review goes without the agent's session. */
     intent: Intent | null;
     adherence: Adherence | null;
@@ -80,6 +87,8 @@ export default function Show({
     files,
     steps,
     dependencies,
+    proposal,
+    parts,
     intent,
     adherence,
     models,
@@ -103,6 +112,8 @@ export default function Show({
             (event.type === 'resync' && round.evaluation_status === 'generating')
         ) {
             router.reload({ only: ['round', 'requests'] });
+        } else if (event.type === 'titles' || (event.type === 'resync' && round.titles_status === 'generating')) {
+            router.reload({ only: ['round', 'parts'] });
         }
     });
 
@@ -127,6 +138,8 @@ export default function Show({
         step: pending ?? steps[0],
         label: started ? (pending ? 'Continuar a revisão' : 'Rever o roteiro') : 'Começar a revisão',
     };
+
+    const minutesLeft = minutesOf(steps.filter((step) => step.decision === 'pending'));
 
     const title = reviewTitle(review);
     const isPatch = isPatchOnly(review);
@@ -348,14 +361,26 @@ export default function Show({
                                 {round.status === 'in_review' && steps.length > 0 && (
                                     <p className="text-fg-muted tabular-nums">
                                         {plural(steps.length, 'passo', 'passos')}
+                                        {round.estimated_minutes !== null && (
+                                            <span title="Pelo tempo que você costuma levar em passos parecidos">
+                                                {' · '}cerca de {formatMinutes(round.estimated_minutes)}
+                                                {started && minutesLeft !== null && (
+                                                    <>, faltam {formatMinutes(minutesLeft)}</>
+                                                )}
+                                            </span>
+                                        )}
                                     </p>
                                 )}
                             </div>
+
+                            <ReviewSplit review={review} round={round} steps={steps} proposal={proposal} />
 
                             <ReviewScript
                                 reviewId={review.id}
                                 status={round.status}
                                 steps={steps}
+                                parts={parts}
+                                isNaming={round.titles_status === 'generating'}
                                 dependencies={dependencies}
                                 isPatch={isPatch}
                             />

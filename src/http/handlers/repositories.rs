@@ -1,11 +1,11 @@
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 
 use crate::actions;
 use crate::git::LocalRepository;
-use crate::models::Repository;
+use crate::models::{Repository, RepositorySettings};
 
 #[laravel::input(fills = Repository)]
 #[validate(anyone)]
@@ -25,6 +25,8 @@ pub struct RepositoryForm {
         max_length(255).message("A branch pode ter no máximo :max caracteres.")
     )]
     pub default_branch: String,
+    /// Kept as they are when the form leaves them out, as the one that registers does.
+    pub settings: Sometimes<RepositorySettings>,
 }
 
 pub async fn index() -> laravel::Result<Page> {

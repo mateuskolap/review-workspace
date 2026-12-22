@@ -87,8 +87,8 @@ Status possíveis: `pendente`, `em andamento`, `em revisão` (PR aberto), `concl
 | T14 | Convenções do projeto e aba de skills | T13 | concluída | #24 |
 | T15 | Fechamento da rodada e envio do lote | T12, T13 | concluída | #25 |
 | T16 | Rodadas seguintes: delta e pedidos atendidos | T15 | concluída | #26 |
-| T17 | Origem `.patch` (modo só patch) | T16, T08 | em revisão | #27 |
-| T18 | Mudanças grandes: estimativa e divisão em partes | T16 | pendente | — |
+| T17 | Origem `.patch` (modo só patch) | T16, T08 | concluída | #27 |
+| T18 | Mudanças grandes: estimativa e divisão em partes | T16 | em revisão | #28 |
 | T19 | Histórico por repositório e acabamento da v1 | T14, T17, T18 | pendente | — |
 
 As dependências permitem alguma flexibilidade de ordem: T07–T09 e T10–T11 só dependem do núcleo. Ainda assim, **execute uma tarefa por vez, na ordem da tabela**, salvo instrução do usuário.

@@ -5,24 +5,30 @@ import { cx } from '@/classes';
 import EmptyState from '@/components/EmptyState';
 import DependsOn from '@/components/DependsOn';
 import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
+import PartHeading from '@/components/PartHeading';
 import Pill from '@/components/Pill';
 import Working from '@/components/Working';
 import { decisions } from '@/decisions';
 import { useArrival } from '@/hooks/useArrival';
 import { useVirtualRows } from '@/hooks/useVirtualRows';
+import { scriptRows } from '@/parts';
 import { changeTypes, dependenciesOf, estimateHeight, isCollapsed, kindLabel, plural } from '@/steps';
-import type { Dependencies, RoundStatus, Step } from '@/types/models';
+import type { Dependencies, RoundPart, RoundStatus, Step } from '@/types/models';
 
 interface Props {
     reviewId: number;
     status: RoundStatus;
     steps: Step[];
+    /** Empty when the round is a single script. */
+    parts: RoundPart[];
+    /** Whether the AI is naming the parts. */
+    isNaming: boolean;
     dependencies: Dependencies;
     /** Whether the change is a patch, which doesn't depend on the repository's folder. */
     isPatch: boolean;
 }
 
-export default function ReviewScript({ reviewId, status, steps, dependencies, isPatch }: Props) {
+export default function ReviewScript({ reviewId, status, steps, parts, isNaming, dependencies, isPatch }: Props) {
     const isArriving = useArrival(status === 'analyzing');
 
     if (status === 'analyzing') {
@@ -61,20 +67,40 @@ export default function ReviewScript({ reviewId, status, steps, dependencies, is
         return <EmptyState title="Nenhum passo na revisão" />;
     }
 
-    return <Script reviewId={reviewId} steps={steps} dependencies={dependencies} isArriving={isArriving} />;
+    return (
+        <Script
+            // Dividing the script, or putting it back together, makes another list, with other heights...
+            key={parts[0]?.id}
+            reviewId={reviewId}
+            steps={steps}
+            parts={parts}
+            isNaming={isNaming}
+            dependencies={dependencies}
+            isArriving={isArriving}
+        />
+    );
 }
 
 function Script({
     reviewId,
     steps,
+    parts,
+    isNaming,
     dependencies,
     isArriving,
 }: Omit<Props, 'status' | 'isPatch'> & { isArriving: boolean }) {
+    const rows = scriptRows(steps, parts);
     const list = useVirtualRows({
-        count: steps.length,
-        id: `script:${steps[0]?.round_id}`,
+        count: rows.length,
+        id: `script:${steps[0]?.round_id}:${parts[0]?.id}`,
         estimate: (index, width) => {
-            const { id, symbol_name: name, file_path: path } = steps[index];
+            const entry = rows[index];
+
+            if ('part' in entry) {
+                return 64;
+            }
+
+            const { id, symbol_name: name, file_path: path } = entry.step;
             // The other columns, gaps and padding take the rest of the width: more once there is room for the
             // decisions in words, which the container query measures without the list's padding...
             const others = width - 12 < 768 ? 376 : 496;
@@ -88,7 +114,7 @@ function Script({
             // The kind over the number of lines is the least a row takes...
             return Math.max(height, 64);
         },
-        keyOf: (index) => steps[index].id,
+        keyOf: (index) => rows[index].key,
         padding: 6,
     });
 
@@ -100,7 +126,22 @@ function Script({
             className={cx('@container', isArriving && 'arrive sheen')}
         >
             {list.rows.map((row) => {
-                const step = steps[row.index];
+                const entry = rows[row.index];
+
+                if ('part' in entry) {
+                    return (
+                        <GroupedListItem key={entry.key} ref={list.measure} data-index={row.index}>
+                            <PartHeading
+                                part={entry.part}
+                                steps={entry.steps}
+                                isNaming={isNaming}
+                                className="px-4 pt-4 pb-3"
+                            />
+                        </GroupedListItem>
+                    );
+                }
+
+                const step = entry.step;
                 const change = changeTypes[step.change_type];
                 const decision = decisions[step.decision];
                 const used = dependenciesOf(step, steps, dependencies);
@@ -110,7 +151,7 @@ function Script({
                         key={step.id}
                         ref={list.measure}
                         data-index={row.index}
-                        aria-posinset={row.index + 1}
+                        aria-posinset={entry.index + 1}
                         aria-setsize={steps.length}
                         className={cx(isCollapsed(step) && 'text-fg-muted')}
                     >
