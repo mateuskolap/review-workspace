@@ -44,6 +44,8 @@ pub struct ReviewRound {
     pub titles_error: Option<String>,
     /// When dividing the round, or going back, last gave its steps other numbers.
     pub numbered_at: Option<Timestamp>,
+    /// The step the reviewer last opened while the round was in review, where they go on from; none until they open one.
+    pub last_step_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

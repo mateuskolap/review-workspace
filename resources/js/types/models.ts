@@ -94,6 +94,8 @@ export interface ReviewRound {
     titles_status: 'generating' | 'ready' | 'failed' | null;
     /** Why the parts have no titles. */
     titles_error: string | null;
+    /** The step the reviewer last opened while the round was in review; null until they open one. */
+    last_step_id: number | null;
     created_at: string;
     updated_at: string;
 }

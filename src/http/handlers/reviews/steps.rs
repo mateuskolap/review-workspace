@@ -1,4 +1,5 @@
 use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
 
 use crate::agents::{Agent, ClaudeCode};
 use crate::models::{ChangeRequest, ConventionFinding, Review, ReviewRound, RoundStatus, Step};
@@ -9,8 +10,14 @@ pub mod explanation;
 pub mod messages;
 pub mod time;
 
-pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
-    let round = round_of(&review, &step).await?;
+pub async fn show(mut review: Review, step: Step, request: Request) -> laravel::Result<Page> {
+    let mut round = round_of(&review, &step).await?;
+
+    // A page in another tab reads itself again when something changes, which doesn't mean the reviewer went there...
+    if request.header("x-inertia-partial-data").is_none() {
+        actions::rounds::remember_step(&mut round, &step).await?;
+    }
+
     review.load(Review::repository).await?;
 
     let rounds = actions::rounds::summaries(review.id).await?;
