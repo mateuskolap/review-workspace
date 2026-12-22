@@ -14,9 +14,11 @@ pub fn routes(route: &mut Router) {
     resource!(reviews::{index, create, store, show});
 
     resource!(reviews::events::{index});
+    resource!(reviews::messages::{store});
 
     resource!(reviews::steps::{show});
     resource!(reviews::steps::explanation::{store}).single();
+    resource!(reviews::steps::messages::{store});
     resource!(reviews::steps::decision::{update}).single();
     resource!(reviews::steps::time::{update}).single();
 

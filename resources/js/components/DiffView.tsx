@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type DiffHunk, type DiffLine, highlight, languageOf, parseDiff, splitFiles } from '@/highlight';
 import type { FileView } from '@/types/models';
@@ -23,7 +23,8 @@ const rows: Record<DiffLine['kind'], string> = {
 
 const signs: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−', note: '' };
 
-export default function DiffView({ diff, files: whole, filePath, language, fill = false }: Props) {
+/** Memoized, as a long file is costly to draw and most of what changes on the page is outside it. */
+export default memo(function DiffView({ diff, files: whole, filePath, language, fill = false }: Props) {
     if (whole && whole.length > 0) {
         return whole.length === 1 ? (
             <WholeFile file={whole[0]} language={language} fill={fill} />
@@ -60,7 +61,7 @@ export default function DiffView({ diff, files: whole, filePath, language, fill 
             ))}
         </div>
     );
-}
+});
 
 function DiffBlock({ diff, filePath, language }: Props) {
     const hunks = useMemo(() => parseDiff(diff), [diff]);

@@ -187,6 +187,8 @@ export async function highlight(hunks: DiffHunk[], language: string | null): Pro
         lang: language,
         themes: { light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' },
         defaultColor: false,
+        // A minified line has tens of thousands of tokens, too many to draw, and nobody reads it: it stays plain...
+        tokenizeMaxLineLength: 2000,
     } as const;
 
     return hunks.map((hunk) => {

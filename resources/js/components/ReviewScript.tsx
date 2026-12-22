@@ -7,7 +7,8 @@ import DependsOn from '@/components/DependsOn';
 import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
 import Pill from '@/components/Pill';
 import { decisions } from '@/decisions';
-import { changeTypes, dependenciesOf, isCollapsed, kindLabel, plural } from '@/steps';
+import { useVirtualRows } from '@/hooks/useVirtualRows';
+import { changeTypes, dependenciesOf, estimateHeight, isCollapsed, kindLabel, plural } from '@/steps';
 import type { Dependencies, RoundStatus, Step } from '@/types/models';
 
 interface Props {
@@ -45,15 +46,46 @@ export default function ReviewScript({ reviewId, status, steps, dependencies }: 
         return <EmptyState title="Nenhum passo na revisão" />;
     }
 
+    return <Script reviewId={reviewId} steps={steps} dependencies={dependencies} />;
+}
+
+function Script({ reviewId, steps, dependencies }: Omit<Props, 'status'>) {
+    const list = useVirtualRows({
+        count: steps.length,
+        id: `script:${steps[0]?.round_id}`,
+        estimate: (index, width) => {
+            const { id, symbol_name: name, file_path: path } = steps[index];
+            // The other columns, gaps and padding take 600 px of the width...
+            const height = estimateHeight(
+                name ? [name, path] : [path],
+                width - 600,
+                name ? 26 : 24,
+                !!dependencies[id],
+            );
+
+            return Math.max(height, 48);
+        },
+        keyOf: (index) => steps[index].id,
+        padding: 6,
+    });
+
     return (
-        <GroupedList as="ol">
-            {steps.map((step) => {
+        <GroupedList as="ol" ref={list.ref} style={list.style}>
+            {list.rows.map((row) => {
+                const step = steps[row.index];
                 const change = changeTypes[step.change_type];
                 const decision = decisions[step.decision];
                 const used = dependenciesOf(step, steps, dependencies);
 
                 return (
-                    <GroupedListItem key={step.id} className={cx(isCollapsed(step) && 'text-fg-muted')}>
+                    <GroupedListItem
+                        key={step.id}
+                        ref={list.measure}
+                        data-index={row.index}
+                        aria-posinset={row.index + 1}
+                        aria-setsize={steps.length}
+                        className={cx(isCollapsed(step) && 'text-fg-muted')}
+                    >
                         <div className={cx(rowClasses, pressable, 'relative')}>
                             <span className="w-7 shrink-0 text-right font-mono text-code text-fg-muted tabular-nums">
                                 {step.position}

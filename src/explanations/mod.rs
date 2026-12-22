@@ -12,9 +12,10 @@ use crate::actions;
 use crate::agents::{self, Agent, AgentFailed, ClaudeCode, Permissions, Task};
 use crate::git::CommitFiles;
 use crate::jobs::ExplainStep;
-use crate::models::{Explanation, ExplanationStatus, Repository, Review, ReviewRound, RunPurpose, Step};
+use crate::models::{Explanation, ExplanationStatus, Repository, Review, ReviewRound, RunPurpose, Step, StepKind};
+pub use prompt::change_label;
 
-/// Whether `model` is one the reviewer may pick for explanations.
+/// Whether `model` is one the reviewer may pick for the AI's tasks.
 pub fn offers(model: &str) -> bool {
     ClaudeCode::configured()
         .models()
@@ -77,7 +78,17 @@ pub async fn fail(mut step: Step, message: impl Into<String>) -> laravel::Result
     Ok(())
 }
 
-async fn generate(step: &Step, model: &str) -> laravel::Result<Explanation> {
+/// A step as the agent is told about it, for its explanation and for its chat.
+pub struct StepContext {
+    pub review: Review,
+    pub repository: Repository,
+    pub head_ref: String,
+    /// What changed, what the step depends on, its diff, and the code around it.
+    pub description: String,
+    blocks: Vec<prompt::Block>,
+}
+
+pub async fn context_of(step: &Step) -> laravel::Result<StepContext> {
     let round = ReviewRound::find_or_fail(step.round_id).await?;
     let review = Review::find_or_fail(round.review_id).await?;
     let repository = Repository::find_or_fail(review.repository_id).await?;
@@ -86,8 +97,21 @@ async fn generate(step: &Step, model: &str) -> laravel::Result<Explanation> {
         return Err(laravel::Error::msg("the round has no commits to read the code from"));
     };
 
-    let files = step.file_diffs();
-    let (diff, blocks) = prompt::labeled_diff(&files);
+    // A generated file's diff can be huge and says little, so the agent only learns how to read it...
+    let (files, diff, blocks) = if step.kind == StepKind::Generated {
+        let command = format!("git diff {base_ref} {head_ref} -- {}\n", step.file_path);
+
+        (
+            Vec::new(),
+            format!("Arquivo gerado, com o diff omitido. Para ler:\n{command}"),
+            Vec::new(),
+        )
+    } else {
+        let files = step.file_diffs();
+        let (diff, blocks) = prompt::labeled_diff(&files);
+
+        (files, diff, blocks)
+    };
 
     let root = PathBuf::from(&repository.path);
     let (base, head) = (base_ref.clone(), head_ref.clone());
@@ -116,9 +140,28 @@ async fn generate(step: &Step, model: &str) -> laravel::Result<Explanation> {
         surroundings: prompt::surroundings(&files, &versions),
         dependencies: explained_dependencies(step).await?,
     };
+    let description = prompt::describe(&context, &diff, &blocks);
+
+    Ok(StepContext {
+        review,
+        repository,
+        head_ref,
+        description,
+        blocks,
+    })
+}
+
+async fn generate(step: &Step, model: &str) -> laravel::Result<Explanation> {
+    let StepContext {
+        review,
+        repository,
+        head_ref,
+        description,
+        blocks,
+    } = context_of(step).await?;
 
     let task = Task::new(
-        prompt::prompt(&context, &diff, &blocks),
+        prompt::prompt(step, &head_ref, &description),
         &repository.path,
         Permissions::ReadAndCommands,
     )

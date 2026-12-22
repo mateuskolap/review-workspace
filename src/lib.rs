@@ -2,6 +2,7 @@ pub mod actions;
 pub mod agents;
 pub mod analysis;
 mod app;
+pub mod chat;
 pub mod config;
 mod console;
 pub mod events;

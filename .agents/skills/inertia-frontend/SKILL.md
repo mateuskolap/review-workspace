@@ -44,7 +44,7 @@ Put reusable components in `resources/js/components/`, layouts in `resources/js/
 
 ## Liquid Glass
 
-The controls move like the [Liquid Glass](https://liquidglass.onemorethink.dev/docs) kit, copied verbatim into `resources/js/components/liquid-glass/` (excluded from lint and format), but the look is deliberately quiet: flat at rest, alive when used (decision 57 in `docs/spec.md`). Its own skill lives in the kit's repository (`skills/liquid-glass`); these are the rules this app follows:
+The controls move like the [Liquid Glass](https://liquidglass.onemorethink.dev/docs) kit, copied verbatim into `resources/js/components/liquid-glass/` (excluded from lint and format), but the look is deliberately quiet: flat at rest, alive when used (decision 63 in `docs/spec.md`). Its own skill lives in the kit's repository (`skills/liquid-glass`); these are the rules this app follows:
 
 - Never edit the kit's files. Customize only through what it exports: props, `className`, `--glass-tint`, and `GlassLayer`. To update it, copy the new version over the folder and keep `@ui-sdk/core` and `@ui-sdk/react` pinned to the version it asks for.
 - The intensity lives in one file, `resources/js/glass.ts`: `controlGlass` for buttons, groups, and fields, `surfaceGlass` for dialogs and toasts, and the strength of a press's flash. Never tune the optics in a component, and never use a kit control that does not take these values (`GlassButton`, `GlassButtonGroup`, `GlassSelect`, `GlassDropdownMenu`): they come at full strength.

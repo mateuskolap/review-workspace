@@ -243,16 +243,13 @@ pub fn explanation(output: Value, blocks: &[Block], model: &str) -> Option<Expla
     })
 }
 
-/// The request to explain a step, in the reviewer's language so the answer comes in it too.
-pub fn prompt(context: &Context<'_>, diff: &str, blocks: &[Block]) -> String {
+/// What the agent needs to know about a step, whatever it is asked about it: what changed, what the step depends on,
+/// its diff, and the code around it.
+pub fn describe(context: &Context<'_>, diff: &str, blocks: &[Block]) -> String {
     let step = context.step;
     let head = short(context.head_ref);
     let base = short(context.base_ref);
-    let mut prompt = String::from(
-        "Você está ajudando uma pessoa a revisar uma mudança de código feita por um agente de IA. A revisão segue \
-         um roteiro: um passo por símbolo alterado, em ordem de dependência. Explique o passo abaixo para quem \
-         revisa.\n\n## O passo\n\n",
-    );
+    let mut prompt = String::from("## O passo\n\n");
 
     match &step.symbol_name {
         Some(name) => {
@@ -351,6 +348,17 @@ pub fn prompt(context: &Context<'_>, diff: &str, blocks: &[Block]) -> String {
         );
     }
 
+    prompt
+}
+
+/// The request to explain a step, in the reviewer's language so the answer comes in it too.
+pub fn prompt(step: &Step, head_ref: &str, description: &str) -> String {
+    let mut prompt = format!(
+        "Você está ajudando uma pessoa a revisar uma mudança de código feita por um agente de IA. A revisão segue \
+         um roteiro: um passo por símbolo alterado, em ordem de dependência. Explique o passo abaixo para quem \
+         revisa.\n\n{description}"
+    );
+
     let _ = write!(
         prompt,
         "\n## O que responder\n\n\
@@ -368,8 +376,8 @@ pub fn prompt(context: &Context<'_>, diff: &str, blocks: &[Block]) -> String {
          deles para entender a mudança. A pasta de trabalho é o repositório revisado, mas pode estar em outro \
          commit; o código revisado é o do commit {head}, e outro arquivo nessa versão se lê com \
          `git show {head}:<caminho>`. Não altere nenhum arquivo.\n",
-        length = Size::of(context.step).guide(context.step.lines_changed),
-        head = context.head_ref
+        length = Size::of(step).guide(step.lines_changed),
+        head = head_ref
     );
 
     prompt
@@ -437,7 +445,8 @@ impl Size {
     }
 }
 
-fn change_label(change: ChangeType) -> &'static str {
+/// What happened to a step's code, as the AI is told.
+pub fn change_label(change: ChangeType) -> &'static str {
     match change {
         ChangeType::Added => "criado",
         ChangeType::Modified => "alterado",

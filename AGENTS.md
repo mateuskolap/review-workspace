@@ -16,6 +16,7 @@ It is a full-stack Laravel for Rust application with an Inertia + React 19 + Typ
 - `src/events/` & `src/listeners/` — Application events and listeners.
 - `src/analysis/` — Static analysis of a round's diff into review steps (a `Language` per supported language).
 - `src/git/` — Read-only access to the reviewed repositories (branches, snapshots, diffs, files at a commit).
+- `src/chat/` — The reviewer's conversations with the AI, about a step or the whole review.
 - `src/jobs/` — Queued jobs, such as the analysis of a round.
 - `database/migrations/` — Database migrations.
 - `resources/js/pages/` — Inertia React page components.

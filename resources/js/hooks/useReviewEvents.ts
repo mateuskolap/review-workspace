@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
 
-import type { ExplanationStatus, RoundStatus } from '@/types/models';
+import type { ExplanationStatus, Message, RoundStatus } from '@/types/models';
 
 /** Something that changed in a review, as the server pushes it. */
 export type ReviewEvent =
     | { type: 'round'; round_id: number; status: RoundStatus }
     | { type: 'explanation'; step_id: number; status: ExplanationStatus | null }
+    /** A message arrived in the chat of a step, or of the whole review (no step), or an answer grew or ended. */
+    | { type: 'message'; step_id: number | null; message: Message }
     /** Events may have been missed, so the page should read its data again. */
     | { type: 'resync' };
 

@@ -1,8 +1,6 @@
 import { CircleAlert, RotateCw, Sparkles } from 'lucide-react';
 
 import BaseButton from '@/components/BaseButton';
-import BaseField from '@/components/BaseField';
-import BaseSelect from '@/components/BaseSelect';
 import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
 import Pill from '@/components/Pill';
@@ -12,9 +10,6 @@ interface Props {
     step: Step;
     explanation: Explanation | null;
     models: AgentModel[];
-    /** The model the next explanation will use. */
-    model: string;
-    onModelChange: (model: string) => void;
     /** Explanations are asked for only while the round is open. */
     canRequest: boolean;
     requesting: boolean;
@@ -22,16 +17,7 @@ interface Props {
 }
 
 /** The AI's explanation of the step, made only when the reviewer asks for it. */
-export default function StepExplanation({
-    step,
-    explanation,
-    models,
-    model,
-    onModelChange,
-    canRequest,
-    requesting,
-    onRequest,
-}: Props) {
+export default function StepExplanation({ step, explanation, models, canRequest, requesting, onRequest }: Props) {
     if (step.kind === 'generated' || step.kind === 'moved') {
         return (
             <EmptyState
@@ -52,27 +38,6 @@ export default function StepExplanation({
     return (
         <div className="flex flex-col gap-4">
             <h2 className="font-semibold text-fg">Explicação</h2>
-
-            {canRequest && status !== 'generating' && (
-                <BaseField label="Modelo da IA">
-                    {(control) => (
-                        <BaseSelect
-                            {...control}
-                            value={labelOf(model) ?? ''}
-                            onChange={(label) => {
-                                const picked = models.find((candidate) => candidate.label === label);
-
-                                if (picked) {
-                                    onModelChange(picked.id);
-                                }
-                            }}
-                            options={models.map((candidate) => candidate.label)}
-                            placeholder="Escolha um modelo"
-                            searchable={false}
-                        />
-                    )}
-                </BaseField>
-            )}
 
             {status === null && (
                 <EmptyState

@@ -1,11 +1,14 @@
+use std::collections::HashMap;
 use std::path::Path;
 
+use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::validation::invalid;
+use serde::Serialize;
 
 use crate::git::{Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
-use crate::models::{Repository, Review, ReviewRound, RoundStatus, Source, SourceType};
+use crate::models::{Decision, Repository, Review, ReviewRound, RoundStatus, Source, SourceType};
 
 /// Opens a review of what `head` changed since it diverged from `base`, with round 1 holding the snapshot of
 /// that change, which a job then analyzes into steps. Branches that can't be compared, or that already have a review
@@ -73,4 +76,38 @@ pub async fn open(repository: &Repository, base: &str, head: &str) -> laravel::R
     AnalyzeRound { round }.dispatch().await?;
 
     Ok(review)
+}
+
+/// How far the reviewer is in a review's latest round.
+#[derive(db::FromRow, Serialize)]
+pub struct Progress {
+    #[serde(skip)]
+    review_id: u64,
+    status: RoundStatus,
+    /// The steps with any decision, which is every step that is not pending.
+    decided: u64,
+    steps: u64,
+}
+
+/// The progress of each review, by its id, counted in the database because a round's diffs can be large.
+pub async fn progress(reviews: &[Review]) -> laravel::Result<HashMap<u64, Progress>> {
+    let ids: Vec<u64> = reviews.iter().map(|review| review.id).collect();
+    let pending = Decision::Pending;
+
+    let rounds = db::table("review_rounds as r")
+        .left_join("steps as s", col("s.round_id").eq(col("r.id")))
+        .filter(col("r.review_id").is_in(&ids))
+        .select((
+            "r.review_id",
+            "r.status",
+            db::raw!("count(case when s.decision <> {pending} then 1 end)").alias("decided"),
+            col("s.id").count().alias("steps"),
+        ))
+        .group_by(["r.id", "r.review_id", "r.status", "r.number"])
+        .order_by("r.number")
+        .get::<Progress>()
+        .await?;
+
+    // In order of number, so the latest round of each review is the one that stays...
+    Ok(rounds.into_iter().map(|round| (round.review_id, round)).collect())
 }
