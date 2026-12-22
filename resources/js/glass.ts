@@ -1,4 +1,4 @@
-import { GLOW, GLOW_SMALL } from '@/components/liquid-glass/engine';
+import { COHESION, GLOW, GLOW_SMALL } from '@/components/liquid-glass/engine';
 import type { GlassOptics } from '@/components/liquid-glass/glass-layer';
 
 /*
@@ -39,3 +39,7 @@ export const surfaceGlass = {
 // its own strength it turns a flat capsule almost white in the dark theme.
 GLOW.amount = 0.9;
 GLOW_SMALL.amount = 0.9;
+
+// Buttons closer than 6px melt into one body, whatever they sit on: a field of a dialog melted into the button of the
+// page right behind it, and lost a piece of its edge. The panel keeps its controls further apart than that anyway.
+COHESION.on = false;
