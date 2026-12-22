@@ -505,7 +505,7 @@ async fn a_review_is_not_deleted_while_something_works_on_it(app: Application) -
         .create()
         .await?;
 
-    for review_id in [analyzing.review_id, comparing.review_id, conversation.review_id] {
+    for review_id in [analyzing.review_id, conversation.review_id] {
         app.delete(format!("/reviews/{review_id}"))
             .from("/reviews")
             .await
@@ -519,8 +519,8 @@ async fn a_review_is_not_deleted_while_something_works_on_it(app: Application) -
     })
     .await?;
 
-    // The script may take the AI long to explain, so that doesn't hold the review...
-    for review_id in [conversation.review_id, explaining.review_id] {
+    // What the AI does on its own as a review opens takes long, so that doesn't hold the review...
+    for review_id in [conversation.review_id, comparing.review_id, explaining.review_id] {
         app.delete(format!("/reviews/{review_id}"))
             .await
             .assert_redirect_to_route(reviews::index, ());

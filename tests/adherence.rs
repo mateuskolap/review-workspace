@@ -1,7 +1,8 @@
 mod support;
 
+use app::adherence;
 use app::http::handlers::reviews;
-use app::jobs::AnalyzeAdherence;
+use app::jobs::{AnalyzeAdherence, AnalyzeRound};
 use app::models::{
     Adherence, AdherenceNote, AdherenceStatus, Intent, Repository, Request, Review, ReviewRound, RoundStatus, Source,
     SourceType, Step, StepKind,
@@ -78,6 +79,52 @@ fn argument(process: &Invocation, flag: &str) -> Option<String> {
     arguments.find(|argument| argument == flag)?;
 
     arguments.next().map(Into::into)
+}
+
+#[laravel::test]
+async fn the_adherence_is_analyzed_once_the_script_is_ready(app: Application) -> laravel::Result<()> {
+    let git = GitRepository::new().await;
+    let (mut review, mut round, _) = open_review(&git).await?;
+    let base_ref = git.rev_parse("HEAD").await;
+    git.commit_files("Add the cart", &[("src/cart.rs", "pub struct Cart;\n")])
+        .await;
+    let head_ref = git.rev_parse("HEAD").await;
+    let queue = queue::fake();
+    update!(round { base_ref, head_ref }).await?;
+
+    let analysis = || AnalyzeRound {
+        round: round.clone(),
+        model: "haiku".to_owned(),
+    };
+
+    app.job(analysis()).await.assert_succeeded();
+
+    queue.assert_pushed_where::<AnalyzeAdherence>(|job| job.round.id == round.id && job.model == "haiku");
+    assert_eq!(
+        ReviewRound::find_or_fail(round.id).await?.adherence_status,
+        Some(AdherenceStatus::Generating)
+    );
+
+    // Without a session of the agent, nobody knows what was asked for...
+    update!(review { intent: None::<Intent> }).await?;
+    app.job(analysis()).await.assert_succeeded();
+
+    queue.assert_pushed_times::<AnalyzeAdherence>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_analysis_stops_quietly_when_its_review_is_deleted(_app: Application) -> laravel::Result<()> {
+    let git = GitRepository::new().await;
+    let (review, round, _) = open_review(&git).await?;
+    review.delete().await?;
+
+    adherence::analyze(round, "sonnet").await?;
+
+    assert_eq!(ReviewRound::query().count().await?, 0);
+
+    Ok(())
 }
 
 #[laravel::test]

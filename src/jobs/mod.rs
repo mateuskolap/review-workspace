@@ -3,7 +3,8 @@ use laravel::queue::{Queueable, job};
 use crate::models::{Message, ReviewRound, Step};
 use crate::{actions, adherence, chat, explanations};
 
-/// Builds the review script of a round from its diff, in the background, and starts explaining it with `model`.
+/// Builds the review script of a round from its diff, in the background. Then `model` starts comparing the change with
+/// what was asked for, and explaining the script.
 #[derive(Queueable)]
 pub struct AnalyzeRound {
     pub round: ReviewRound,
@@ -17,6 +18,10 @@ impl AnalyzeRound {
         actions::rounds::analyze(self.round).await?;
 
         // The script is ready to review with or without the AI...
+        if let Err(error) = adherence::start(round_id, &self.model).await {
+            tracing::error!(round = round_id, %error, "the adherence could not start being analyzed");
+        }
+
         if let Err(error) = explanations::explain_script(round_id, &self.model, 0).await {
             tracing::error!(round = round_id, %error, "the script could not start being explained");
         }
@@ -97,7 +102,7 @@ impl AnswerMessage {
     }
 }
 
-/// Compares a round's change with what was asked for, with the model the reviewer picked.
+/// Compares a round's change with what was asked for.
 #[derive(Queueable)]
 pub struct AnalyzeAdherence {
     pub round: ReviewRound,

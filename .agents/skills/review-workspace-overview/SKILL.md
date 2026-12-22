@@ -30,7 +30,7 @@ With agent-driven development, writing code stopped being the bottleneck; **revi
 
 - **Deterministic order, AI narrative.** Static analysis (tree-sitter) orders the script; the AI explains it, it never decides the sequence.
 - **The AI never edits during a review.** It reads and runs commands (such as tests), but every change goes through the batch. Code never shifts under the reviewer.
-- **Intent is part of the review.** The prompt and plan behind the change are imported from the agent's session, to check that what was built is what was asked.
+- **Intent is part of the review.** The prompt and plan behind the change are imported from the agent's session, to check that what was built is what was asked. The AI makes that comparison as soon as the script is ready.
 - **The reviewed project's conventions are law.** The AI always reads the reviewed repository's `AGENTS.md`/`CLAUDE.md` and skills and flags violations.
 - **Local and single-user.** Everything runs on the user's machine with their local AI CLIs; no third-party AI APIs, nothing published to external services (GitHub is read-only).
 - **Only committed code is reviewed.** Uncommitted changes are left out, with a warning.
