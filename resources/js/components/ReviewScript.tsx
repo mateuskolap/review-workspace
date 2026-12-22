@@ -55,22 +55,25 @@ function Script({ reviewId, steps, dependencies }: Omit<Props, 'status'>) {
         id: `script:${steps[0]?.round_id}`,
         estimate: (index, width) => {
             const { id, symbol_name: name, file_path: path } = steps[index];
-            // The other columns, gaps and padding take 600 px of the width...
+            // The other columns, gaps and padding take the rest of the width: more once there is room for the
+            // decisions in words, which the container query measures without the list's padding...
+            const others = width - 12 < 768 ? 376 : 496;
             const height = estimateHeight(
                 name ? [name, path] : [path],
-                width - 600,
+                width - others,
                 name ? 26 : 24,
                 !!dependencies[id],
             );
 
-            return Math.max(height, 48);
+            // The kind over the number of lines is the least a row takes...
+            return Math.max(height, 64);
         },
         keyOf: (index) => steps[index].id,
         padding: 6,
     });
 
     return (
-        <GroupedList as="ol" ref={list.ref} style={list.style}>
+        <GroupedList as="ol" ref={list.ref} style={list.style} className="@container">
             {list.rows.map((row) => {
                 const step = steps[row.index];
                 const change = changeTypes[step.change_type];
@@ -110,13 +113,16 @@ function Script({ reviewId, steps, dependencies }: Omit<Props, 'status'>) {
                                 </Link>
                                 <DependsOn reviewId={reviewId} used={used} />
                             </span>
-                            <Pill className="w-28 justify-center font-normal">{kindLabel(step)}</Pill>
-                            <span className="w-24 shrink-0 text-right text-fg-muted tabular-nums">
-                                {plural(step.lines_changed, 'linha', 'linhas')}
+                            <span className="flex w-28 shrink-0 flex-col text-right text-sm text-fg-muted">
+                                <span>{kindLabel(step)}</span>
+                                <span className="tabular-nums">{plural(step.lines_changed, 'linha', 'linhas')}</span>
                             </span>
-                            <span className={cx('flex w-32 shrink-0 items-center gap-1.5', decision.text)}>
+                            <span
+                                title={decision.label}
+                                className={cx('flex shrink-0 items-center gap-1.5 @3xl:w-34', decision.text)}
+                            >
                                 <decision.icon aria-hidden="true" />
-                                {decision.label}
+                                <span className="sr-only @3xl:not-sr-only">{decision.label}</span>
                             </span>
                         </div>
                     </GroupedListItem>
