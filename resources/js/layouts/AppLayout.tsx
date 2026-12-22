@@ -12,6 +12,7 @@ import { GlassToaster } from '@/components/liquid-glass/glass-toast';
 import ReviewDialog from '@/components/ReviewDialog';
 import ShortcutsDialog from '@/components/ShortcutsDialog';
 import { surfaceGlass } from '@/glass';
+import { useTheme } from '@/hooks/useAppearance';
 import { ReviewDialogContext } from '@/hooks/useReviewDialog';
 import { useShortcutKeys, useShortcuts } from '@/hooks/useShortcuts';
 import { useSidebar } from '@/hooks/useSidebar';
@@ -23,6 +24,7 @@ const sidebarKey = { key: 'b', mod: true };
 export default function AppLayout({ children }: { children: ReactNode }) {
     const page = usePage();
     const sidebar = useSidebar();
+    const theme = useTheme();
     const [isAppearanceOpen, setAppearanceOpen] = useState(false);
     const [isPaletteOpen, setPaletteOpen] = useState(false);
     const [isHelpOpen, setHelpOpen] = useState(false);
@@ -107,6 +109,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         {/* The page in view wears the same lens as the tabs, and the lens travels to the next one. */}
                         <nav aria-label="Navegação principal" className="px-3">
                             <GlassTabs
+                                // The lens reads its colours as it starts, so a new theme starts another...
+                                key={theme}
                                 aria-label="Páginas do painel"
                                 orientation="vertical"
                                 value={current}

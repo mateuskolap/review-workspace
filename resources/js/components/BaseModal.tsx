@@ -23,8 +23,8 @@ interface Props {
     /** Keeps the title for screen readers only, for panes that lay out their own top, such as the command palette. */
     bare?: boolean;
     /**
-     * Scrolls the content when it is taller than the screen. A short form turns it off: the glass of its controls
-     * spreads past them to draw its bend, and a scrolling box would count that spread as overflow.
+     * Scrolls the content when it is taller than the screen. A short form turns it off: the scrolling box clips the
+     * glass of the controls at its edges, which spreads past them to draw its bend.
      */
     scrollable?: boolean;
     /** The answers, written Cancel first: BaseModalClose parts. */
@@ -63,12 +63,15 @@ export default function BaseModal({
                         {description}
                     </GlassDialogDescription>
                 )}
-                {/* The glass of a control spreads past it to draw its bend, so only the vertical overflow may scroll. */}
-                {children && (
-                    <div className={cx(scrollable && '-mx-[22px] min-h-0 overflow-x-hidden overflow-y-auto px-[22px]')}>
-                        {children}
-                    </div>
-                )}
+                {children &&
+                    (scrollable ? (
+                        <div className="-mx-[22px] min-h-0 overflow-y-auto">
+                            {/* Clipped, as the glass of a control is drawn past its edges and would count as content to scroll. */}
+                            <div className="overflow-clip px-[22px]">{children}</div>
+                        </div>
+                    ) : (
+                        <div>{children}</div>
+                    ))}
                 {footer && <GlassDialogFooter>{footer}</GlassDialogFooter>}
             </GlassDialogContent>
         </GlassDialog>
