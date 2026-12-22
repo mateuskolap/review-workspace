@@ -1,5 +1,7 @@
 mod agent_run;
 mod change_request;
+mod conversation;
+mod message;
 mod repository;
 mod review;
 mod review_round;
@@ -9,6 +11,8 @@ mod user;
 
 pub use agent_run::{AgentRun, AgentRunFactory, RunPurpose, RunStatus};
 pub use change_request::{ChangeRequest, ChangeRequestFactory, RequestKind, RequestStatus};
+pub use conversation::{Conversation, ConversationFactory};
+pub use message::{Message, MessageFactory, MessageRole, MessageStatus, ToolStatus, ToolUse};
 pub use repository::{Repository, RepositoryFactory};
 pub use review::{Review, ReviewFactory, ReviewStatus, Source, SourceType};
 pub use review_round::{ReviewRound, ReviewRoundFactory, RoundStatus};

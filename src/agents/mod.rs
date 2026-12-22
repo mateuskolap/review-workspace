@@ -7,7 +7,7 @@ mod slots;
 
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use claude_code::ClaudeCode;
@@ -93,6 +93,23 @@ pub enum AgentEvent {
     Finished(Finish),
 }
 
+/// What a tool call did, in terms every agent shares.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Activity {
+    pub kind: ActivityKind,
+    /// The command, the file, what was searched for, or the tool's name for any other.
+    pub detail: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityKind {
+    Command,
+    Read,
+    Search,
+    Other,
+}
+
 /// How a run ended, as the agent reported it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Finish {
@@ -127,6 +144,9 @@ pub trait Agent {
 
     /// The models the reviewer can pick, the default first.
     fn models(&self) -> &'static [Model];
+
+    /// What a call to one of the agent's tools did.
+    fn activity(&self, tool: &str, input: &Value) -> Activity;
 }
 
 /// Turns the agent's output into events. It may keep state between lines.

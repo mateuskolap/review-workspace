@@ -8,6 +8,7 @@ use crate::git::{LocalRepository, diff};
 use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
 
 pub mod events;
+pub mod messages;
 pub mod steps;
 
 #[laravel::query]
