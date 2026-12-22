@@ -1,15 +1,22 @@
 [package]
 name = "review-workspace"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+default-run = "review-workspace"
 
 # Keep `app` as the library name when renaming the package.
 [lib]
 name = "app"
 
+# What the downloadable package starts: it runs the server and the queue worker together.
+[[bin]]
+name = "launcher"
+path = "src/launcher.rs"
+
 [dependencies]
+dunce = "1"
 gix = { version = "0.91", default-features = false, features = ["sha1", "revision"] }
 laravel-rust = { version = "0.4", features = ["database-sqlite"] }
 mimalloc = "0.1"
@@ -18,13 +25,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 similar = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 tracing = "0.1"
 tree-sitter = "0.27"
 tree-sitter-html = "0.23"
 tree-sitter-php = "0.25"
 tree-sitter-rust = "0.24"
 tree-sitter-typescript = "0.23"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]
