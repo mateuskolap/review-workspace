@@ -11,6 +11,7 @@ import IconTile from '@/components/IconTile';
 import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGroup';
 import PageHeader from '@/components/PageHeader';
 import ProgressBar from '@/components/ProgressBar';
+import Spinner from '@/components/Spinner';
 import { formatDateTime } from '@/format';
 import { useReviewDialog } from '@/hooks/useReviewDialog';
 import { useShortcuts } from '@/hooks/useShortcuts';
@@ -52,7 +53,12 @@ function groupByRepository(reviews: Review[]): Group[] {
 /** Where the latest round is: its share of decided steps, or why it has none to decide yet. */
 function RoundProgress({ progress }: { progress?: ReviewProgress }) {
     if (progress?.status === 'analyzing') {
-        return <span className="text-fg-muted">Analisando…</span>;
+        return (
+            <span className="flex items-center gap-2 text-fg-muted">
+                <Spinner className="text-accent" />
+                <span className="shimmer">Analisando…</span>
+            </span>
+        );
     }
 
     if (progress?.status === 'failed') {

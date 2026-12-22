@@ -23,6 +23,7 @@ import { type ReactNode, type Ref, useState } from 'react';
 
 import { cx } from '@/classes';
 import { GlassLayer } from '@/components/liquid-glass/glass-layer';
+import Spinner from '@/components/Spinner';
 import { controlGlass } from '@/glass';
 import { search } from '@/search';
 
@@ -34,6 +35,8 @@ interface Props {
     /** Submits the value with a form post under this name. */
     name?: string;
     disabled?: boolean;
+    /** Its options are still on their way, which the placeholder says; nothing to pick until then. */
+    loading?: boolean;
     /** Shows a search field over the options. Leave it out for a short list, where it only gets in the way. */
     searchable?: boolean;
     searchPlaceholder?: string;
@@ -48,7 +51,7 @@ interface Props {
 }
 
 const triggerClass =
-    'control flex h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-full px-4 text-left text-fg select-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger';
+    'control flex h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-full px-4 text-left text-fg select-none disabled:cursor-not-allowed disabled:not-aria-busy:opacity-50 aria-invalid:border-danger';
 
 const contentClass = 'menu-surface w-(--anchor-width)';
 
@@ -65,6 +68,7 @@ export default function BaseSelect({
     placeholder,
     name,
     disabled = false,
+    loading = false,
     searchable = true,
     searchPlaceholder = 'Buscar…',
     renderOption = (option) => option,
@@ -75,6 +79,11 @@ export default function BaseSelect({
     const [query, setQuery] = useState('');
     const [button, setButton] = useState<HTMLButtonElement | null>(null);
 
+    const indicator = loading ? (
+        <Spinner className="text-accent" />
+    ) : (
+        <ChevronDown className="shrink-0 text-fg-subtle" aria-hidden="true" />
+    );
     const results = search(options, query, (option) => option);
 
     if (!searchable) {
@@ -82,21 +91,31 @@ export default function BaseSelect({
             <Select
                 value={value === '' ? null : value}
                 onValueChange={(next: unknown) => typeof next === 'string' && onChange(next)}
-                disabled={disabled}
+                disabled={disabled || loading}
                 name={name}
             >
-                <SelectTrigger {...attributes} ref={ref} data-glass-host="" className={cx(triggerClass, className)}>
+                <SelectTrigger
+                    {...attributes}
+                    aria-busy={loading || undefined}
+                    ref={ref}
+                    data-glass-host=""
+                    className={cx(triggerClass, className)}
+                >
                     <GlassLayer material="tinted" optics={controlGlass} />
                     <SelectValue>
                         {(state: { label: string }) =>
                             state.label ? (
                                 <span className="truncate">{state.label}</span>
                             ) : (
-                                <span className="truncate font-sans text-base text-fg-subtle">{placeholder}</span>
+                                <span
+                                    className={cx('truncate font-sans text-base text-fg-subtle', loading && 'shimmer')}
+                                >
+                                    {placeholder}
+                                </span>
                             )
                         }
                     </SelectValue>
-                    <ChevronDown className="shrink-0 text-fg-subtle" aria-hidden="true" />
+                    {indicator}
                 </SelectTrigger>
 
                 <SelectContent sideOffset={8} className={contentClass}>
@@ -125,11 +144,12 @@ export default function BaseSelect({
             autoHighlight="always"
             onOpenChange={(open) => open && setQuery('')}
             onOpenChangeComplete={(open) => !open && button?.focus()}
-            disabled={disabled}
+            disabled={disabled || loading}
             name={name}
         >
             <ComboboxTrigger
                 {...attributes}
+                aria-busy={loading || undefined}
                 ref={(element: HTMLButtonElement | null) => {
                     setButton(element);
 
@@ -148,11 +168,13 @@ export default function BaseSelect({
                         state.label ? (
                             <span className="truncate">{state.label}</span>
                         ) : (
-                            <span className="truncate font-sans text-base text-fg-subtle">{placeholder}</span>
+                            <span className={cx('truncate font-sans text-base text-fg-subtle', loading && 'shimmer')}>
+                                {placeholder}
+                            </span>
                         )
                     }
                 </ComboboxValue>
-                <ChevronDown className="shrink-0 text-fg-subtle" aria-hidden="true" />
+                {indicator}
             </ComboboxTrigger>
 
             <ComboboxContent anchor={button} sideOffset={8} className={contentClass}>

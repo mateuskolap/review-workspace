@@ -1,7 +1,8 @@
-import { ChevronRight, CircleAlert, CircleX, FileText, LoaderCircle, Search, Terminal, Wrench } from 'lucide-react';
+import { ChevronRight, CircleAlert, CircleX, FileText, Search, Terminal, Wrench } from 'lucide-react';
 
 import { cx } from '@/classes';
 import Markdown from '@/components/Markdown';
+import Spinner from '@/components/Spinner';
 import type { AgentModel, Message, ToolUse } from '@/types/models';
 
 interface Props {
@@ -50,8 +51,10 @@ function Answer({ message, model }: { message: Message; model: string | null }) 
 
             {isGenerating && !isRunningTool && (
                 <p className="flex items-center gap-2 text-fg-muted">
-                    <LoaderCircle className="animate-spin text-accent motion-reduce:animate-none" aria-hidden="true" />
-                    {message.content || message.events.length ? 'Escrevendo…' : 'Pensando…'}
+                    <Spinner className="text-accent" />
+                    <span className="shimmer">
+                        {message.content || message.events.length ? 'Escrevendo…' : 'Pensando…'}
+                    </span>
                 </p>
             )}
 
@@ -99,18 +102,15 @@ function Tool({ event, isAnswering }: { event: ToolUse; isAnswering: boolean }) 
     const isRunning = event.status === 'running' && isAnswering;
     const isFailed = event.status === 'failed';
     const tool = tools[event.kind];
-    const Icon = isRunning ? LoaderCircle : isFailed ? CircleX : tool.icon;
+    const Icon = isFailed ? CircleX : tool.icon;
 
     const summary = (
         <>
-            <Icon
-                className={cx(
-                    'mt-0.5 shrink-0',
-                    isRunning && 'animate-spin text-accent motion-reduce:animate-none',
-                    isFailed && 'text-danger',
-                )}
-                aria-hidden="true"
-            />
+            {isRunning ? (
+                <Spinner className="mt-0.5 text-accent" />
+            ) : (
+                <Icon className={cx('mt-0.5 shrink-0', isFailed && 'text-danger')} aria-hidden="true" />
+            )}
             <span className="line-clamp-3 min-w-0 flex-1 break-words group-open:line-clamp-none" title={event.detail}>
                 {isRunning ? tool.running : tool.done}{' '}
                 <code className="font-mono text-code break-all text-fg">{event.detail}</code>

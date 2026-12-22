@@ -9,6 +9,7 @@ import {
     GlassDialogFooter,
     GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
+import Spinner from '@/components/Spinner';
 import { surfaceGlass } from '@/glass';
 
 interface Props {
@@ -83,9 +84,41 @@ const answers = {
     secondary: 'bg-fill-strong! text-fg! hover:bg-fill-hover!',
 };
 
-type CloseProps = Omit<ComponentProps<typeof GlassDialogClose>, 'variant'> & { variant?: keyof typeof answers };
+type CloseProps = Omit<ComponentProps<typeof GlassDialogClose>, 'variant' | 'children'> & {
+    children: ReactNode;
+    variant?: keyof typeof answers;
+    /** The form it submits is on its way to the server. */
+    loading?: boolean;
+};
 
 /** An answer at the foot of the dialog, in the colours and the height of the page's buttons. */
-export function BaseModalClose({ variant = 'secondary', className, ...props }: CloseProps) {
-    return <GlassDialogClose className={cx('h-10! text-base! font-medium!', answers[variant], className)} {...props} />;
+export function BaseModalClose({
+    variant = 'secondary',
+    loading = false,
+    disabled,
+    className,
+    children,
+    ...props
+}: CloseProps) {
+    const content = (isWaiting: boolean) =>
+        isWaiting ? (
+            <span className="inline-flex items-center gap-2">
+                <Spinner />
+                {children}
+            </span>
+        ) : (
+            children
+        );
+
+    return (
+        <GlassDialogClose
+            className={cx('h-10! text-base! font-medium!', answers[variant], className)}
+            disabled={disabled || loading}
+            aria-busy={loading || undefined}
+            {...props}
+        >
+            {/* The kit's submit is a plain button, which knows nothing of an action of its own... */}
+            {props.type === 'submit' ? content(loading) : ({ pending }) => content(loading || pending)}
+        </GlassDialogClose>
+    );
 }

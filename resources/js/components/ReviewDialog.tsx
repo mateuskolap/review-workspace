@@ -238,7 +238,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                 variant="primary"
                                 type="submit"
                                 {...{ form: formId }}
-                                disabled={form.processing || areBranchesDisabled || isSearching}
+                                loading={form.processing}
+                                disabled={areBranchesDisabled || isSearching}
                             >
                                 {form.processing ? 'Abrindo…' : 'Abrir revisão'}
                             </BaseModalClose>
@@ -278,7 +279,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                     value={repositoryLabel}
                                     onChange={choose}
                                     options={[...labels.keys()]}
-                                    placeholder={offer ? 'Escolha um repositório' : 'Carregando…'}
+                                    loading={!offer && !hasFailed}
+                                    placeholder={offer || hasFailed ? 'Escolha um repositório' : 'Carregando…'}
                                     searchPlaceholder="Buscar repositório…"
                                     renderOption={(option) => (
                                         <span className="flex min-w-0 items-baseline gap-2">
@@ -304,6 +306,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                         value={form.data.base}
                                         onChange={(base) => form.setData('base', base)}
                                         className={cx(form.data.base !== '' && 'font-mono text-code')}
+                                        loading={reading.processing}
                                         disabled={areBranchesDisabled}
                                         options={branches}
                                         placeholder={branchPlaceholder}
@@ -325,6 +328,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                         value={form.data.head}
                                         onChange={(head) => form.setData('head', head)}
                                         className={cx(form.data.head !== '' && 'font-mono text-code')}
+                                        loading={reading.processing}
                                         disabled={areBranchesDisabled}
                                         options={branches}
                                         placeholder={branchPlaceholder}
@@ -343,7 +347,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                     onChange={(label) =>
                                         form.setData('session_id', sessionLabels.get(label)?.id ?? null)
                                     }
-                                    disabled={!found || isSearching || found.sessions.length === 0}
+                                    loading={isSearching}
+                                    disabled={!found || found.sessions.length === 0}
                                     options={[noSession, ...sessionLabels.keys()]}
                                     placeholder={isSearching ? 'Procurando a sessão…' : 'Escolha as branches primeiro'}
                                     searchPlaceholder="Buscar sessão…"
@@ -381,7 +386,8 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                         )
                                     }
                                     options={models.map((candidate) => candidate.label)}
-                                    placeholder="Carregando…"
+                                    loading={!offer && !hasFailed}
+                                    placeholder={offer || hasFailed ? 'Escolha um modelo' : 'Carregando…'}
                                     searchable={false}
                                 />
                             )}

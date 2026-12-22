@@ -5,6 +5,7 @@ import EmptyState from '@/components/EmptyState';
 import KeyboardKey from '@/components/KeyboardKey';
 import Pill from '@/components/Pill';
 import Prose from '@/components/Prose';
+import Working from '@/components/Working';
 import type { AgentModel, ChangeNote, Explanation, Step } from '@/types/models';
 
 interface Props {
@@ -51,7 +52,7 @@ export default function StepExplanation({ step, explanation, models, canRequest,
                     }
                 >
                     {canRequest && (
-                        <BaseButton variant="primary" icon={<Sparkles />} disabled={requesting} onClick={onRequest}>
+                        <BaseButton variant="primary" icon={<Sparkles />} loading={requesting} onClick={onRequest}>
                             Explicar
                             <KeyboardKey>e</KeyboardKey>
                         </BaseButton>
@@ -66,7 +67,7 @@ export default function StepExplanation({ step, explanation, models, canRequest,
                     description="A IA explica os passos na ordem do roteiro. Se quiser este antes, peça agora."
                 >
                     {canRequest && (
-                        <BaseButton variant="primary" icon={<Sparkles />} disabled={requesting} onClick={onRequest}>
+                        <BaseButton variant="primary" icon={<Sparkles />} loading={requesting} onClick={onRequest}>
                             Explicar agora
                             <KeyboardKey>e</KeyboardKey>
                         </BaseButton>
@@ -75,10 +76,16 @@ export default function StepExplanation({ step, explanation, models, canRequest,
             )}
 
             {status === 'generating' && (
-                <EmptyState
+                <Working
+                    card
                     icon={Sparkles}
-                    title="Gerando a explicação…"
-                    description="A tela se atualiza sozinha quando ela ficar pronta."
+                    title="Explicando o passo"
+                    description="Lendo o código e conferindo as convenções."
+                    outline={[
+                        ['w-full', 'w-11/12', 'w-3/5'],
+                        ['w-2/5', 'w-full', 'w-4/5'],
+                        ['w-1/3', 'w-full', 'w-2/3'],
+                    ]}
                 />
             )}
 
@@ -96,12 +103,7 @@ export default function StepExplanation({ step, explanation, models, canRequest,
                         </div>
                     </div>
                     {canRequest && (
-                        <BaseButton
-                            className="self-start"
-                            icon={<RotateCw />}
-                            disabled={requesting}
-                            onClick={onRequest}
-                        >
+                        <BaseButton className="self-start" icon={<RotateCw />} loading={requesting} onClick={onRequest}>
                             Tentar de novo
                         </BaseButton>
                     )}
@@ -118,7 +120,7 @@ export default function StepExplanation({ step, explanation, models, canRequest,
                                 variant="ghost"
                                 size="sm"
                                 icon={<RotateCw />}
-                                disabled={requesting}
+                                loading={requesting}
                                 onClick={onRequest}
                             >
                                 Explicar de novo

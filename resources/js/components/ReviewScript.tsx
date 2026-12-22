@@ -1,11 +1,12 @@
 import { Link } from '@inertiajs/react';
-import { LoaderCircle, TriangleAlert } from 'lucide-react';
+import { ListTree, TriangleAlert } from 'lucide-react';
 
 import { cx } from '@/classes';
 import EmptyState from '@/components/EmptyState';
 import DependsOn from '@/components/DependsOn';
 import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
 import Pill from '@/components/Pill';
+import Working from '@/components/Working';
 import { decisions } from '@/decisions';
 import { useVirtualRows } from '@/hooks/useVirtualRows';
 import { changeTypes, dependenciesOf, estimateHeight, isCollapsed, kindLabel, plural } from '@/steps';
@@ -21,10 +22,17 @@ interface Props {
 export default function ReviewScript({ reviewId, status, steps, dependencies }: Props) {
     if (status === 'analyzing') {
         return (
-            <div role="status" className="flex items-center gap-3 rounded-card bg-fill px-5 py-6 text-fg-muted">
-                <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
-                Analisando a mudança e montando o roteiro…
-            </div>
+            <Working
+                card
+                icon={ListTree}
+                title="Montando o roteiro"
+                description="Analisando a mudança e o que depende de quê."
+                outline={[
+                    ['w-2/5', 'w-3/5'],
+                    ['w-1/3', 'w-1/2'],
+                    ['w-1/2', 'w-2/3'],
+                ]}
+            />
         );
     }
 

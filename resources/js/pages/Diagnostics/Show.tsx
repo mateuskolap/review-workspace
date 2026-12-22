@@ -1,11 +1,12 @@
 import { Head, router } from '@inertiajs/react';
-import { LoaderCircle, Play } from 'lucide-react';
+import { Bot, Play } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import BaseButton from '@/components/BaseButton';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import PageHeader from '@/components/PageHeader';
 import Pill, { type PillTone } from '@/components/Pill';
+import Working from '@/components/Working';
 import { formatDateTime } from '@/format';
 import type { AgentRun, RunStatus } from '@/types/models';
 
@@ -118,21 +119,24 @@ export default function Show({ installation, max_concurrent_runs, test_run }: Pr
                         </div>
                         <BaseButton
                             variant="primary"
-                            disabled={isTesting || !installation.installed}
-                            icon={
-                                isTesting ? (
-                                    <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
-                                ) : (
-                                    <Play />
-                                )
-                            }
+                            loading={isTesting}
+                            disabled={!installation.installed}
+                            icon={<Play />}
                             onClick={runTest}
                         >
                             {isTesting ? 'Executando…' : 'Executar teste'}
                         </BaseButton>
                     </div>
 
-                    {test_run ? (
+                    {isTesting ? (
+                        <Working
+                            card
+                            icon={Bot}
+                            title="Esperando o agente responder"
+                            description="Pode levar alguns segundos."
+                            outline={[['w-1/2', 'w-2/3', 'w-2/5']]}
+                        />
+                    ) : test_run ? (
                         <TestRun run={test_run} />
                     ) : (
                         <p className="rounded-card bg-fill px-5 py-4 text-fg-muted">Nenhum teste executado ainda.</p>

@@ -1,9 +1,10 @@
-import { ArrowUp, ListChecks, LoaderCircle, SquareCode } from 'lucide-react';
+import { ArrowUp, ListChecks, SquareCode } from 'lucide-react';
 import type { KeyboardEvent, RefObject } from 'react';
 
 import type { Chat } from '@/components/AiColumn';
 import BaseButton from '@/components/BaseButton';
 import ComposerSelect from '@/components/ComposerSelect';
+import Spinner from '@/components/Spinner';
 import type { AgentModel } from '@/types/models';
 
 interface Props {
@@ -116,13 +117,7 @@ export default function ChatComposer({
                                 type="submit"
                                 variant="primary"
                                 size="sm"
-                                icon={
-                                    isAnswering ? (
-                                        <LoaderCircle className="animate-spin motion-reduce:animate-none" />
-                                    ) : (
-                                        <ArrowUp />
-                                    )
-                                }
+                                icon={isAnswering ? <Spinner /> : <ArrowUp />}
                                 className="ml-auto"
                                 disabled={!canSend}
                                 aria-label="Enviar a pergunta"

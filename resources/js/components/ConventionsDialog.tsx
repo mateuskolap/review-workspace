@@ -1,5 +1,5 @@
 import { useHttp } from '@inertiajs/react';
-import { BookOpen, CircleAlert, LoaderCircle } from 'lucide-react';
+import { BookOpen, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { cx } from '@/classes';
@@ -7,6 +7,7 @@ import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import EmptyState from '@/components/EmptyState';
 import Markdown from '@/components/Markdown';
 import Pill from '@/components/Pill';
+import Working from '@/components/Working';
 import { pressable } from '@/components/GroupedList';
 import type { Convention } from '@/types/models';
 
@@ -83,10 +84,16 @@ export default function ConventionsDialog({ reviewId, open, onOpenChange, path =
                     description="Confira se a pasta do repositório ainda existe."
                 />
             ) : !list ? (
-                <p role="status" className="flex items-center justify-center gap-3 py-16 text-fg-muted">
-                    <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
-                    Lendo o repositório…
-                </p>
+                <Working
+                    card
+                    icon={BookOpen}
+                    title="Lendo o repositório"
+                    description="Buscando as instruções, as skills e os comandos."
+                    outline={[
+                        ['w-1/4', 'w-full', 'w-11/12', 'w-3/5'],
+                        ['w-1/3', 'w-full', 'w-4/5'],
+                    ]}
+                />
             ) : !picked ? (
                 <EmptyState
                     icon={BookOpen}

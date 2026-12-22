@@ -1,5 +1,5 @@
 import { useForm, useHttp } from '@inertiajs/react';
-import { FolderOpen, LoaderCircle } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
 import { cx } from '@/classes';
@@ -9,6 +9,7 @@ import BaseInput from '@/components/BaseInput';
 import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import BaseSelect from '@/components/BaseSelect';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import Spinner from '@/components/Spinner';
 import type { Repository } from '@/types/models';
 
 interface Inspection {
@@ -50,8 +51,11 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
         : inspection.processing
           ? 'Lendo o repositório…'
           : 'O caminho absoluto da raiz do repositório git. Digite ou escolha a pasta no explorador.';
-    const branchPlaceholder =
-        branches.length === 0 ? 'Informe o caminho para listar as branches' : 'Escolha uma branch';
+    const branchPlaceholder = inspection.processing
+        ? 'Lendo as branches…'
+        : branches.length === 0
+          ? 'Informe o caminho para listar as branches'
+          : 'Escolha uma branch';
 
     // Each opening starts from the repository as it is, or from an empty form.
     useEffect(() => {
@@ -158,7 +162,7 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
             footer={
                 <>
                     <BaseModalClose>Cancelar</BaseModalClose>
-                    <BaseModalClose variant="primary" type="submit" {...{ form: formId }} disabled={form.processing}>
+                    <BaseModalClose variant="primary" type="submit" {...{ form: formId }} loading={form.processing}>
                         {repository ? 'Salvar' : 'Cadastrar'}
                     </BaseModalClose>
                 </>
@@ -186,26 +190,16 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
                                 name="path"
                                 className="min-w-0 flex-1"
                                 inputClassName="font-mono text-code"
-                                end={
-                                    inspection.processing ? (
-                                        <LoaderCircle className="animate-spin text-fg-subtle" aria-hidden="true" />
-                                    ) : undefined
-                                }
+                                end={inspection.processing ? <Spinner className="text-accent" /> : undefined}
                                 placeholder="/home/você/projetos/meu-app"
                                 autoComplete="off"
                                 spellCheck="false"
                             />
                             <BaseButton
-                                icon={
-                                    picker.processing ? (
-                                        <LoaderCircle className="animate-spin" aria-hidden="true" />
-                                    ) : (
-                                        <FolderOpen aria-hidden="true" />
-                                    )
-                                }
+                                icon={<FolderOpen aria-hidden="true" />}
                                 aria-label="Escolher a pasta no explorador de arquivos"
                                 title="Escolher a pasta no explorador de arquivos"
-                                disabled={picker.processing}
+                                loading={picker.processing}
                                 onClick={() => void browse()}
                             />
                         </div>
@@ -241,6 +235,7 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
                             onChange={(branch) => form.setData('default_branch', branch)}
                             name="default_branch"
                             className={cx(form.data.default_branch !== '' && 'font-mono text-code')}
+                            loading={inspection.processing}
                             disabled={branches.length === 0}
                             options={branches}
                             placeholder={branchPlaceholder}
