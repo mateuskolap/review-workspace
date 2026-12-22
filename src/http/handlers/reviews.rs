@@ -2,9 +2,11 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::actions;
+use crate::agents::{Agent, ClaudeCode};
 use crate::git::diff;
 use crate::models::{Repository, Review, ReviewRound, ReviewStatus, Step};
 
+pub mod adherence;
 pub mod events;
 pub mod messages;
 pub mod steps;
@@ -84,9 +86,11 @@ pub async fn show(mut review: Review) -> laravel::Result<Page> {
     let steps = round.steps().order_by(Step::position).get().await?;
     let dependencies = actions::steps::dependencies(&steps).await?;
     let intent = review.intent.clone();
+    let adherence = round.adherence.clone();
+    let models = ClaudeCode::configured().models();
 
     Ok(inertia::render(
         "Reviews/Show",
-        props! { review, round, files, steps, dependencies, intent },
+        props! { review, round, files, steps, dependencies, intent, adherence, models },
     ))
 }

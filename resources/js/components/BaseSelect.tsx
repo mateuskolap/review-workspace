@@ -39,6 +39,8 @@ interface Props {
     searchPlaceholder?: string;
     renderOption?: (option: string) => ReactNode;
     id?: string;
+    /** Names the control when no label on the page does. */
+    'aria-label'?: string;
     'aria-describedby'?: string;
     'aria-invalid'?: boolean;
     className?: string;

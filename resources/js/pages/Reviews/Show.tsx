@@ -10,7 +10,16 @@ import ReviewScript from '@/components/ReviewScript';
 import { formatDateTime } from '@/format';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { plural } from '@/steps';
-import type { Dependencies, FileChange, Intent, Review, ReviewRound, Step } from '@/types/models';
+import type {
+    Adherence,
+    AgentModel,
+    Dependencies,
+    FileChange,
+    Intent,
+    Review,
+    ReviewRound,
+    Step,
+} from '@/types/models';
 
 interface Props {
     review: Review;
@@ -20,6 +29,8 @@ interface Props {
     dependencies: Dependencies;
     /** None when the review goes without the agent's session. */
     intent: Intent | null;
+    adherence: Adherence | null;
+    models: AgentModel[];
 }
 
 const statuses: Record<FileChange['status'], { label: string; tone: PillTone }> = {
@@ -45,13 +56,15 @@ function Path({ path }: { path: string }) {
     );
 }
 
-export default function Show({ review, round, files, steps, dependencies, intent }: Props) {
+export default function Show({ review, round, files, steps, dependencies, intent, adherence, models }: Props) {
     // The analysis runs in the background; the server says when the round's status changes, and the page then reads
     // the script. A connection that opens while the round is analyzing reads it too, as the analysis may have just
     // ended...
     useReviewEvents(review.id, (event) => {
         if (event.type === 'round' || (event.type === 'resync' && round.status === 'analyzing')) {
             router.reload({ only: ['round', 'steps', 'dependencies'] });
+        } else if (event.type === 'adherence' || (event.type === 'resync' && round.adherence_status === 'generating')) {
+            router.reload({ only: ['round', 'adherence'] });
         }
     });
 
@@ -153,7 +166,14 @@ export default function Show({ review, round, files, steps, dependencies, intent
                     </div>
                 )}
 
-                <ReviewIntent review={review} intent={intent} />
+                <ReviewIntent
+                    review={review}
+                    round={round}
+                    steps={steps}
+                    intent={intent}
+                    adherence={adherence}
+                    models={models}
+                />
 
                 <section aria-labelledby="changed-files">
                     <details className="group">

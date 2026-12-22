@@ -5,21 +5,26 @@ import { cx } from '@/classes';
 import { GroupedList, GroupedListItem } from '@/components/GroupedList';
 import Markdown from '@/components/Markdown';
 import Pill from '@/components/Pill';
+import ReviewAdherence from '@/components/ReviewAdherence';
 import { formatDateTime } from '@/format';
 import { plural } from '@/steps';
-import type { Intent, Review } from '@/types/models';
+import type { Adherence, AgentModel, Intent, Review, ReviewRound, Step } from '@/types/models';
 
 interface Props {
     review: Review;
+    round: ReviewRound;
+    steps: Step[];
     intent: Intent | null;
+    adherence: Adherence | null;
+    models: AgentModel[];
 }
 
 /** How many requests the page shows without being asked, and how long one may be before it is folded. */
 const FEW_REQUESTS = 3;
 const LONG_REQUEST = 400;
 
-/** What was asked for in the agent's session. */
-export default function ReviewIntent({ review, intent }: Props) {
+/** What was asked for in the agent's session, and how the change compares to it. */
+export default function ReviewIntent({ review, round, steps, intent, adherence, models }: Props) {
     return (
         <section className="flex flex-col gap-4" aria-labelledby="review-intent">
             <div className="flex flex-col gap-1">
@@ -73,6 +78,14 @@ export default function ReviewIntent({ review, intent }: Props) {
                             ))}
                         </div>
                     )}
+
+                    <ReviewAdherence
+                        reviewId={review.id}
+                        round={round}
+                        steps={steps}
+                        adherence={adherence}
+                        models={models}
+                    />
                 </>
             )}
         </section>

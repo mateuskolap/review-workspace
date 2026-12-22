@@ -65,8 +65,30 @@ export interface ReviewRound {
     head_ref: string | null;
     uncommitted_files: string[];
     status: RoundStatus;
+    /** Null until the reviewer asks to compare the change with what was asked for. */
+    adherence_status: AdherenceStatus | null;
+    /** Why the last comparison failed. */
+    adherence_error: string | null;
     created_at: string;
     updated_at: string;
+}
+
+export type AdherenceStatus = 'generating' | 'ready' | 'failed';
+
+/** The AI's comparison between what was asked and what was done. */
+export interface Adherence {
+    model: string;
+    summary: string;
+    not_done: AdherenceNote[];
+    not_asked: AdherenceNote[];
+    /** How many steps were too large for the AI to be shown their code. */
+    unseen_steps: number;
+}
+
+export interface AdherenceNote {
+    text: string;
+    /** The ids of the steps it is about. */
+    steps: number[];
 }
 
 /** How far the reviewer is in a review's latest round. */

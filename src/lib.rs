@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod adherence;
 pub mod agents;
 pub mod analysis;
 mod app;

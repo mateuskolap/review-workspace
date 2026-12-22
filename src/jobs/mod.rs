@@ -1,7 +1,7 @@
 use laravel::queue::{Queueable, job};
 
 use crate::models::{Message, ReviewRound, Step};
-use crate::{actions, chat, explanations};
+use crate::{actions, adherence, chat, explanations};
 
 /// Builds the review script of a round from its diff, in the background.
 #[derive(Queueable)]
@@ -59,5 +59,26 @@ impl AnswerMessage {
         tracing::error!(message = self.message.id, %error, "the question could not be answered");
 
         chat::fail(self.message, "A resposta foi interrompida antes de terminar.").await
+    }
+}
+
+/// Compares a round's change with what was asked for, with the model the reviewer picked.
+#[derive(Queueable)]
+pub struct AnalyzeAdherence {
+    pub round: ReviewRound,
+    pub model: String,
+}
+
+// As in the chats, the time limit is the agent's own...
+#[job(timeout = 1.hours())]
+impl AnalyzeAdherence {
+    async fn handle(self) -> laravel::Result<()> {
+        adherence::analyze(self.round, &self.model).await
+    }
+
+    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
+        tracing::error!(round = self.round.id, %error, "the adherence could not be analyzed");
+
+        adherence::fail(self.round, "A análise foi interrompida antes de terminar.").await
     }
 }
