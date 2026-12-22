@@ -172,7 +172,7 @@ Outras áreas do painel:
 - **Repositórios:** cadastro e lista dos repositórios locais. Ao sair do campo de caminho, o cadastro lê a pasta e sugere o nome e a branch padrão (decisões 10 a 12). Um botão ao lado do campo abre o explorador de arquivos do sistema para escolher a pasta (decisão 38).
 - **Nova revisão:** escolha da origem e vínculo com a sessão do agente, num diálogo sobre a página atual (decisão 64).
 - **Skills:** visualização (somente leitura) das skills e do `AGENTS.md` do repositório revisado. Destaca as skills que se aplicam ao passo atual e indica se o agente chegou a carregá-las na sessão.
-- **Intenção:** na página da revisão, os pedidos, o plano e as skills importados da sessão do agente, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido), pedida pelo revisor, com atalhos para os passos citados.
+- **Intenção:** na página da revisão, os pedidos, o plano e as skills importados da sessão do agente, com os pedidos e o plano recolhidos até o revisor abrir, e a análise de aderência (o que foi pedido e não feito, o que foi feito sem ser pedido), pedida pelo revisor, com atalhos para os passos citados.
 - **Resumo da rodada / lote:** o que vai para o agente, editável antes do envio.
 - **Histórico:** revisões anteriores por repositório, com rodadas, decisões e conversas.
 - **Aparência:** tema (sistema, claro ou escuro), fonte da interface (Inter, Geist ou a do sistema), fonte do código (JetBrains Mono, Fira Code ou a do sistema), tamanho do código (12 a 16 px) e ligaduras no código. As preferências ficam salvas no navegador.

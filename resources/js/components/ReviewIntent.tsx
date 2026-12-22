@@ -19,8 +19,7 @@ interface Props {
     models: AgentModel[];
 }
 
-/** How many requests the page shows without being asked, and how long one may be before it is folded. */
-const FEW_REQUESTS = 3;
+/** How long a request may be before it is cut, in characters. */
 const LONG_REQUEST = 400;
 
 /** What was asked for in the agent's session, and how the change compares to it. */
@@ -40,10 +39,7 @@ export default function ReviewIntent({ review, round, steps, intent, adherence, 
 
             {intent && (
                 <>
-                    <Fold
-                        title={plural(intent.requests.length, 'pedido', 'pedidos')}
-                        open={intent.requests.length <= FEW_REQUESTS}
-                    >
+                    <Fold title={plural(intent.requests.length, 'pedido', 'pedidos')}>
                         <GroupedList as="ol">
                             {intent.requests.map((request) => (
                                 <GroupedListItem key={request.sent_at} className="px-4 py-3">
@@ -92,9 +88,10 @@ export default function ReviewIntent({ review, round, steps, intent, adherence, 
     );
 }
 
-function Fold({ title, open = false, children }: { title: string; open?: boolean; children: ReactNode }) {
+/** Closed until the reviewer opens it, so what was asked never pushes the script down the page. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
     return (
-        <details className="group" open={open}>
+        <details className="group">
             <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-sm [&::-webkit-details-marker]:hidden">
                 <ChevronRight
                     className="shrink-0 text-fg-muted transition-transform group-open:rotate-90"
