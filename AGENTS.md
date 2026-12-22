@@ -19,7 +19,7 @@ It is a full-stack Laravel for Rust application with an Inertia + React 19 + Typ
 - `src/jobs/` — Queued jobs, such as the analysis of a round.
 - `database/migrations/` — Database migrations.
 - `resources/js/pages/` — Inertia React page components.
-- `resources/js/components/liquid-glass/` — The Liquid Glass kit, copied verbatim from its repository. Never edit it: customize through props, `className`, and `--glass-tint`.
+- `resources/js/components/liquid-glass/` — The Liquid Glass kit, copied verbatim from its repository. Never edit it: customize through what it exports, with the intensity set in `resources/js/glass.ts`.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 - `docs/spec.md` — Product specification: scope, flows, data model, and the decision log. Update it whenever a decision changes.
 - `docs/roadmap.md` — Implementation roadmap: v1 split into sequential tasks (T00–T19), the protocol every task agent follows, and the status table. When asked to execute a task, follow its protocol and do only that task.
