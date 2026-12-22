@@ -110,7 +110,9 @@ export default function AiColumn({
     }
 
     return (
-        <section aria-label="IA" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        // In a short or zoomed window the parts don't fit together: the messages keep a readable height and the column
+        // itself scrolls, instead of cutting them and the question off...
+        <section aria-label="IA" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
             <div className="flex shrink-0 flex-col gap-4 border-b border-border p-4">
                 <GlassButtonGroup className="w-full bg-raised text-fg" aria-label="Assunto da conversa com a IA">
                     {chats.map(({ value, label, key }) => (
@@ -153,7 +155,7 @@ export default function AiColumn({
 
             <div
                 ref={scroller}
-                className="relative flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4"
+                className="relative flex min-h-48 flex-1 flex-col gap-6 overflow-y-auto p-4"
                 onScroll={({ currentTarget: element }) => {
                     followsEnd.current = element.scrollHeight - element.scrollTop - element.clientHeight < END_MARGIN;
                 }}
@@ -178,7 +180,8 @@ export default function AiColumn({
             </div>
 
             <form
-                className="flex shrink-0 flex-col gap-2 border-t border-border p-4"
+                // Clipped, as the glass of its button is drawn past its edges and would leave the column a little to scroll...
+                className="flex shrink-0 flex-col gap-2 overflow-clip border-t border-border p-4"
                 onSubmit={(event) => {
                     event.preventDefault();
                     void send();
@@ -193,6 +196,7 @@ export default function AiColumn({
                             onChange={setDraft}
                             onKeyDown={onKeyDown}
                             rows={3}
+                            className="max-h-[40dvh]"
                             maxLength={10000}
                             placeholder={
                                 chat === 'step' ? 'Pergunte sobre este passo' : 'Pergunte sobre a revisão inteira'
