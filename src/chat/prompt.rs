@@ -1,11 +1,12 @@
 use std::fmt::Write;
 
-use crate::explanations::change_label;
+use crate::adherence::script;
+use crate::explanations::{PATCH_ONLY, change_label};
 use crate::models::{ConventionFinding, Message, MessageRole, Repository, Review, ReviewRound, Source, Step};
 use crate::sessions::TALKING;
 
 /// The message that opens the conversation about a step: `description` is the same the explanation gets.
-pub fn about_step(step: &Step, head_ref: &str, description: &str, findings: &[ConventionFinding]) -> String {
+pub fn about_step(step: &Step, head_ref: Option<&str>, description: &str, findings: &[ConventionFinding]) -> String {
     let mut prompt = format!(
         "{TALKING} A revisão \
          segue um roteiro: um passo por símbolo alterado, em ordem de dependência. A conversa é sobre o passo \
@@ -50,24 +51,25 @@ pub fn about_step(step: &Step, head_ref: &str, description: &str, findings: &[Co
 }
 
 /// The message that opens the conversation about the whole review: the script goes whole, and the code is a command
-/// away, since a large diff would cost a lot in a conversation that may not need it.
-pub fn about_review(
-    review: &Review,
-    repository: &Repository,
-    round: &ReviewRound,
-    steps: &[Step],
-    base_ref: &str,
-    head_ref: &str,
-) -> String {
-    let Source::Branches { base, head } = &review.source;
+/// away, since a large diff would cost a lot in a conversation that may not need it. A patch has no commits to read it
+/// from, so its code goes along.
+pub fn about_review(review: &Review, repository: &Repository, round: &ReviewRound, steps: &[Step]) -> String {
+    let change = match &review.source {
+        Source::Branches { base, head } => format!("a branch `{head}` contra a `{base}`"),
+        Source::Patch { name } => format!("um patch, \"{name}\""),
+    };
+    let commits = round
+        .commits()
+        .map(|(base_ref, head_ref)| format!("- Commits: de {base_ref} até {head_ref}\n"))
+        .unwrap_or_default();
     let mut prompt = format!(
         "{TALKING} A conversa \
          é sobre a revisão inteira.\n\n\
          ## A revisão\n\n\
          - Repositório: {}\n\
-         - Mudança: a branch `{head}` contra a `{base}`\n\
+         - Mudança: {change}\n\
          - Rodada: {}\n\
-         - Commits: de {base_ref} até {head_ref}\n\n\
+         {commits}\n\
          ## O roteiro\n\n\
          A mudança foi dividida em passos, um por símbolo alterado, em ordem de dependência. A pessoa conhece os \
          passos pelo número.\n\n",
@@ -99,28 +101,43 @@ pub fn about_review(
         prompt.push('\n');
     }
 
-    let _ = write!(
-        prompt,
-        "\n## O código\n\n\
-         O diff não está aqui. Leia o que precisar para responder:\n\n\
-         - a mudança inteira: `git diff {base_ref} {head_ref}`\n\
-         - um arquivo da mudança: `git diff {base_ref} {head_ref} -- <caminho>`\n\
-         - um arquivo como ficou: `git show {head_ref}:<caminho>`\n"
-    );
-    prompt.push_str(&rules(head_ref));
+    prompt.push_str("\n## O código\n\n");
+
+    let _ = match round.commits() {
+        Some((base_ref, head_ref)) => write!(
+            prompt,
+            "O diff não está aqui. Leia o que precisar para responder:\n\n\
+             - a mudança inteira: `git diff {base_ref} {head_ref}`\n\
+             - um arquivo da mudança: `git diff {base_ref} {head_ref} -- <caminho>`\n\
+             - um arquivo como ficou: `git show {head_ref}:<caminho>`\n"
+        ),
+        None => write!(
+            prompt,
+            "O que o patch muda, passo a passo. Passos movidos e gerados vão sem o código.\n{}",
+            script(steps).0
+        ),
+    };
+    prompt.push_str(&rules(round.head_ref.as_deref()));
 
     prompt
 }
 
-fn rules(head_ref: &str) -> String {
+fn rules(head_ref: Option<&str>) -> String {
+    let code = match head_ref {
+        Some(head_ref) => format!(
+            "Você pode ler arquivos e rodar comandos, como os testes. A pasta de trabalho é o repositório revisado, mas \
+             pode estar em outro commit; o código revisado é o do commit {head_ref}, e um arquivo nessa versão se lê com \
+             `git show {head_ref}:<caminho>`. Se rodar testes com a pasta em outro commit, avise."
+        ),
+        None => format!("{PATCH_ONLY} Se a resposta depender disso, diga que o patch não mostra."),
+    };
+
     format!(
         "\n## Como conversar\n\n\
          - Não altere nada: nem arquivos, nem o git (commit, checkout, stash...), nem por comandos de shell. O código \
          não pode mudar durante a revisão. Se a pessoa pedir uma correção, diga o que você mudaria e que ela pode \
          registrar isso com \"Pedir alteração\" no passo; os pedidos vão juntos para o agente no fim da rodada.\n\
-         - Você pode ler arquivos e rodar comandos, como os testes. A pasta de trabalho é o repositório revisado, mas \
-         pode estar em outro commit; o código revisado é o do commit {head_ref}, e um arquivo nessa versão se lê com \
-         `git show {head_ref}:<caminho>`. Se rodar testes com a pasta em outro commit, avise.\n\
+         - {code}\n\
          - Responda em português do Brasil, direto ao ponto e no tamanho que a pergunta pede.\n\
          - Use Markdown simples (parágrafos, listas, crases e blocos de código), sem títulos nem tabelas: a resposta \
          aparece numa coluna estreita.\n"

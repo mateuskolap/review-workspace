@@ -5,7 +5,7 @@ use self::steps::explanation::OfferedModel;
 use crate::agents::{Agent, ClaudeCode};
 use crate::explanations;
 use crate::git::diff;
-use crate::models::{Repository, Review, ReviewStatus, RoundStatus, Step};
+use crate::models::{Repository, Review, ReviewStatus, RoundStatus, SourceType, Step};
 use crate::requests;
 use crate::{actions, batch as deliveries};
 
@@ -41,16 +41,28 @@ pub struct NewReview {
         exists(Repository::id).message("Este repositório não está cadastrado.")
     )]
     pub repository_id: u64,
+    /// Two branches when none.
+    #[validate(one_of([SourceType::Branches, SourceType::Patch]))]
+    pub source_type: Option<SourceType>,
     #[validate(
-        required.message("Escolha a branch base."),
+        required_unless(source_type, SourceType::Patch).message("Escolha a branch base."),
         max_length(255).message("A branch pode ter no máximo :max caracteres.")
     )]
-    pub base: String,
+    pub base: Option<String>,
     #[validate(
-        required.message("Escolha a branch de origem."),
+        required_unless(source_type, SourceType::Patch).message("Escolha a branch de origem."),
         max_length(255).message("A branch pode ter no máximo :max caracteres.")
     )]
-    pub head: String,
+    pub head: Option<String>,
+    /// The text of the `.patch` file.
+    #[validate(required_if(source_type, SourceType::Patch).message("Escolha um arquivo ou cole o patch."))]
+    pub patch: Option<String>,
+    /// What a review of a patch is called.
+    #[validate(
+        required_if(source_type, SourceType::Patch).message("Dê um nome à revisão."),
+        max_length(255).message("O nome pode ter no máximo :max caracteres.")
+    )]
+    pub name: Option<String>,
     /// The agent's session that made the change; none to go on without it.
     pub session_id: Option<String>,
     /// The model that explains the steps; the agent's default when none.
@@ -88,7 +100,19 @@ pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page
 pub async fn store(Valid(form): Valid<NewReview>) -> laravel::Result<Redirect> {
     let repository = Repository::find_or_fail(form.repository_id).await?;
     let model = form.model.as_deref().unwrap_or(explanations::default_model());
-    let review = actions::reviews::open(&repository, &form.base, &form.head, form.session_id.as_deref(), model).await?;
+    let session_id = form.session_id.as_deref();
+    let review = match form.source_type {
+        Some(SourceType::Patch) => {
+            let (patch, name) = (form.patch.unwrap_or_default(), form.name.unwrap_or_default());
+
+            actions::reviews::open_patch(&repository, &patch, &name, session_id, model).await?
+        }
+        _ => {
+            let (base, head) = (form.base.unwrap_or_default(), form.head.unwrap_or_default());
+
+            actions::reviews::open(&repository, &base, &head, session_id, model).await?
+        }
+    };
 
     Ok(redirect!(show, &review))
 }

@@ -7,6 +7,7 @@ use crate::agents::{Agent, ClaudeCode, Model};
 use crate::git::LocalRepository;
 use crate::models::Repository;
 
+pub mod patch;
 pub mod sessions;
 
 #[laravel::query]

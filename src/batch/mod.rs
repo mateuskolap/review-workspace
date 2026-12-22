@@ -40,9 +40,12 @@ pub struct Destination {
 }
 
 impl Destination {
-    pub async fn of(review: &Review, repository: &Repository) -> Self {
+    /// None in a review of a patch, as nobody knows which branch it goes in: the reviewer takes the batch to the agent.
+    pub async fn of(review: &Review, repository: &Repository) -> Option<Self> {
         let root = Path::new(&repository.path);
-        let Source::Branches { head, .. } = &review.source;
+        let Source::Branches { head, .. } = &review.source else {
+            return None;
+        };
         let branch = git::checkout_name(root, head);
         let folder = git::checkout_of(root, &branch);
 
@@ -55,17 +58,17 @@ impl Destination {
             None => Vec::new(),
         };
 
-        Self {
+        Some(Self {
             current_branch: git::current_branch(root),
             branch,
             folder,
             uncommitted_files,
-        }
+        })
     }
 }
 
 /// The text of the batch, for the reviewer to edit before it goes.
-pub fn compose(round: &ReviewRound, requests: &[Asked], destination: &Destination) -> String {
+pub fn compose(round: &ReviewRound, requests: &[Asked], destination: Option<&Destination>) -> String {
     prompt::batch(round, requests, destination)
 }
 
@@ -82,7 +85,7 @@ pub async fn send(
     let destination = Destination::of(review, &repository).await;
 
     if !by_hand {
-        check(review, &destination)?;
+        check(review, destination.as_ref())?;
     }
 
     refuse_undecided(&round).await?;
@@ -144,7 +147,7 @@ pub async fn ask_to_commit(review: &Review, round: &ReviewRound) -> laravel::Res
     let repository = Repository::find_or_fail(review.repository_id).await?;
     let destination = Destination::of(review, &repository).await;
 
-    check(review, &destination)?;
+    let destination = check(review, destination.as_ref())?;
 
     if destination.uncommitted_files.is_empty() {
         invalid!(batch => "Não há mais alterações sem commit.");
@@ -154,7 +157,7 @@ pub async fn ask_to_commit(review: &Review, round: &ReviewRound) -> laravel::Res
         laravel::abort!(409, "O lote desta rodada ainda não foi enviado.");
     };
 
-    let body = prompt::commit(&destination, &last.uncommitted_before);
+    let body = prompt::commit(destination, &last.uncommitted_before);
     let delivery = create!(Delivery {
         round,
         kind: DeliveryKind::Commit,
@@ -242,8 +245,8 @@ async fn open_next_round(delivery: &Delivery) -> laravel::Result<()> {
     let destination = Destination::of(&review, &repository).await;
 
     let has_leftovers = destination
-        .uncommitted_files
         .iter()
+        .flat_map(|destination| &destination.uncommitted_files)
         .any(|file| !delivery.uncommitted_before.contains(file));
 
     if !has_leftovers {
@@ -268,7 +271,9 @@ async fn apply(mut delivery: Delivery) -> laravel::Result<()> {
     let round = ReviewRound::find_or_fail(delivery.round_id).await?;
     let mut review = Review::find_or_fail(round.review_id).await?;
     let repository = Repository::find_or_fail(review.repository_id).await?;
-    let destination = Destination::of(&review, &repository).await;
+    let destination = Destination::of(&review, &repository)
+        .await
+        .ok_or_else(|| laravel::Error::msg("the review has no branch to work on"))?;
 
     // The branch may have been switched since the reviewer sent it, while it waited for its turn...
     let Some(folder) = destination.folder else {
@@ -337,7 +342,11 @@ impl Draft for Delivery {
 }
 
 /// The agent needs a session to resume and the reviewed branch in a folder, as it commits to whatever is checked out.
-fn check(review: &Review, destination: &Destination) -> laravel::Result<()> {
+fn check<'a>(review: &Review, destination: Option<&'a Destination>) -> laravel::Result<&'a Destination> {
+    let Some(destination) = destination else {
+        invalid!(batch => "Um patch não diz em que branch o agente deve trabalhar. Copie o lote e leve-o ao agente.");
+    };
+
     if review.agent_session_id.is_none() {
         invalid!(batch => "Esta revisão não tem uma sessão do agente para retomar. Copie o lote e leve-o ao agente.");
     }
@@ -349,7 +358,7 @@ fn check(review: &Review, destination: &Destination) -> laravel::Result<()> {
         ));
     }
 
-    Ok(())
+    Ok(destination)
 }
 
 /// Every step needs a decision before the round closes, and a doubt is a decision still to make. So does every request
@@ -379,7 +388,7 @@ async fn refuse_undecided(round: &ReviewRound) -> laravel::Result<()> {
 
 /// What was uncommitted before the agent touched anything: sending the batch again must not blame the reviewer for what
 /// the first attempt left behind.
-async fn uncommitted_before(round: &ReviewRound, destination: Destination) -> laravel::Result<Vec<String>> {
+async fn uncommitted_before(round: &ReviewRound, destination: Option<Destination>) -> laravel::Result<Vec<String>> {
     let first = round
         .deliveries()
         .filter(Delivery::status.ne(DeliveryStatus::ByHand))
@@ -389,7 +398,7 @@ async fn uncommitted_before(round: &ReviewRound, destination: Destination) -> la
 
     Ok(match first {
         Some(first) => first.uncommitted_before.to_vec(),
-        None => destination.uncommitted_files,
+        None => destination.map_or_else(Vec::new, |destination| destination.uncommitted_files),
     })
 }
 

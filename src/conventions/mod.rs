@@ -1,9 +1,11 @@
 //! What the reviewed repository asks of whoever writes code in it: its `AGENTS.md` and `CLAUDE.md`, its skills, and its
-//! commands, read as they are in the reviewed commit.
+//! commands, read as they are in the reviewed commit, or in the default branch when the change is a patch.
+
+use std::path::Path;
 
 use serde::Serialize;
 
-use crate::git::CommitFiles;
+use crate::git::{CommitFiles, CommitFilesError};
 
 const INSTRUCTIONS: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
 const SKILLS: [&str; 2] = [".agents/skills/", ".claude/skills/"];
@@ -60,6 +62,19 @@ impl Document {
                 .map(|skill| skill.trim_start_matches('/'))
                 .any(|skill| skill == self.name || skill == id),
         )
+    }
+}
+
+/// Where the conventions of a change are: the commit under review, or, for a patch, which has none, the last one of the
+/// branch it is meant for.
+pub fn files_of(
+    root: &Path,
+    commits: Option<(&str, &str)>,
+    default_branch: &str,
+) -> Result<CommitFiles, CommitFilesError> {
+    match commits {
+        Some((base_ref, head_ref)) => CommitFiles::open(root, base_ref, head_ref),
+        None => CommitFiles::at_tip(root, default_branch),
     }
 }
 

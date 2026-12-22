@@ -132,7 +132,7 @@ pub(super) fn commits(root: &Path, base: &str, head: &str) -> Result<(String, St
 }
 
 /// The commit a branch points at, local branches first and then remote-tracking ones (`origin/main`).
-fn tip(repository: &gix::Repository, branch: &str) -> Result<gix::ObjectId, SnapshotError> {
+pub(super) fn tip(repository: &gix::Repository, branch: &str) -> Result<gix::ObjectId, SnapshotError> {
     let mut reference = ["refs/heads/", "refs/remotes/"]
         .into_iter()
         .find_map(|prefix| {

@@ -16,6 +16,10 @@ pub struct ReviewRound {
     /// The round's whole diff, which can be large; pages read it through the files it lists...
     #[serde(skip)]
     pub diff_snapshot: String,
+    /// The whole patch, in a review of patches: from the second round on, the diff is only what changed since the one
+    /// before...
+    #[serde(skip)]
+    pub patch: Option<String>,
     #[default]
     pub uncommitted_files: Json<Vec<String>>,
     pub status: RoundStatus,
@@ -39,6 +43,13 @@ pub struct ReviewRound {
     pub steps: HasMany<Step>,
     #[has_many(foreign_key = "round_id")]
     pub deliveries: HasMany<Delivery>,
+}
+
+impl ReviewRound {
+    /// The commits the change goes from and to; none when it came as a patch.
+    pub fn commits(&self) -> Option<(&str, &str)> {
+        self.base_ref.as_deref().zip(self.head_ref.as_deref())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

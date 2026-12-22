@@ -525,3 +525,53 @@ async fn a_review_can_go_on_without_a_session_but_not_with_an_unknown_one(app: A
 
     Ok(())
 }
+
+#[laravel::test(app = with_sessions)]
+async fn a_patch_suggests_the_session_by_its_files_and_date(app: Application) -> laravel::Result<()> {
+    let (git, repository) = repository_with_feature().await;
+    let sessions = Sessions::of(git.root());
+    sessions.write(
+        "made-it",
+        &[
+            sessions.prompt(-30, "somewhere", "Crie um carrinho"),
+            sessions.write_file(-20, "somewhere", "src/cart.rs"),
+            sessions.write_file(-15, "elsewhere", "src/total.rs"),
+            sessions.prompt(10, "elsewhere", "Agora some tudo"),
+        ],
+    );
+    sessions.write("other", &[sessions.prompt(-3000, "feature", "Outra coisa")]);
+    let patch = git.format_patch(1).await;
+    let id = repository.id.to_string();
+
+    let response = app
+        .post("/review-form/patch")
+        .form([("repository_id", id.as_str()), ("patch", patch.as_str())])
+        .await;
+    response.assert_ok();
+    let summary: Value = serde_json::from_str(&response.text())?;
+    assert_eq!(ids(&summary)[0], "made-it");
+    assert_eq!(summary["suggested"], "made-it");
+
+    // Nobody knows the branch, so everything asked in the session counts...
+    let _queue = queue::fake();
+    app.post("/reviews")
+        .form([
+            ("repository_id", id.as_str()),
+            ("source_type", "patch"),
+            ("patch", patch.as_str()),
+            ("name", "Carrinho"),
+            ("session_id", "made-it"),
+        ])
+        .await;
+    let review = Review::query().first_or_fail().await?;
+    let intent = review.intent.as_ref().expect("the intent");
+    assert_eq!(review.agent_session_id.as_deref(), Some("made-it"));
+    assert_eq!(intent.requests.len(), 2);
+    assert_eq!(intent.left_out, 0);
+    assert_eq!(
+        review.rounds().first_or_fail().await?.adherence_status,
+        Some(AdherenceStatus::Generating)
+    );
+
+    Ok(())
+}

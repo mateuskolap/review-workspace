@@ -44,21 +44,21 @@ pub struct Import {
 }
 
 /// The sessions that ran in the repository, or in a worktree of it, ranked by how well they match `change`, made on
-/// `head`.
-pub async fn candidates(repository: &Repository, head: &str, change: Change) -> laravel::Result<Candidates> {
+/// `head`, when it is known.
+pub async fn candidates(repository: &Repository, head: Option<&str>, change: Change) -> laravel::Result<Candidates> {
     let root = PathBuf::from(&repository.path);
-    let head = head.to_owned();
+    let head = head.map(str::to_owned);
     let ignored = panel_sessions().await?;
 
     task::spawn_blocking(move || {
         let folders = git::checkouts(&root);
-        let branch = git::checkout_name(&root, &head);
+        let branch = head.map(|head| git::checkout_name(&root, &head));
 
         let mut matches: Vec<(Match, Session)> = ClaudeCode::configured()
             .sessions(&folders, &ignored)
             .into_iter()
             .filter(|session| !is_from_panel(session))
-            .map(|session| (Match::of(&session, &branch, &change, &folders), session))
+            .map(|session| (Match::of(&session, branch.as_deref(), &change, &folders), session))
             .collect();
 
         matches.sort_by(|(a, first), (b, second)| {
@@ -88,12 +88,12 @@ pub async fn candidates(repository: &Repository, head: &str, change: Change) -> 
     .map_err(Into::into)
 }
 
-/// Reads what was asked in the session for `change`, or none when the session isn't one of the repository's.
+/// Reads what was asked in the session for `change`, or none when the session isn't one of the repository's. `branches`
+/// are the base and the one the change was made on, when they are known.
 pub async fn import(
     repository: &Repository,
     session_id: &str,
-    base: &str,
-    head: &str,
+    branches: Option<(&str, &str)>,
     change: Change,
 ) -> laravel::Result<Option<Import>> {
     if panel_sessions().await?.contains(session_id) {
@@ -101,21 +101,23 @@ pub async fn import(
     }
 
     let root = PathBuf::from(&repository.path);
-    let (session_id, base, head) = (session_id.to_owned(), base.to_owned(), head.to_owned());
+    let session_id = session_id.to_owned();
+    let branches = branches.map(|(base, head)| (base.to_owned(), head.to_owned()));
 
     task::spawn_blocking(move || {
         let folders = git::checkouts(&root);
         let session = ClaudeCode::configured()
             .session(&folders, &session_id)
             .filter(|session| !is_from_panel(session))?;
-        let branch = git::checkout_name(&root, &head);
-        let base = git::checkout_name(&root, &base);
-        let reason = Match::of(&session, &branch, &change, &folders).reason();
+        let branches =
+            branches.map(|(base, head)| (git::checkout_name(&root, &base), git::checkout_name(&root, &head)));
+        let branches = branches.as_ref().map(|(base, branch)| (base.as_str(), branch.as_str()));
+        let reason = Match::of(&session, branches.map(|(_, branch)| branch), &change, &folders).reason();
 
         Some(Import {
             session_id,
             reason,
-            intent: intent(session, &base, &branch),
+            intent: intent(session, branches),
         })
     })
     .await
@@ -145,12 +147,13 @@ fn is_from_panel(session: &Session) -> bool {
 
 /// What was asked for the change on `branch`. A session may go through several branches, so only the requests answered
 /// on this one count, and those on the base right before them, where the work was asked for or planned. When no request
-/// was answered on the branch, the reviewer picked the session knowing better, and all of them count.
-fn intent(session: Session, base: &str, branch: &str) -> Intent {
+/// was answered on the branch, the reviewer picked the session knowing better, and all of them count, as they do when the
+/// branch isn't known.
+fn intent(session: Session, branches: Option<(&str, &str)>) -> Intent {
     let mut kept: Vec<Turn> = Vec::new();
     let total = session.turns.len();
 
-    if session.worked_on(branch) {
+    if let Some((base, branch)) = branches.filter(|(_, branch)| session.worked_on(branch)) {
         let mut leads_to_branch = false;
 
         for turn in session.turns.into_iter().rev() {
@@ -187,8 +190,9 @@ struct Match {
     same_branch: bool,
     edited: usize,
     files: usize,
-    /// How long the last commit was made after the session ended, or before it started; zero during it.
-    distance: Distance,
+    /// How long the last commit was made after the session ended, or before it started; zero during it. None when
+    /// nobody knows when it was.
+    distance: Option<Distance>,
 }
 
 #[derive(Clone, Copy)]
@@ -203,26 +207,23 @@ const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
 impl Match {
-    fn of(session: &Session, branch: &str, change: &Change, folders: &[PathBuf]) -> Self {
+    fn of(session: &Session, branch: Option<&str>, change: &Change, folders: &[PathBuf]) -> Self {
         let was_edited = |file: &String| {
             folders
                 .iter()
                 .any(|folder| session.edited.contains(&Path::new(folder).join(file)))
         };
-        let committed = change.committed_at.as_second();
         let (started, ended) = (session.started_at.as_second(), session.ended_at.as_second());
 
         Self {
-            same_branch: session.worked_on(branch),
+            same_branch: branch.is_some_and(|branch| session.worked_on(branch)),
             edited: change.files.iter().filter(|file| was_edited(file)).count(),
             files: change.files.len(),
-            distance: if committed < started {
-                Distance::StartedAfter(started - committed)
-            } else if committed > ended {
-                Distance::EndedBefore(committed - ended)
-            } else {
-                Distance::During
-            },
+            distance: change.committed_at.map(|committed| match committed.as_second() {
+                committed if committed < started => Distance::StartedAfter(started - committed),
+                committed if committed > ended => Distance::EndedBefore(committed - ended),
+                _ => Distance::During,
+            }),
         }
     }
 
@@ -230,10 +231,11 @@ impl Match {
     fn score(&self) -> f64 {
         let branch = if self.same_branch { 4.0 } else { 0.0 };
         let closeness = match self.distance {
-            Distance::During => 1.0,
-            Distance::EndedBefore(seconds) | Distance::StartedAfter(seconds) => {
+            Some(Distance::During) => 1.0,
+            Some(Distance::EndedBefore(seconds) | Distance::StartedAfter(seconds)) => {
                 1.0 / (1.0 + seconds as f64 / HOUR as f64)
             }
+            None => 0.0,
         };
 
         branch + 2.0 * self.coverage() + closeness
@@ -245,7 +247,7 @@ impl Match {
 
     /// A branch in common alone is not enough: a session may only have started on the branch before moving on.
     fn is_likely(&self) -> bool {
-        let made_the_commit = matches!(self.distance, Distance::During);
+        let made_the_commit = matches!(self.distance, Some(Distance::During));
 
         (self.same_branch && (self.edited > 0 || made_the_commit)) || self.coverage() >= 0.5
     }
@@ -263,11 +265,11 @@ impl Match {
         }
 
         match self.distance {
-            Distance::During => reasons.push("último commit feito durante a sessão".to_owned()),
-            Distance::EndedBefore(seconds) if seconds < DAY => {
+            Some(Distance::During) => reasons.push("último commit feito durante a sessão".to_owned()),
+            Some(Distance::EndedBefore(seconds)) if seconds < DAY => {
                 reasons.push(format!("terminou {} antes do último commit", duration(seconds)));
             }
-            Distance::StartedAfter(seconds) if seconds < DAY => {
+            Some(Distance::StartedAfter(seconds)) if seconds < DAY => {
                 reasons.push(format!("começou {} depois do último commit", duration(seconds)));
             }
             _ => {}

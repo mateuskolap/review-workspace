@@ -3,7 +3,7 @@ use std::fmt::Write;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::adherence::script;
+use crate::adherence::{folder, script};
 use crate::batch::place;
 use crate::explanations::cut;
 use crate::models::{Delivery, Evaluation, RequestKind, ReviewRound, Step};
@@ -19,10 +19,10 @@ const DELIVERY_LENGTH: usize = 20_000;
 const MAX_NOTE_LENGTH: u32 = 300;
 
 pub fn prompt(round: &ReviewRound, requests: &[Asked], steps: &[Step], batch: Option<&Delivery>) -> String {
-    let (base_ref, head_ref) = (
-        round.base_ref.as_deref().unwrap_or_default(),
-        round.head_ref.as_deref().unwrap_or("HEAD"),
-    );
+    let changes = match round.commits() {
+        Some((base_ref, head_ref)) => format!("As mudanças do commit {base_ref} até o {head_ref}"),
+        None => "O que o novo patch da mudança tem de diferente do anterior".to_owned(),
+    };
     let (script, _) = script(steps);
     let mut prompt = format!(
         "{HELPING} Na rodada anterior da revisão, a pessoa pediu correções ao agente. Diga se cada pedido foi atendido \
@@ -47,8 +47,11 @@ pub fn prompt(round: &ReviewRound, requests: &[Asked], steps: &[Step], batch: Op
 
         let _ = write!(
             prompt,
-            "\nA mudança sobre a qual ela pediu, no commit {}:\n\n```diff\n{}\n```\n",
-            asked.round.head_ref.as_deref().unwrap_or_default(),
+            "\nA mudança sobre a qual ela pediu, {}:\n\n```diff\n{}\n```\n",
+            match &asked.round.head_ref {
+                Some(head_ref) => format!("no commit {head_ref}"),
+                None => format!("no patch da rodada {}", asked.round.number),
+            },
             cut(asked.step.diff.trim_end(), CHANGE_LENGTH)
         );
     }
@@ -78,7 +81,7 @@ pub fn prompt(round: &ReviewRound, requests: &[Asked], steps: &[Step], batch: Op
     let _ = write!(
         prompt,
         "\n## O que mudou depois\n\n\
-         As mudanças do commit {base_ref} até o {head_ref}, divididas em passos, um por símbolo alterado. Passos \
+         {changes}, em passos, um por símbolo alterado. Passos \
          movidos e gerados vão sem o código.\n\
          {script}\n\
          ## O que responder\n\n\
@@ -88,10 +91,10 @@ pub fn prompt(round: &ReviewRound, requests: &[Asked], steps: &[Step], batch: Op
          resolve, ou não encontrado, é `false`.\n\
          - `note`: uma ou duas frases dizendo como foi atendido, ou o que falta.\n\
          - `steps`: os números dos passos acima que respondem ao pedido (vazio se nenhum).\n\n\
-         Avalie só os pedidos: não procure outros problemas no código. A pasta de trabalho é o repositório revisado, \
-         mas pode estar em outro commit que não o revisado ({head_ref}).\n\n\
+         Avalie só os pedidos: não procure outros problemas no código. {folder}\n\n\
          Escreva em português do Brasil, em texto simples, sem Markdown, usando crases só em nomes de código.\n",
-        count = requests.len()
+        count = requests.len(),
+        folder = folder(round.head_ref.as_deref()),
     );
 
     prompt

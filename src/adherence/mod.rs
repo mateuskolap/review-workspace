@@ -5,7 +5,7 @@ mod prompt;
 
 use laravel::model::update;
 
-pub use prompt::script;
+pub use prompt::{folder, script};
 
 use crate::agents::{self, AgentFailed, ClaudeCode, Permissions, Task};
 use crate::jobs::AnalyzeAdherence;
@@ -89,7 +89,7 @@ async fn generate(round: &ReviewRound, model: &str) -> laravel::Result<Adherence
 
     let (script, unseen_steps) = prompt::script(&steps);
     let task = Task::new(
-        prompt::prompt(intent, &script, round.head_ref.as_deref().unwrap_or("HEAD")),
+        prompt::prompt(intent, &script, round.head_ref.as_deref()),
         &repository.path,
         Permissions::ReadOnly,
     )

@@ -3,7 +3,7 @@ use std::fmt::Write;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::explanations::{change_label, describe_intent};
+use crate::explanations::{PATCH_ONLY, change_label, describe_intent};
 use crate::models::{Adherence, AdherenceNote, Intent, Step};
 use crate::sessions::HELPING;
 
@@ -52,7 +52,9 @@ pub fn script(steps: &[Step]) -> (String, u32) {
     (script, unseen)
 }
 
-pub fn prompt(intent: &Intent, script: &str, head_ref: &str) -> String {
+pub fn prompt(intent: &Intent, script: &str, head_ref: Option<&str>) -> String {
+    let folder = folder(head_ref);
+
     format!(
         "{HELPING} Compare o que foi \
          pedido ao agente com o que ele fez, e aponte só as diferenças.\n\n\
@@ -75,11 +77,21 @@ pub fn prompt(intent: &Intent, script: &str, head_ref: &str) -> String {
          são vistos em outra parte da revisão. Se um passo teve o código omitido, não afirme que falta algo que pode \
          estar nele.\n\n\
          Se um pedido apontar para um arquivo do repositório, como um roteiro de tarefas ou uma especificação, leia o \
-         arquivo para saber o que foi pedido. A pasta de trabalho é o repositório revisado, mas pode estar em outro \
-         commit que não o revisado ({head_ref}).\n\n\
+         arquivo para saber o que foi pedido. {folder}\n\n\
          Escreva em português do Brasil, em texto simples, sem Markdown, usando crases só em nomes de código.\n",
         intent = describe_intent(intent, INTENT_LENGTH),
     )
+}
+
+/// What the agent is told about the folder it works in, by the commit under review, or none for a patch.
+pub fn folder(head_ref: Option<&str>) -> String {
+    match head_ref {
+        Some(head_ref) => format!(
+            "A pasta de trabalho é o repositório revisado, mas pode estar em outro commit que não o revisado \
+             ({head_ref})."
+        ),
+        None => PATCH_ONLY.to_owned(),
+    }
 }
 
 pub fn output_schema() -> Value {

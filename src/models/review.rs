@@ -47,6 +47,8 @@ pub enum SourceType {
 pub enum Source {
     /// The change on `head` since it diverged from `base`.
     Branches { base: String, head: String },
+    /// The change a `.patch` file brings, by the name the reviewer gave it. Each round keeps its own patch.
+    Patch { name: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

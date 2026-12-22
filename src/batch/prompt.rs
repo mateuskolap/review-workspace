@@ -10,33 +10,53 @@ const LISTED_FILES: usize = 20;
 
 /// The round's requests, numbered, and how to work on them. It goes on with the session that wrote the code, so it says
 /// where each request is, and not what the code is.
-pub fn batch(round: &ReviewRound, requests: &[Asked], destination: &Destination) -> String {
-    let branch = &destination.branch;
+/// Without a destination, the change is a patch, and so is what the next round starts from.
+pub fn batch(round: &ReviewRound, requests: &[Asked], destination: Option<&Destination>) -> String {
     let (own, unmet): (Vec<_>, Vec<_>) = requests.iter().partition(|asked| asked.round.id == round.id);
     let (changes, reverts): (Vec<_>, Vec<_>) = own
         .into_iter()
         .partition(|asked| asked.request.kind == RequestKind::Change);
 
+    let place_of_work = destination
+        .map(|destination| format!(" na branch `{}`", destination.branch))
+        .unwrap_or_default();
     let mut text = format!(
-        "A revisão do que você fez na branch `{branch}` terminou, e a pessoa que revisou pediu as correções abaixo. \
-         Aplique todas.\n\n"
+        "A revisão do que você fez{place_of_work} terminou, e a pessoa que revisou pediu as correções abaixo. Aplique \
+         todas.\n\n"
     );
 
-    if let Some(folder) = &destination.folder {
-        let _ = writeln!(text, "- Pasta de trabalho: {}, na branch `{branch}`", folder.display());
+    if let Some(destination) = destination
+        && let Some(folder) = &destination.folder
+    {
+        let _ = writeln!(
+            text,
+            "- Pasta de trabalho: {}, na branch `{}`",
+            folder.display(),
+            destination.branch
+        );
     }
 
     if let Some(head_ref) = &round.head_ref {
         let _ = writeln!(text, "- Código revisado: até o commit {}", short(head_ref));
+    } else {
+        text.push_str(
+            "- Código revisado: um patch com a sua mudança. As linhas citadas são as dos arquivos com ele aplicado.\n",
+        );
     }
 
     let mut number = 0;
 
     if !unmet.is_empty() {
-        text.push_str(
+        let _ = writeln!(
+            text,
             "\n## Pedidos de antes, ainda não atendidos\n\n\
-             Já foram pedidos numa rodada anterior, e o que você fez depois não resolveu. As linhas são as do commit \
-             citado em cada um.\n",
+             Já foram pedidos numa rodada anterior, e o que você fez depois não resolveu. As linhas são as do {} em cada \
+             um.",
+            if destination.is_some() {
+                "commit citado"
+            } else {
+                "patch da rodada citada"
+            }
         );
 
         for asked in unmet {
@@ -45,6 +65,8 @@ pub fn batch(round: &ReviewRound, requests: &[Asked], destination: &Destination)
 
             if let Some(head_ref) = &asked.round.head_ref {
                 let _ = write!(text, ", no commit {}", short(head_ref));
+            } else {
+                let _ = write!(text, ", na rodada {}", asked.round.number);
             }
 
             text.push('\n');
@@ -99,23 +121,35 @@ pub fn batch(round: &ReviewRound, requests: &[Asked], destination: &Destination)
         }
     }
 
-    let _ = write!(
-        text,
+    text.push_str(
         "\n## Como trabalhar\n\n\
          - Faça só o que foi pedido, seguindo as instruções e as skills deste repositório. Se um pedido não puder ser \
-         atendido, não force: explique o motivo no fim.\n\
-         - Commite as correções na branch `{branch}`, seguindo as convenções de commit do repositório (por exemplo, a \
-         skill `commit-conventions`, se existir), e não deixe nada seu sem commit. Não reescreva os commits que já \
-         existem e não faça push: a próxima rodada da revisão parte deles.\n"
+         atendido, não force: explique o motivo no fim.\n",
     );
 
-    if !destination.uncommitted_files.is_empty() {
-        let _ = writeln!(
-            text,
-            "- Estes arquivos já tinham alterações sem commit antes deste lote, que não são suas. Não as inclua nos \
-             commits nem as desfaça: {}.",
-            listed(&destination.uncommitted_files)
-        );
+    match destination {
+        Some(destination) => {
+            let _ = writeln!(
+                text,
+                "- Commite as correções na branch `{}`, seguindo as convenções de commit do repositório (por exemplo, a \
+                 skill `commit-conventions`, se existir), e não deixe nada seu sem commit. Não reescreva os commits que \
+                 já existem e não faça push: a próxima rodada da revisão parte deles.",
+                destination.branch
+            );
+
+            if !destination.uncommitted_files.is_empty() {
+                let _ = writeln!(
+                    text,
+                    "- Estes arquivos já tinham alterações sem commit antes deste lote, que não são suas. Não as inclua \
+                     nos commits nem as desfaça: {}.",
+                    listed(&destination.uncommitted_files)
+                );
+            }
+        }
+        None => text.push_str(
+            "- A próxima rodada da revisão parte de um novo patch, com a mudança inteira já corrigida, e não só com as \
+             correções. Faça-o a partir do mesmo código de que o anterior partiu. Não faça push.\n",
+        ),
     }
 
     text.push_str("- No fim, diga em poucas linhas o que fez em cada pedido, pelo número.\n");
