@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
 use laravel::db::{self, col};
 use laravel::http::sse::EventStream;
@@ -6,10 +7,10 @@ use laravel::prelude::*;
 use laravel::task;
 use serde::Serialize;
 
-use crate::models::{ExplanationStatus, Review, RoundStatus};
+use crate::models::{Conversation, ExplanationStatus, Message, MessageStatus, Review, RoundStatus};
 
 /// Something that changed in a review, for the pages showing it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ReviewEvent {
     /// A round's status changed, such as when its analysis ended.
@@ -19,18 +20,30 @@ pub enum ReviewEvent {
         step_id: u64,
         status: Option<ExplanationStatus>,
     },
+    /// A message arrived in one of the review's chats, or an answer grew or ended. It carries the whole message, so
+    /// a page that missed one catches up with the next.
+    Message {
+        /// The step the chat is about; none in the chat about the whole review.
+        step_id: Option<u64>,
+        message: Box<Message>,
+    },
 }
 
+/// How often the stream looks at the review, and how often while the AI is answering in one of its chats.
+const LOOK_EVERY: Duration = Duration::from_secs(1);
+const FOLLOW_EVERY: Duration = Duration::from_millis(250);
+
 /// The review's live updates, as server-sent events, for as long as the page stays open. The work they report
-/// (the analysis, the explanations) runs in the queue worker, another process, so the stream looks at the review
-/// every second and sends what changed.
+/// (the analysis, the explanations, the chats) runs in the queue worker, another process, so the stream looks at the
+/// review every second, or more often while the AI answers in a chat, and sends what changed.
 pub async fn index(review: Review) -> laravel::Result<EventStream> {
     let review_id = review.id;
     let mut seen = State::of(review_id).await?;
+    let mut chats = Chats::of(review_id).await?;
 
     let stream = EventStream::channel(async move |sender| {
         loop {
-            task::sleep(1.second()).await;
+            task::sleep(if chats.is_answering() { FOLLOW_EVERY } else { LOOK_EVERY }).await;
 
             let now = State::of(review_id).await?;
 
@@ -39,6 +52,10 @@ pub async fn index(review: Review) -> laravel::Result<EventStream> {
             }
 
             seen = now;
+
+            for event in chats.news().await? {
+                sender.send(Json(event)).await?;
+            }
         }
     });
 
@@ -91,4 +108,91 @@ impl State {
 
         rounds.chain(explanations).collect()
     }
+}
+
+/// The review's chats as the page last saw them. Only the answers being written change, so only those and the messages
+/// that came after are read again.
+struct Chats {
+    review_id: u64,
+    last_id: u64,
+    /// The answers still being written, as last sent; none until they are.
+    answering: HashMap<u64, Option<Message>>,
+}
+
+impl Chats {
+    async fn of(review_id: u64) -> laravel::Result<Self> {
+        let conversations = conversations(review_id).await?;
+        let ids: Vec<u64> = conversations.keys().copied().collect();
+
+        let last = Message::query()
+            .filter(Message::conversation_id.is_in(&ids))
+            .order_by(Message::id.desc())
+            .first()
+            .await?;
+        let answering = Message::query()
+            .filter(Message::conversation_id.is_in(&ids))
+            .filter(Message::status.eq(MessageStatus::Generating))
+            .get()
+            .await?;
+
+        Ok(Self {
+            review_id,
+            last_id: last.map_or(0, |message| message.id),
+            answering: answering.into_iter().map(|message| (message.id, None)).collect(),
+        })
+    }
+
+    fn is_answering(&self) -> bool {
+        !self.answering.is_empty()
+    }
+
+    async fn news(&mut self) -> laravel::Result<Vec<ReviewEvent>> {
+        let conversations = conversations(self.review_id).await?;
+        let ids: Vec<u64> = conversations.keys().copied().collect();
+        let answering: Vec<u64> = self.answering.keys().copied().collect();
+
+        let messages = Message::query()
+            .filter(Message::conversation_id.is_in(&ids))
+            .filter(Message::id.gt(self.last_id) | Message::id.is_in(&answering))
+            .order_by(Message::id)
+            .get()
+            .await?;
+        let mut events = Vec::new();
+
+        for message in messages {
+            self.last_id = self.last_id.max(message.id);
+
+            let sent = self.answering.remove(&message.id).flatten();
+
+            if message.status == MessageStatus::Generating {
+                self.answering.insert(message.id, Some(message.clone()));
+            }
+
+            if !sent.is_some_and(|sent| is_same(&sent, &message)) {
+                events.push(ReviewEvent::Message {
+                    step_id: conversations.get(&message.conversation_id).copied().flatten(),
+                    message: Box::new(message),
+                });
+            }
+        }
+
+        Ok(events)
+    }
+}
+
+fn is_same(sent: &Message, message: &Message) -> bool {
+    sent.status == message.status && sent.content == message.content && *sent.events == *message.events
+}
+
+/// The step each of the review's chats is about, by the chat's id.
+async fn conversations(review_id: u64) -> laravel::Result<HashMap<u64, Option<u64>>> {
+    let conversations = Conversation::query()
+        .filter(Conversation::review_id.eq(review_id))
+        .get()
+        .await?;
+
+    Ok(conversations
+        .into_iter()
+        .map(|conversation| (conversation.id, conversation.step_id))
+        .collect())
 }

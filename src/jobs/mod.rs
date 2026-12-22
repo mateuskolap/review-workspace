@@ -1,7 +1,7 @@
 use laravel::queue::{Queueable, job};
 
-use crate::models::{ReviewRound, Step};
-use crate::{actions, explanations};
+use crate::models::{Message, ReviewRound, Step};
+use crate::{actions, chat, explanations};
 
 /// Builds the review script of a round from its diff, in the background.
 #[derive(Queueable)]
@@ -39,5 +39,25 @@ impl ExplainStep {
         tracing::error!(step = self.step.id, %error, "the step could not be explained");
 
         explanations::fail(self.step, "A explicação foi interrompida antes de terminar.").await
+    }
+}
+
+/// Answers a question of the reviewer in a chat, writing the answer into `message` as it comes.
+#[derive(Queueable)]
+pub struct AnswerMessage {
+    pub message: Message,
+}
+
+// The agent has a time limit of its own, and may wait for its turn before it starts...
+#[job(timeout = 1.hours())]
+impl AnswerMessage {
+    async fn handle(self) -> laravel::Result<()> {
+        chat::answer(self.message).await
+    }
+
+    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
+        tracing::error!(message = self.message.id, %error, "the question could not be answered");
+
+        chat::fail(self.message, "A resposta foi interrompida antes de terminar.").await
     }
 }

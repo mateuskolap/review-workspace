@@ -15,7 +15,7 @@ pub struct ExplanationRequest {
     pub model: String,
 }
 
-/// A model the agent offers for explanations.
+/// A model the agent offers for the AI's tasks.
 pub struct OfferedModel;
 
 impl ValidationRule for OfferedModel {

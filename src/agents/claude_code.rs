@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::agents::{Agent, AgentEvent, Finish, Model, Parser, Permissions, Task};
+use crate::agents::{Activity, ActivityKind, Agent, AgentEvent, Finish, Model, Parser, Permissions, Task};
 
 /// Claude Code, run headless with `claude -p` and read from its `stream-json` output.
 #[derive(Clone, Debug)]
@@ -130,6 +130,20 @@ impl Agent for ClaudeCode {
 
     fn models(&self) -> &'static [Model] {
         MODELS
+    }
+
+    fn activity(&self, tool: &str, input: &Value) -> Activity {
+        let (kind, field) = match tool {
+            "Bash" => (ActivityKind::Command, "command"),
+            "Read" => (ActivityKind::Read, "file_path"),
+            "Grep" | "Glob" => (ActivityKind::Search, "pattern"),
+            _ => (ActivityKind::Other, ""),
+        };
+
+        Activity {
+            kind,
+            detail: input[field].as_str().unwrap_or(tool).to_owned(),
+        }
     }
 }
 
