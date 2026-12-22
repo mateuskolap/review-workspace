@@ -110,7 +110,7 @@ export default function AiColumn({
     }
 
     return (
-        <section aria-label="IA" className="flex min-h-0 min-w-0 flex-col">
+        <section aria-label="IA" className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex shrink-0 flex-col gap-4 border-b border-border p-4">
                 <GlassButtonGroup className="w-full bg-raised text-fg" aria-label="Assunto da conversa com a IA">
                     {chats.map(({ value, label, key }) => (
