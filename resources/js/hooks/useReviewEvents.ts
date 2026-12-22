@@ -6,6 +6,7 @@ import type {
     EvaluationStatus,
     ExplanationStatus,
     Message,
+    ReviewRound,
     RoundStatus,
 } from '@/types/models';
 
@@ -14,6 +15,8 @@ export type ReviewEvent =
     | { type: 'round'; round_id: number; status: RoundStatus }
     | { type: 'adherence'; round_id: number; status: AdherenceStatus | null }
     | { type: 'evaluation'; round_id: number; status: EvaluationStatus | null }
+    /** The AI is naming the parts of a round, or ended. */
+    | { type: 'titles'; round_id: number; status: ReviewRound['titles_status'] }
     | { type: 'explanation'; step_id: number; status: ExplanationStatus | null }
     /** A message arrived in the chat of a step, or of the whole review (no step), or an answer grew or ended. */
     | { type: 'message'; step_id: number | null; message: Message }

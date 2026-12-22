@@ -19,6 +19,11 @@ interface Inspection {
     branches: string[];
 }
 
+const limits = [
+    { name: 'max_steps', label: 'Passos', placeholder: 'Ex.: 40' },
+    { name: 'max_minutes', label: 'Minutos', placeholder: 'Ex.: 60' },
+] as const;
+
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -33,7 +38,9 @@ interface Props {
 export default function RepositoryDialog({ open, onOpenChange, repository = null }: Props) {
     const formId = useId();
 
-    const form = useForm({ path: '', name: '', default_branch: '' });
+    // The limits stay as text while they are typed...
+    const form = useForm({ path: '', name: '', default_branch: '', max_steps: '', max_minutes: '' });
+    const errors = form.errors as Partial<Record<string, string>>;
     const inspection = useHttp<{ path: string; repository: number | null }, Inspection>({
         path: '',
         repository: null,
@@ -67,6 +74,8 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
             path: repository?.path ?? '',
             name: repository?.name ?? '',
             default_branch: repository?.default_branch ?? '',
+            max_steps: String(repository?.settings.max_steps ?? ''),
+            max_minutes: String(repository?.settings.max_minutes ?? ''),
         });
         form.clearErrors();
         inspection.clearErrors();
@@ -140,6 +149,11 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
                 toast.success(repository ? 'Alterações salvas.' : 'Repositório cadastrado.');
             },
         };
+
+        form.transform(({ max_steps, max_minutes, ...data }) => ({
+            ...data,
+            ...(repository && { settings: { max_steps: Number(max_steps), max_minutes: Number(max_minutes) } }),
+        }));
 
         if (repository) {
             form.put(`/repositories/${repository.id}`, options);
@@ -244,6 +258,33 @@ export default function RepositoryDialog({ open, onOpenChange, repository = null
                         />
                     )}
                 </BaseField>
+
+                {repository && (
+                    <fieldset className="flex flex-col gap-1.5">
+                        <legend className="mb-1.5 text-sm font-medium text-fg">Limites de uma rodada</legend>
+                        <div className="grid grid-cols-2 gap-3">
+                            {limits.map(({ name, label, placeholder }) => (
+                                <BaseField key={name} label={label} error={errors[`settings.${name}`]}>
+                                    {(control) => (
+                                        <BaseInput
+                                            {...control}
+                                            value={form.data[name]}
+                                            onChange={(value) => form.setData(name, value.replace(/\D/g, ''))}
+                                            name={name}
+                                            inputMode="numeric"
+                                            maxLength={4}
+                                            placeholder={placeholder}
+                                            autoComplete="off"
+                                        />
+                                    )}
+                                </BaseField>
+                            ))}
+                        </div>
+                        <p className="text-sm text-fg-subtle">
+                            Acima de qualquer um dos dois, o painel propõe dividir a rodada em partes.
+                        </p>
+                    </fieldset>
+                )}
             </form>
         </BaseModal>
     );
