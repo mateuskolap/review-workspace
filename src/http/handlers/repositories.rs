@@ -29,6 +29,11 @@ pub struct RepositoryForm {
     pub settings: Sometimes<RepositorySettings>,
 }
 
+#[laravel::query]
+pub struct HistorySearch {
+    pub q: Option<String>,
+}
+
 pub async fn index() -> laravel::Result<Page> {
     let repositories = Repository::query()
         .with_count(Repository::reviews)
@@ -38,6 +43,20 @@ pub async fn index() -> laravel::Result<Page> {
         .await?;
 
     Ok(inertia::render("Repositories/Index", props! { repositories }))
+}
+
+/// What was done in the repository so far: its reviews, or only the ones where the text searched for shows up.
+pub async fn show(repository: Repository, Query(search): Query<HistorySearch>) -> laravel::Result<Page> {
+    let query = search
+        .q
+        .map(|query| query.trim().to_owned())
+        .filter(|query| !query.is_empty());
+    let entries = actions::history::of(&repository, query.as_deref()).await?;
+
+    Ok(inertia::render(
+        "Repositories/Show",
+        props! { repository, entries, query },
+    ))
 }
 
 pub async fn store(Valid(form): Valid<RepositoryForm>) -> laravel::Result<Redirect> {

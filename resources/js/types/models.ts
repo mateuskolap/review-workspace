@@ -402,3 +402,54 @@ export interface FileView {
         text: string;
     }[];
 }
+
+/** A review of a repository, with what was done in it. */
+export interface HistoryEntry {
+    review: Review;
+    /** The first one first. */
+    rounds: HistoryRound[];
+    /** The chat about the whole review. */
+    chat: HistoryChat | null;
+    /** A step to open the chat about the whole review on; null while there is no script. */
+    chat_step_id: number | null;
+    /** Where the text searched for shows up; empty when only the review's name has it, or without a search. */
+    matches: HistoryMatch[];
+}
+
+export interface HistoryRound {
+    id: number;
+    number: number;
+    status: RoundStatus;
+    created_at: string;
+    /** How many steps have each decision; the ones no step has are left out. */
+    decisions: Partial<Record<Decision, number>>;
+    requests: (ChangeRequest & { step: StepPlace })[];
+    chats: HistoryChat[];
+}
+
+/** A conversation, by what it started with. */
+export interface HistoryChat {
+    id: number;
+    /** Null in the chat about the whole review. */
+    step: StepPlace | null;
+    first_question: string;
+    questions: number;
+    last_asked_at: string;
+}
+
+/** What tells a step from the others. */
+export interface StepPlace {
+    id: number;
+    round_id: number;
+    position: number;
+    file_path: string;
+    symbol_name: string | null;
+}
+
+export interface HistoryMatch {
+    kind: 'request' | 'question' | 'answer';
+    /** Null in the chat about the whole review. */
+    step: StepPlace | null;
+    /** Null when what matches is the name of the step. */
+    excerpt: { before: string; found: string; after: string } | null;
+}

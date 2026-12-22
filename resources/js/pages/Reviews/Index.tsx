@@ -177,7 +177,13 @@ export default function Index({ reviews, progress, filter, open, completed }: Pr
                             title={group.repository.path}
                         >
                             <FolderGit2 className="shrink-0 text-fg-subtle" aria-hidden="true" />
-                            <span className="truncate font-medium text-fg">{group.repository.name}</span>
+                            <Link
+                                href={`/repositories/${group.repository.id}`}
+                                className="truncate rounded-sm font-medium text-fg hover:underline"
+                                title={`Histórico de ${group.repository.name}`}
+                            >
+                                {group.repository.name}
+                            </Link>
                         </h2>
 
                         <GroupedList>

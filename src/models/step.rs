@@ -153,7 +153,7 @@ pub enum ChangeType {
 }
 
 /// What the reviewer decided about a step; it can be changed or undone while the round is open.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Decision {
     #[default]
