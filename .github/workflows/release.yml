@@ -1,0 +1,107 @@
+name: Release
+
+# Builds and tries the packages on each system. A `v*` tag also publishes them.
+on:
+    push:
+        tags: ['v*']
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    package:
+        name: ${{ matrix.platform }}
+        runs-on: ${{ matrix.runner }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    # The oldest Ubuntu available, so the binary runs on distributions with an older glibc.
+                    - { platform: linux-x86_64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+                    - { platform: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc }
+                    - { platform: macos-arm64, runner: macos-latest, target: aarch64-apple-darwin }
+                    # Built on Apple Silicon, where Rosetta runs it.
+                    - { platform: macos-x86_64, runner: macos-latest, target: x86_64-apple-darwin }
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            # Override .cargo/config.toml's shared local build-dir for rust-cache...
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            MACOSX_DEPLOYMENT_TARGET: '11.0'
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: ${{ matrix.target }}
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  key: ${{ matrix.platform }}
+
+            - name: Build the frontend
+              run: |
+                  npm ci
+                  npm run build
+
+            - name: Build the panel
+              run: cargo build --release --locked --bins --target ${{ matrix.target }}
+              env:
+                  # Without it, Windows would ask for the Visual C++ runtime.
+                  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+
+            - name: Package
+              run: node scripts/package.mjs ${{ matrix.target }} ${{ matrix.platform }}
+
+            - name: Try the package
+              shell: bash
+              run: |
+                  mkdir extracted
+                  cd extracted
+                  if [[ "$RUNNER_OS" == Windows ]]; then 7z x -y ../dist/*.zip > /dev/null; else tar -xzf ../dist/*.tar.gz; fi
+                  node ../scripts/smoke-test.mjs review-workspace-*
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: ${{ matrix.platform }}
+                  path: |
+                      dist/*.tar.gz
+                      dist/*.zip
+                      dist/*.sha256
+                  if-no-files-found: error
+
+    publish:
+        name: Publish
+        if: github.ref_type == 'tag'
+        needs: package
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/download-artifact@v4
+              with:
+                  path: dist
+                  merge-multiple: true
+
+            - name: Create the release
+              run: |
+                  version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+                  if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+                      echo "The tag is $GITHUB_REF_NAME, but Cargo.toml says $version" >&2
+                      exit 1
+                  fi
+                  gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "review-workspace $version" --notes-file docs/release-notes.md
+              env:
+                  GH_TOKEN: ${{ github.token }}
