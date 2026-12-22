@@ -1,13 +1,19 @@
+mod sessions;
+
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::agents::{Activity, ActivityKind, Agent, AgentEvent, Finish, Model, Parser, Permissions, Task};
+use crate::agents::{Activity, ActivityKind, Agent, AgentEvent, Finish, Model, Parser, Permissions, Session, Task};
+use crate::config::agents::Agents;
 
 /// Claude Code, run headless with `claude -p` and read from its `stream-json` output.
 #[derive(Clone, Debug)]
 pub struct ClaudeCode {
     binary: String,
+    /// Where Claude Code keeps its sessions.
+    config_dir: PathBuf,
 }
 
 /// The tool Claude Code calls to hand back an answer that follows `--json-schema`: plumbing, not something the
@@ -39,16 +45,23 @@ const EDIT_TOOLS: &str = "Edit,Write,NotebookEdit";
 
 impl ClaudeCode {
     pub fn new(binary: impl Into<String>) -> Self {
-        Self { binary: binary.into() }
+        Self {
+            binary: binary.into(),
+            config_dir: std::env::home_dir().unwrap_or_default().join(".claude"),
+        }
     }
 
     /// Claude Code as the panel is configured to run it.
     pub fn configured() -> Self {
-        Self::new(
-            &laravel::config()
-                .section::<crate::config::agents::Agents>()
-                .claude_binary,
-        )
+        let config = laravel::config();
+        let config = config.section::<Agents>();
+        let mut agent = Self::new(&config.claude_binary);
+
+        if let Some(config_dir) = &config.claude_config_dir {
+            agent.config_dir = config_dir.into();
+        }
+
+        agent
     }
 }
 
@@ -144,6 +157,20 @@ impl Agent for ClaudeCode {
             kind,
             detail: input[field].as_str().unwrap_or(tool).to_owned(),
         }
+    }
+
+    fn sessions(&self, folders: &[PathBuf], ignored: &HashSet<String>) -> Vec<Session> {
+        let mut files = sessions::files(&self.config_dir, folders);
+        files.retain(|(id, _)| !ignored.contains(id));
+
+        sessions::read_all(&files, folders)
+    }
+
+    fn session(&self, folders: &[PathBuf], id: &str) -> Option<Session> {
+        sessions::files(&self.config_dir, folders)
+            .into_iter()
+            .filter(|(candidate, _)| candidate == id)
+            .find_map(|(id, path)| sessions::read(&id, &path, folders))
     }
 }
 

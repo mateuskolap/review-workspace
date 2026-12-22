@@ -3,8 +3,10 @@
 
 mod claude_code;
 mod run;
+mod session;
 mod slots;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,7 @@ use serde_json::Value;
 
 pub use claude_code::ClaudeCode;
 pub use run::{AgentFailed, Outcome, run};
+pub use session::{Session, Turn};
 pub use slots::Slots;
 
 /// What a task may do in the reviewed repository.
@@ -147,6 +150,13 @@ pub trait Agent {
 
     /// What a call to one of the agent's tools did.
     fn activity(&self, tool: &str, input: &Value) -> Activity;
+
+    /// The sessions the agent keeps that ran in one of `folders`, but the `ignored` ones, by id. It reads files, which
+    /// can be large, so call it where blocking is fine.
+    fn sessions(&self, folders: &[PathBuf], ignored: &HashSet<String>) -> Vec<Session>;
+
+    /// One of the sessions that ran in `folders`. It blocks too.
+    fn session(&self, folders: &[PathBuf], id: &str) -> Option<Session>;
 }
 
 /// Turns the agent's output into events. It may keep state between lines.
