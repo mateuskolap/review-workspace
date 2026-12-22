@@ -1,7 +1,7 @@
 mod support;
 
 use app::http::handlers::reviews;
-use app::models::{Repository, Review, ReviewRound, ReviewStatus, RoundStatus, Source, SourceType};
+use app::models::{Decision, Repository, Review, ReviewRound, ReviewStatus, RoundStatus, Source, SourceType, Step};
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -431,6 +431,51 @@ async fn the_reviews_page_lists_reviews_by_status(app: Application) -> laravel::
         .equals("filter", "completed")
         .has_count("reviews", 1)
         .equals("reviews.0.id", completed.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_reviews_page_shows_the_progress_of_the_latest_round(app: Application) -> laravel::Result<()> {
+    let review = Review::factory().create().await?;
+    let first = ReviewRound::factory()
+        .for_(ReviewRound::review, &review)
+        .create()
+        .await?;
+    let latest = ReviewRound::factory()
+        .for_(ReviewRound::review, &review)
+        .state(|round, _| round.number(2u32))
+        .create()
+        .await?;
+
+    Step::factory()
+        .for_(Step::round, &first)
+        .state(|step, _| step.decision(Decision::Approved))
+        .create()
+        .await?;
+
+    for (position, decision) in [(1u32, Decision::Approved), (2, Decision::Doubt), (3, Decision::Pending)] {
+        Step::factory()
+            .for_(Step::round, &latest)
+            .state(move |step, _| step.position(position).decision(decision))
+            .create()
+            .await?;
+    }
+
+    let analyzing = ReviewRound::factory()
+        .state(|round, _| round.status(RoundStatus::Analyzing))
+        .create()
+        .await?;
+
+    app.get("/reviews")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals(&format!("progress.{}.status", review.id), "in_review")
+        .equals(&format!("progress.{}.decided", review.id), 2)
+        .equals(&format!("progress.{}.steps", review.id), 3)
+        .equals(&format!("progress.{}.status", analyzing.review_id), "analyzing")
+        .equals(&format!("progress.{}.steps", analyzing.review_id), 0);
 
     Ok(())
 }

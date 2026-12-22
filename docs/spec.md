@@ -161,7 +161,7 @@ A busca lê todo o código do `head_ref` (nas linguagens analisadas, sem os arqu
 
 ## 9. A tela de revisão
 
-Três colunas:
+Três colunas, redimensionáveis pelas linhas entre elas (decisão 61):
 
 - **Esquerda: roteiro.** A lista de passos em ordem, com o estado de cada um (pendente, aprovado, alteração pedida, dúvida, reversão pedida) e da sua explicação, quando foi pedida (gerando, pronta, falhou). Mostra o progresso da rodada.
 - **Centro: código.** O arquivo completo, na versão nova, com as linhas do passo destacadas como num diff (adicionadas e removidas, com a numeração das duas versões) e o resto como contexto, numa caixa com rolagem própria que abre na primeira mudança do passo (decisão 55). Mudanças de outros passos no mesmo arquivo aparecem como o código está agora, sem destaque. Passos movidos e gerados, e arquivos que não dá para ler no commit, mostram só o diff. Tudo com realce de sintaxe e acesso rápido a quem chama e a quem é chamado, inclusive símbolos que não foram alterados. "Quem chama" e "Quem é chamado" são cápsulas ao lado do "depende de", cada uma com a contagem, que abrem um menu com o nome, o arquivo e a linha de cada símbolo; os que mudaram na rodada levam ao passo deles, e os outros aparecem esmaecidos, só como referência (decisão 50).
@@ -361,7 +361,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 11 | Como o revisor escolhe a branch padrão do repositório? | Numa lista com as branches do repositório, locais e remotas (`origin/main`), lidas pelo gix. Só é aceita uma branch que existe no repositório. |
 | 12 | O caminho de um repositório cadastrado pode ser alterado? | Sim, na edição, com as mesmas validações do cadastro, para o caso de a pasta ter mudado de lugar. |
 | 13 | Arquivos não rastreados entram no aviso de alterações não commitadas? | Sim. O aviso lista os arquivos modificados, apagados e staged e também os novos não rastreados; os ignorados pelo `.gitignore` ficam de fora (seção 7). |
-| 14 | Como a lista de revisões se organiza "por repositório"? | Abas Abertas e Concluídas, com as revisões de cada aba agrupadas sob o nome do repositório, mais recentes primeiro. |
+| 14 | Como a lista de revisões se organiza "por repositório"? | Abas Abertas e Concluídas, com as revisões de cada aba agrupadas sob o nome do repositório, mais recentes primeiro. Cada revisão mostra uma barra com os passos decididos da rodada mais recente, ou que a análise está em andamento ou falhou. |
 | 15 | A nova revisão sugere a branch de origem? | Sim: a branch em checkout no repositório, quando é diferente da base. A base sugerida é a branch padrão do repositório. O revisor pode trocar as duas. |
 | 16 | Pode haver duas revisões abertas do mesmo par de branches? | Sim. Cada revisão tem o seu próprio snapshot, e o revisor decide. |
 | 17 | O que acontece com as revisões ao remover um repositório do painel? | Saem junto com ele (revisões e rodadas). O modal de confirmação avisa quantas revisões saem. Os arquivos no disco continuam intocados. |
@@ -408,3 +408,5 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 58 | Que modelo responde no chat? | O do mesmo select "Modelo da IA" da coluna, que vale para a explicação e para os chats. Dá para trocar no meio da conversa: a sessão continua, e cada resposta guarda o modelo que a escreveu (seção 10.6). |
 | 59 | Quando dá para perguntar no chat? | Enquanto a rodada está em revisão, como as decisões e as explicações. Depois, as conversas continuam visíveis, só para leitura (seção 10.6). |
 | 60 | Como o texto da resposta chega aos poucos? | O worker salva a resposta no banco a cada 250 ms enquanto a IA escreve, e o stream da revisão lê o banco no mesmo ritmo enquanto houver uma resposta em andamento, enviando a mensagem inteira a cada mudança. Uma página que perde um evento se acerta no próximo (seção 5). |
+| 61 | As colunas da tela de revisão têm largura fixa? | Não. O revisor arrasta a linha entre duas colunas, ou usa as setas do teclado com a linha em foco, e um duplo clique devolve a coluna lateral ao tamanho original. Cada coluna tem um limite, para nenhuma sumir, e o navegador lembra as larguras, que valem para todos os passos e revisões. |
+| 62 | Como a tela aguenta uma mudança com centenas de passos? | O roteiro, na visão geral e na tela do passo, desenha só as linhas à vista e algumas em volta. A busca do navegador (`Ctrl+F`) só encontra os passos desenhados. No código, uma linha com 2.000 caracteres ou mais, comum em arquivos minificados, aparece sem cores. |

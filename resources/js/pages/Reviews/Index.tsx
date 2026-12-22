@@ -9,12 +9,15 @@ import IconTile from '@/components/IconTile';
 import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
 import { GlassButtonGroup } from '@/components/liquid-glass';
 import PageHeader from '@/components/PageHeader';
+import ProgressBar from '@/components/ProgressBar';
 import { formatDateTime } from '@/format';
 import { useShortcuts } from '@/hooks/useShortcuts';
-import type { Repository, Review, ReviewStatus } from '@/types/models';
+import type { Repository, Review, ReviewProgress, ReviewStatus } from '@/types/models';
 
 interface Props {
     reviews: Review[];
+    /** By the review's id. */
+    progress: Record<number, ReviewProgress>;
     filter: ReviewStatus;
     open: number;
     completed: number;
@@ -44,7 +47,36 @@ function groupByRepository(reviews: Review[]): Group[] {
     );
 }
 
-export default function Index({ reviews, filter, open, completed }: Props) {
+/** Where the latest round is: its share of decided steps, or why it has none to decide yet. */
+function RoundProgress({ progress }: { progress?: ReviewProgress }) {
+    if (progress?.status === 'analyzing') {
+        return <span className="text-fg-muted">Analisando…</span>;
+    }
+
+    if (progress?.status === 'failed') {
+        return <span className="text-danger">A análise falhou</span>;
+    }
+
+    if (!progress?.steps) {
+        return null;
+    }
+
+    return (
+        <>
+            <ProgressBar
+                label="Progresso da rodada"
+                value={progress.decided}
+                total={progress.steps}
+                className="min-w-0 flex-1"
+            />
+            <span className="min-w-20 shrink-0 text-right text-fg-muted tabular-nums" title="Passos decididos">
+                {progress.decided} de {progress.steps}
+            </span>
+        </>
+    );
+}
+
+export default function Index({ reviews, progress, filter, open, completed }: Props) {
     const tabs = [
         { status: 'open' as const, label: 'Abertas', count: open, href: '/reviews' },
         { status: 'completed' as const, label: 'Concluídas', count: completed, href: '/reviews?status=completed' },
@@ -138,6 +170,9 @@ export default function Index({ reviews, filter, open, completed }: Props) {
                                             <span className="truncate" title={review.source.base}>
                                                 {review.source.base}
                                             </span>
+                                        </span>
+                                        <span className="flex w-36 shrink-0 items-center justify-end gap-3 sm:w-52">
+                                            <RoundProgress progress={progress[review.id]} />
                                         </span>
                                         {!!review.rounds_count && (
                                             <span className="hidden shrink-0 text-fg-muted sm:block">
