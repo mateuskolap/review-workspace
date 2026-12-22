@@ -14,7 +14,7 @@ pub use change_request::{ChangeRequest, ChangeRequestFactory, RequestKind, Reque
 pub use conversation::{Conversation, ConversationFactory};
 pub use message::{Message, MessageFactory, MessageRole, MessageStatus, ToolStatus, ToolUse};
 pub use repository::{Repository, RepositoryFactory};
-pub use review::{Review, ReviewFactory, ReviewStatus, Source, SourceType};
+pub use review::{Intent, Request, Review, ReviewFactory, ReviewStatus, ReviewedAgent, Source, SourceType};
 pub use review_round::{ReviewRound, ReviewRoundFactory, RoundStatus};
 pub use step::{
     ChangeNote, ChangeType, Decision, Explanation, ExplanationStatus, LineChange, Step, StepFactory, StepKind,

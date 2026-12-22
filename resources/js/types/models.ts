@@ -23,11 +23,36 @@ export interface Review {
     repository_id: number;
     source_type: SourceType;
     source: BranchesSource;
+    /** The agent that made the change and its session, when the reviewer linked one. */
+    agent: 'claude_code' | null;
+    agent_session_id: string | null;
+    /** Why the session was taken for the one that made the change. */
+    session_match_reason: string | null;
     status: ReviewStatus;
     created_at: string;
     updated_at: string;
     repository?: Repository;
     rounds_count?: number;
+}
+
+/** What the person asked the agent for, imported from its session. */
+export interface Intent {
+    requests: { text: string; sent_at: string }[];
+    /** The last plan the agent presented, in Markdown. */
+    plan: string | null;
+    skills: string[];
+    /** How many requests of the session were about other branches. */
+    left_out: number;
+}
+
+/** A session of the agent that may have made the change under review. */
+export interface AgentSession {
+    id: string;
+    title: string;
+    started_at: string;
+    ended_at: string;
+    /** What it has in common with the change. */
+    reason: string;
 }
 
 export type RoundStatus = 'analyzing' | 'in_review' | 'batch_sent' | 'closed' | 'failed';

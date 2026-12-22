@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::git::diff::{FileDiff, LineKind};
 use crate::models::{ChangeNote, ChangeType, Explanation, LineChange, Step};
+use crate::sessions::HELPING;
 
 /// How many lines above and below each changed part of a file the prompt carries. The agent reads more with
 /// `git show` when it needs to, which is rare for a small change and costs nothing when it does not.
@@ -354,7 +355,7 @@ pub fn describe(context: &Context<'_>, diff: &str, blocks: &[Block]) -> String {
 /// The request to explain a step, in the reviewer's language so the answer comes in it too.
 pub fn prompt(step: &Step, head_ref: &str, description: &str) -> String {
     let mut prompt = format!(
-        "Você está ajudando uma pessoa a revisar uma mudança de código feita por um agente de IA. A revisão segue \
+        "{HELPING} A revisão segue \
          um roteiro: um passo por símbolo alterado, em ordem de dependência. Explique o passo abaixo para quem \
          revisa.\n\n{description}"
     );

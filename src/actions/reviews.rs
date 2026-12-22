@@ -6,14 +6,21 @@ use laravel::model::create;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::git::{Snapshot, SnapshotError};
+use crate::git::{Change, Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
-use crate::models::{Decision, Repository, Review, ReviewRound, RoundStatus, Source, SourceType};
+use crate::models::{Decision, Repository, Review, ReviewRound, ReviewedAgent, RoundStatus, Source, SourceType};
+use crate::sessions;
 
 /// Opens a review of what `head` changed since it diverged from `base`, with round 1 holding the snapshot of
 /// that change, which a job then analyzes into steps. Branches that can't be compared, or that already have a review
-/// in this repository, are rejected as validation errors on `base` or `head`.
-pub async fn open(repository: &Repository, base: &str, head: &str) -> laravel::Result<Review> {
+/// in this repository, are rejected as validation errors on `base` or `head`. With `session_id`, what was asked in that
+/// session of the agent is imported as the intent of the change.
+pub async fn open(
+    repository: &Repository,
+    base: &str,
+    head: &str,
+    session_id: Option<&str>,
+) -> laravel::Result<Review> {
     if base == head {
         invalid!(head => "Escolha uma branch de origem diferente da base.");
     }
@@ -57,10 +64,27 @@ pub async fn open(repository: &Repository, base: &str, head: &str) -> laravel::R
         }
     };
 
+    let session = match session_id {
+        Some(session_id) => {
+            let change =
+                Change::between_commits(Path::new(&repository.path), &snapshot.base_ref, &snapshot.head_ref).await?;
+
+            match sessions::import(repository, session_id, base, head, change).await? {
+                Some(session) => Some(session),
+                None => invalid!(session_id => "Esta sessão não foi encontrada. Escolha outra ou siga sem sessão."),
+            }
+        }
+        None => None,
+    };
+
     let review = create!(Review {
         repository,
         source_type: SourceType::Branches,
         source,
+        agent: session.as_ref().map(|_| ReviewedAgent::ClaudeCode),
+        agent_session_id: session.as_ref().map(|session| session.session_id.clone()),
+        session_match_reason: session.as_ref().map(|session| session.reason.clone()),
+        intent: session.map(|session| session.intent),
         rounds: [ReviewRound {
             number: 1u32,
             base_ref: snapshot.base_ref,

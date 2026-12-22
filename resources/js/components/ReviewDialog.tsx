@@ -9,7 +9,8 @@ import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import BaseSelect from '@/components/BaseSelect';
 import EmptyState from '@/components/EmptyState';
 import RepositoryDialog from '@/components/RepositoryDialog';
-import type { Repository } from '@/types/models';
+import { formatDateTime } from '@/format';
+import type { AgentSession, Repository } from '@/types/models';
 
 interface Offer {
     repositories: Repository[];
@@ -17,6 +18,12 @@ interface Offer {
     branches: string[];
     current_branch: string | null;
     readable: boolean;
+}
+
+interface Sessions {
+    sessions: AgentSession[];
+    /** The session that most likely made the change, when one is likely enough. */
+    suggested: string | null;
 }
 
 interface Props {
@@ -46,17 +53,41 @@ function labelRepositories(repositories: Repository[]): Map<string, Repository> 
     );
 }
 
+const noSession = 'Sem sessão';
+
+/** Sessions may share a title, as when the same request was sent twice: those get their date, and then their id. */
+function labelSessions(sessions: AgentSession[]): Map<string, AgentSession> {
+    const labels = new Map<string, AgentSession>();
+
+    for (const session of sessions) {
+        const isShared = sessions.some((other) => other.id !== session.id && other.title === session.title);
+        const label = isShared ? `${session.title} (${formatDateTime(session.ended_at)})` : session.title;
+
+        labels.set(labels.has(label) || label === noSession ? `${label} ${session.id}` : label, session);
+    }
+
+    return labels;
+}
+
 /** Opens a review in a dialog over any page. The repositories and the branches are read as it opens. */
 export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props) {
     const formId = useId();
 
-    const form = useForm<{ repository_id: number | null; base: string; head: string }>({
+    const form = useForm<{ repository_id: number | null; base: string; head: string; session_id: string | null }>({
         repository_id: null,
         base: '',
         head: '',
+        session_id: null,
     });
     const reading = useHttp<{ repository: number | null }, Offer>({ repository: null });
 
+    const searching = useHttp<{ repository: number | null; base: string; head: string }, Sessions>({
+        repository: null,
+        base: '',
+        head: '',
+    });
+
+    const [found, setFound] = useState<Sessions | null>(null);
     const [offer, setOffer] = useState<Offer | null>(null);
     const [hasFailed, setFailed] = useState(false);
     const [isRegistering, setRegistering] = useState(false);
@@ -91,7 +122,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
         }
 
         setOffer(null);
-        form.setData({ repository_id: repositoryId, base: '', head: '' });
+        form.setData({ repository_id: repositoryId, base: '', head: '', session_id: null });
         void read(repositoryId);
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- starts over only when the dialog opens
     }, [open, repositoryId]);
@@ -104,6 +135,45 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
             headSelect.current?.focus();
         }
     }, [isReady]);
+
+    // Each pair of branches is a different change, made in a session of its own.
+    const { repository_id: chosenId, base, head } = form.data;
+    const canSearch = open && !areBranchesDisabled && chosenId !== null && base !== '' && head !== '' && base !== head;
+
+    useEffect(() => {
+        setFound(null);
+        form.setData('session_id', null);
+        searching.cancel();
+
+        if (canSearch) {
+            void search();
+        }
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- searches again only when the change is another
+    }, [canSearch, chosenId, base, head]);
+
+    async function search(): Promise<void> {
+        searching.transform(() => ({ repository: chosenId, base, head }));
+
+        const result = await searching.get('/review-form/sessions', { onCancel: () => {} }).catch(() => undefined);
+
+        if (result) {
+            setFound(result);
+            form.setData('session_id', result.suggested);
+        }
+    }
+
+    const sessionLabels = labelSessions(found?.sessions ?? []);
+    const session = found?.sessions.find((candidate) => candidate.id === form.data.session_id);
+    const sessionLabel = [...sessionLabels].find(([, candidate]) => candidate === session)?.[0] ?? noSession;
+    const isSearching = canSearch && searching.processing;
+
+    const sessionHint = !found
+        ? 'A sessão do Claude Code em que a mudança foi feita traz o que foi pedido ao agente.'
+        : session
+          ? `${session.id === found.suggested ? 'Sugerida' : 'Escolhida'}: ${session.reason}.`
+          : found.sessions.length === 0
+            ? 'Nenhuma sessão do Claude Code foi encontrada para esta mudança.'
+            : 'Sem a sessão, a revisão não mostra o que foi pedido ao agente.';
 
     /** Reads what the form offers for a repository, and fills in the suggested branches. */
     async function read(id: number | null): Promise<void> {
@@ -119,7 +189,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
         }
 
         setOffer(result);
-        form.setData({ repository_id: result.repository_id, ...suggestedBranches(result) });
+        form.setData({ repository_id: result.repository_id, ...suggestedBranches(result), session_id: null });
     }
 
     function choose(label: string): void {
@@ -129,7 +199,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
             return;
         }
 
-        form.setData({ repository_id: chosen.id, base: '', head: '' });
+        form.setData({ repository_id: chosen.id, base: '', head: '', session_id: null });
         void read(chosen.id);
     }
 
@@ -151,7 +221,7 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                 variant="primary"
                                 type="submit"
                                 {...{ form: formId }}
-                                disabled={form.processing || areBranchesDisabled}
+                                disabled={form.processing || areBranchesDisabled || isSearching}
                             >
                                 {form.processing ? 'Abrindo…' : 'Abrir revisão'}
                             </BaseModalClose>
@@ -237,6 +307,36 @@ export default function ReviewDialog({ open, onOpenChange, repositoryId }: Props
                                     placeholder={branchPlaceholder}
                                     searchPlaceholder="Buscar branch…"
                                     renderOption={branchOption}
+                                />
+                            )}
+                        </BaseField>
+
+                        <BaseField label="Sessão do agente" hint={sessionHint} error={form.errors.session_id}>
+                            {(control) => (
+                                <BaseSelect
+                                    {...control}
+                                    value={found && !isSearching ? sessionLabel : ''}
+                                    onChange={(label) =>
+                                        form.setData('session_id', sessionLabels.get(label)?.id ?? null)
+                                    }
+                                    disabled={!found || isSearching || found.sessions.length === 0}
+                                    options={[noSession, ...sessionLabels.keys()]}
+                                    placeholder={isSearching ? 'Procurando a sessão…' : 'Escolha as branches primeiro'}
+                                    searchPlaceholder="Buscar sessão…"
+                                    renderOption={(option) => {
+                                        const candidate = sessionLabels.get(option);
+
+                                        return candidate ? (
+                                            <span className="flex min-w-0 flex-col">
+                                                <span className="truncate">{candidate.title}</span>
+                                                <span className="truncate text-sm text-fg-subtle">
+                                                    {formatDateTime(candidate.ended_at)} · {candidate.reason}
+                                                </span>
+                                            </span>
+                                        ) : (
+                                            option
+                                        );
+                                    }}
                                 />
                             )}
                         </BaseField>

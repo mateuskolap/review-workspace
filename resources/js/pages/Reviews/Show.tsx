@@ -5,11 +5,12 @@ import BaseButton from '@/components/BaseButton';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import Pill, { type PillTone } from '@/components/Pill';
 import PageHeader from '@/components/PageHeader';
+import ReviewIntent from '@/components/ReviewIntent';
 import ReviewScript from '@/components/ReviewScript';
 import { formatDateTime } from '@/format';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { plural } from '@/steps';
-import type { Dependencies, FileChange, Review, ReviewRound, Step } from '@/types/models';
+import type { Dependencies, FileChange, Intent, Review, ReviewRound, Step } from '@/types/models';
 
 interface Props {
     review: Review;
@@ -17,6 +18,8 @@ interface Props {
     files: FileChange[];
     steps: Step[];
     dependencies: Dependencies;
+    /** None when the review goes without the agent's session. */
+    intent: Intent | null;
 }
 
 const statuses: Record<FileChange['status'], { label: string; tone: PillTone }> = {
@@ -42,7 +45,7 @@ function Path({ path }: { path: string }) {
     );
 }
 
-export default function Show({ review, round, files, steps, dependencies }: Props) {
+export default function Show({ review, round, files, steps, dependencies, intent }: Props) {
     // The analysis runs in the background; the server says when the round's status changes, and the page then reads
     // the script. A connection that opens while the round is analyzing reads it too, as the analysis may have just
     // ended...
@@ -149,6 +152,8 @@ export default function Show({ review, round, files, steps, dependencies }: Prop
                         </div>
                     </div>
                 )}
+
+                <ReviewIntent review={review} intent={intent} />
 
                 <section aria-labelledby="changed-files">
                     <details className="group">

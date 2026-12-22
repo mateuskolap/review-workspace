@@ -6,6 +6,8 @@ use serde::Serialize;
 use crate::git::LocalRepository;
 use crate::models::Repository;
 
+pub mod sessions;
+
 #[laravel::query]
 pub struct ReviewFormQuery {
     /// The repository to review, picked in the form or linked from its row in the repository list.

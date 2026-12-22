@@ -2,11 +2,12 @@ use std::fmt::Write;
 
 use crate::explanations::change_label;
 use crate::models::{Message, MessageRole, Repository, Review, ReviewRound, Source, Step};
+use crate::sessions::TALKING;
 
 /// The message that opens the conversation about a step: `description` is the same the explanation gets.
 pub fn about_step(step: &Step, head_ref: &str, description: &str) -> String {
     let mut prompt = format!(
-        "Você está conversando com uma pessoa que revisa uma mudança de código feita por um agente de IA. A revisão \
+        "{TALKING} A revisão \
          segue um roteiro: um passo por símbolo alterado, em ordem de dependência. A conversa é sobre o passo \
          abaixo.\n\n{description}"
     );
@@ -52,7 +53,7 @@ pub fn about_review(
 ) -> String {
     let Source::Branches { base, head } = &review.source;
     let mut prompt = format!(
-        "Você está conversando com uma pessoa que revisa uma mudança de código feita por um agente de IA. A conversa \
+        "{TALKING} A conversa \
          é sobre a revisão inteira.\n\n\
          ## A revisão\n\n\
          - Repositório: {}\n\
