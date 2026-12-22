@@ -7,6 +7,7 @@ import {
     BookOpen,
     ChevronDown,
     ChevronUp,
+    EyeOff,
     Maximize2,
     MessageSquareText,
     Minimize2,
@@ -29,6 +30,7 @@ import DependsOn from '@/components/DependsOn';
 import DiffView from '@/components/DiffView';
 import KeyboardKey from '@/components/KeyboardKey';
 import ProgressBar from '@/components/ProgressBar';
+import PatchOnlyPill from '@/components/PatchOnlyPill';
 import Pill from '@/components/Pill';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import RoundMenu from '@/components/RoundMenu';
@@ -45,6 +47,7 @@ import { useFullscreen } from '@/hooks/useFullscreen';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
 import { hasModifier, useShortcuts } from '@/hooks/useShortcuts';
 import { useTimeSpent } from '@/hooks/useTimeSpent';
+import { isPatchOnly, reviewTitle } from '@/reviews';
 import { changeTypes, dependenciesOf, kindLabel, movedSummary, plural } from '@/steps';
 import type {
     AgentModel,
@@ -124,7 +127,8 @@ export default function Show({
 }: Props) {
     const isOpen = round.status === 'in_review';
     const index = steps.findIndex((candidate) => candidate.id === step.id);
-    const title = `${review.source.head} → ${review.source.base}`;
+    const title = reviewTitle(review);
+    const isPatch = isPatchOnly(review);
     const stepUrl = (target: Step) => `/reviews/${review.id}/steps/${target.id}`;
     const used = dependenciesOf(step, steps, dependencies);
 
@@ -523,6 +527,7 @@ export default function Show({
                     <h1 className="min-w-0 truncate font-semibold tracking-tight text-fg" title={title}>
                         {title}
                     </h1>
+                    {isPatch && <PatchOnlyPill />}
                     <RoundMenu reviewId={review.id} round={round} rounds={rounds} />
 
                     {/* The glass merges bodies that sit close, hidden or not: under the full-screen bar, this group
@@ -702,6 +707,7 @@ export default function Show({
                                                     links={callees}
                                                     steps={steps}
                                                 />
+                                                {isPatch && step.change_type !== 'deleted' && <CallersOutsidePatch />}
                                             </div>
                                             <h2
                                                 id="step-title"
@@ -807,6 +813,8 @@ export default function Show({
                                         {step.change_type === 'deleted' && callers.length > 0 && (
                                             <RemainingReferences reviewId={review.id} callers={callers} steps={steps} />
                                         )}
+
+                                        {isPatch && step.change_type === 'deleted' && <NoReferenceSearch />}
 
                                         {step.kind === 'symbol' &&
                                             (step.previous_file_path || step.previous_symbol_name) && (
@@ -953,6 +961,7 @@ export default function Show({
                 onOpenChange={(open) => setConventions((current) => ({ ...current, open }))}
                 path={conventions.path}
                 applied={explanation?.conventions ?? []}
+                branch={isPatch ? review.repository?.default_branch : null}
             />
         </>
     );
@@ -986,6 +995,41 @@ function ChangeControls({ changes }: { changes: ChangeNavigation }) {
                 <ChevronDown />
             </BaseButtonGroupItem>
         </BaseButtonGroup>
+    );
+}
+
+/** Stands where the callers from the rest of the project would be, as a patch says nothing about them. */
+function CallersOutsidePatch() {
+    const reason = 'O patch não traz o resto do projeto, então quem usa este símbolo fora dele não aparece';
+
+    return (
+        <span
+            title={reason}
+            className="inline-flex shrink-0 cursor-not-allowed items-center gap-1.5 rounded-full border border-dashed border-border-strong px-2.5 py-0.5 text-sm font-medium text-fg-subtle [&_svg]:size-3.5 [&_svg]:shrink-0"
+        >
+            <EyeOff aria-hidden="true" />
+            Quem chama fora do patch
+            <span className="sr-only">: indisponível. {reason}.</span>
+        </span>
+    );
+}
+
+/** Stands where the search for what still uses a removed symbol would be. */
+function NoReferenceSearch() {
+    return (
+        <div
+            role="note"
+            className="flex gap-3 rounded-card border border-dashed border-border-strong px-5 py-4 text-fg-muted"
+        >
+            <EyeOff className="mt-0.5 shrink-0 text-fg-subtle" aria-hidden="true" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <p className="font-medium">Busca por referências restantes indisponível</p>
+                <p>
+                    O patch não traz o resto do projeto. Antes de aprovar, confira se nada fora dele ainda usa este
+                    símbolo.
+                </p>
+            </div>
+        </div>
     );
 }
 

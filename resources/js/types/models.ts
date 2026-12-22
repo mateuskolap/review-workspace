@@ -18,11 +18,16 @@ export interface BranchesSource {
     head: string;
 }
 
+/** A change that came as a `.patch`, by the name the reviewer gave it. */
+export interface PatchSource {
+    name: string;
+}
+
 export interface Review {
     id: number;
     repository_id: number;
     source_type: SourceType;
-    source: BranchesSource;
+    source: BranchesSource | PatchSource;
     /** The agent that made the change and its session, when the reviewer linked one. */
     agent: 'claude_code' | null;
     agent_session_id: string | null;
@@ -61,6 +66,7 @@ export interface ReviewRound {
     id: number;
     review_id: number;
     number: number;
+    /** The commits the round goes from and to; null when the change is a patch. */
     base_ref: string | null;
     head_ref: string | null;
     uncommitted_files: string[];

@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 
 import BaseModal, { BaseModalClose } from '@/components/BaseModal';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import { isPatchOnly, reviewTitle } from '@/reviews';
 import type { Review } from '@/types/models';
 
 interface Props {
@@ -39,10 +40,15 @@ export default function DeleteReviewDialog({ open, onOpenChange, review }: Props
             title="Excluir esta revisão?"
             description={
                 <>
-                    A revisão de <code className="font-mono break-all">{review?.source.head}</code> em relação a{' '}
-                    <code className="font-mono break-all">{review?.source.base}</code> sai do painel com as rodadas, as
-                    decisões, os pedidos e as conversas. Não dá para desfazer. O repositório, as branches e a sessão do
-                    agente não mudam.
+                    A revisão{' '}
+                    {review &&
+                        (isPatchOnly(review) ? (
+                            <strong className="font-medium break-words">{reviewTitle(review)}</strong>
+                        ) : (
+                            <code className="font-mono break-all">{reviewTitle(review)}</code>
+                        ))}{' '}
+                    sai do painel com as rodadas, as decisões, os pedidos e as conversas. Não dá para desfazer. O
+                    repositório, as branches e a sessão do agente não mudam.
                 </>
             }
             footer={

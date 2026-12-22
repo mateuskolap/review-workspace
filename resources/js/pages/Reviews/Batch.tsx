@@ -24,7 +24,9 @@ import EmptyState from '@/components/EmptyState';
 import FileDisclosure from '@/components/FileDisclosure';
 import { GroupedList, GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import NextPatchDialog from '@/components/NextPatchDialog';
 import PageHeader from '@/components/PageHeader';
+import PatchOnlyPill from '@/components/PatchOnlyPill';
 import Prose from '@/components/Prose';
 import ReviewRequests from '@/components/ReviewRequests';
 import RoundMenu from '@/components/RoundMenu';
@@ -33,6 +35,7 @@ import { decisions } from '@/decisions';
 import { formatDateTime } from '@/format';
 import { useBatchModel } from '@/hooks/useAiModel';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
+import { isPatchOnly, reviewTitle } from '@/reviews';
 import { plural } from '@/steps';
 import type {
     AgentModel,
@@ -56,7 +59,8 @@ interface Props {
     requests: AskedRequest[];
     /** The round's own requests and the earlier ones it answers for, whatever became of them. */
     asked: AskedRequest[];
-    destination: Destination;
+    /** Null in a review of a patch: nobody knows which branch it goes in, so the reviewer takes the batch to the agent. */
+    destination: Destination | null;
     /** The text of the batch: as the panel writes it, or as it was last sent. */
     body: string;
     /** What the round handed to the agent, oldest first. */
@@ -92,6 +96,7 @@ export default function Batch({
 }: Props) {
     const [pushed, setPushed] = useState<Record<number, Delivery>>({});
     const [isBusy, setBusy] = useState(false);
+    const [isNextPatchOpen, setNextPatchOpen] = useState(false);
 
     // What the agent is doing goes straight to the screen; once it ends, what the page read wins...
     const deliveries = loaded.map((delivery) =>
@@ -101,7 +106,9 @@ export default function Batch({
     const lastBatch = deliveries.findLast((delivery) => delivery.kind === 'batch');
     const isOpen = round.status === 'in_review';
     const undecided = steps.filter((step) => step.decision === 'pending' || step.decision === 'doubt');
-    const title = `${review.source.head} → ${review.source.base}`;
+    const title = reviewTitle(review);
+    const isPatch = isPatchOnly(review);
+    const uncommitted = destination?.uncommitted_files ?? [];
 
     // Only the latest round goes on: to another batch, to the next round, or to the end of the review...
     const latest = rounds.at(-1) ?? round;
@@ -110,9 +117,7 @@ export default function Batch({
     const earlier = asked.filter((request) => request.round.id !== round.id);
     const isUnevaluated = isOpen && earlier.some((request) => request.status === 'sent');
     const isOwed = asked.some((request) => request.status !== 'addressed' && request.status !== 'dismissed');
-    const hasLeftovers = destination.uncommitted_files.some(
-        (path) => !(deliveries[0]?.uncommitted_before ?? []).includes(path),
-    );
+    const hasLeftovers = uncommitted.some((path) => !(deliveries[0]?.uncommitted_before ?? []).includes(path));
     // Without a commit there is no next round, so the batch goes again or the reviewer gives up on it...
     const isStuck = isOver && round.status === 'batch_sent' && !has_news;
     const canResend =
@@ -162,8 +167,9 @@ export default function Batch({
             agent={agent}
             models={models}
             canSend={undecided.length === 0 && !isUnevaluated}
-            hasSession={review.agent_session_id !== null}
-            hasFolder={destination.folder !== null}
+            isPatch={isPatch}
+            canDeliver={!isPatch && review.agent_session_id !== null}
+            hasFolder={destination !== null && destination.folder !== null}
             isRetry={!isOpen}
             isBusy={isBusy}
             onSend={send}
@@ -207,6 +213,11 @@ export default function Batch({
                         <li className="flex items-center gap-2">
                             <RoundMenu reviewId={review.id} round={round} rounds={rounds} />
                         </li>
+                        {isPatch && (
+                            <li className="flex items-center">
+                                <PatchOnlyPill />
+                            </li>
+                        )}
                     </ul>
                 }
             />
@@ -272,18 +283,15 @@ export default function Batch({
                             <Handed key={delivery.id} delivery={delivery} agent={agent} models={models} />
                         ))}
 
-                        {isLatest &&
-                            !isWithAgent &&
-                            deliveries.length > 0 &&
-                            destination.uncommitted_files.length > 0 && (
-                                <Leftovers
-                                    files={destination.uncommitted_files}
-                                    before={deliveries[0].uncommitted_before}
-                                    canAsk={review.agent_session_id !== null && lastBatch?.status !== 'by_hand'}
-                                    isBusy={isBusy}
-                                    onAsk={() => post('commit-request', {}, 'Não foi possível pedir o commit.')}
-                                />
-                            )}
+                        {isLatest && !isWithAgent && deliveries.length > 0 && uncommitted.length > 0 && (
+                            <Leftovers
+                                files={uncommitted}
+                                before={deliveries[0].uncommitted_before}
+                                canAsk={review.agent_session_id !== null && lastBatch?.status !== 'by_hand'}
+                                isBusy={isBusy}
+                                onAsk={() => post('commit-request', {}, 'Não foi possível pedir o commit.')}
+                            />
+                        )}
 
                         {!isLatest && (
                             <NextStep
@@ -313,45 +321,65 @@ export default function Batch({
                             </NextStep>
                         )}
 
-                        {isStuck && review.status === 'completed' && (
+                        {isPatch && isOver && (
+                            <NextStep
+                                title={
+                                    review.status === 'completed' ? 'A mudança continuou?' : 'Traga o patch corrigido'
+                                }
+                                description={`A rodada ${round.number + 1} parte de um novo patch, com a mudança inteira, e mostra só o que mudou em relação ao desta${
+                                    review.status === 'completed' ? '. A revisão volta a ficar aberta' : ''
+                                }.${isOwed ? ' Para concluir a revisão sem isso, dispense os pedidos.' : ''}`}
+                            >
+                                <BaseButton
+                                    variant={review.status === 'completed' || !isOwed ? 'secondary' : 'primary'}
+                                    onClick={() => setNextPatchOpen(true)}
+                                >
+                                    Abrir a rodada {round.number + 1}
+                                </BaseButton>
+                                {isStuck && !isOwed && review.status === 'open' && completeButton}
+                            </NextStep>
+                        )}
+
+                        {isStuck && !isPatch && review.status === 'completed' && (
                             <NextStep
                                 title="Revisão concluída"
                                 description="Se a branch ganhar commits novos, dá para abrir outra rodada."
                             />
                         )}
 
-                        {isStuck && review.status === 'open' && (
-                            <>
-                                <NextStep
-                                    title={
-                                        lastBatch?.status === 'by_hand'
-                                            ? 'Esperando os commits do agente'
-                                            : 'Ainda não há commits novos na branch'
-                                    }
-                                    description={
-                                        isOwed
-                                            ? `A próxima rodada se abre com o que for commitado em ${destination.branch}. Para concluir a revisão sem isso, dispense os pedidos.`
-                                            : 'Nenhum pedido ficou por atender.'
-                                    }
+                        {isStuck && destination && review.status === 'open' && (
+                            <NextStep
+                                title={
+                                    lastBatch?.status === 'by_hand'
+                                        ? 'Esperando os commits do agente'
+                                        : 'Ainda não há commits novos na branch'
+                                }
+                                description={
+                                    isOwed
+                                        ? `A próxima rodada se abre com o que for commitado em ${destination.branch}. Para concluir a revisão sem isso, dispense os pedidos.`
+                                        : 'Nenhum pedido ficou por atender.'
+                                }
+                            >
+                                <BaseButton
+                                    icon={<RotateCw />}
+                                    variant={isOwed ? 'secondary' : 'ghost'}
+                                    onClick={() => router.reload()}
                                 >
-                                    <BaseButton
-                                        icon={<RotateCw />}
-                                        variant={isOwed ? 'secondary' : 'ghost'}
-                                        onClick={() => router.reload()}
-                                    >
-                                        Conferir de novo
-                                    </BaseButton>
-                                    {!isOwed && completeButton}
-                                </NextStep>
-                                <ReviewRequests
-                                    reviewId={review.id}
-                                    round={round}
-                                    requests={asked.filter((request) => request.status !== 'addressed')}
-                                    steps={steps}
-                                    models={models}
-                                    isCurrent
-                                />
-                            </>
+                                    Conferir de novo
+                                </BaseButton>
+                                {!isOwed && completeButton}
+                            </NextStep>
+                        )}
+
+                        {isStuck && review.status === 'open' && (
+                            <ReviewRequests
+                                reviewId={review.id}
+                                round={round}
+                                requests={asked.filter((request) => request.status !== 'addressed')}
+                                steps={steps}
+                                models={models}
+                                isCurrent
+                            />
                         )}
 
                         {canResend && editor}
@@ -368,6 +396,13 @@ export default function Batch({
                     </aside>
                 </div>
             </div>
+
+            <NextPatchDialog
+                reviewId={review.id}
+                number={round.number + 1}
+                open={isNextPatchOpen}
+                onOpenChange={setNextPatchOpen}
+            />
         </>
     );
 }
@@ -456,7 +491,9 @@ interface EditorProps {
     agent: string;
     models: AgentModel[];
     canSend: boolean;
-    hasSession: boolean;
+    isPatch: boolean;
+    /** Whether the panel can hand it to the agent, instead of the reviewer. */
+    canDeliver: boolean;
     hasFolder: boolean;
     isRetry: boolean;
     isBusy: boolean;
@@ -480,7 +517,8 @@ function Editor({
     agent,
     models,
     canSend,
-    hasSession,
+    isPatch,
+    canDeliver,
     hasFolder,
     isRetry,
     isBusy,
@@ -516,9 +554,11 @@ function Editor({
                     {isRetry ? 'Enviar o lote de novo' : 'Lote para o agente'}
                 </h2>
                 <p className="text-fg-muted">
-                    {hasSession
+                    {canDeliver
                         ? `O ${agent} recebe este texto na sessão que escreveu o código e pode editar os arquivos. Depois do envio, as decisões não mudam mais.`
-                        : 'Esta revisão não tem uma sessão do agente. Copie o lote, leve-o ao agente e marque-o como enviado.'}
+                        : isPatch
+                          ? 'Um patch não diz em que branch o agente deve trabalhar. Copie o lote, leve-o ao agente e marque-o como enviado.'
+                          : 'Esta revisão não tem uma sessão do agente. Copie o lote, leve-o ao agente e marque-o como enviado.'}
                 </p>
             </div>
 
@@ -527,7 +567,9 @@ function Editor({
                 hint={
                     isRetry
                         ? undefined
-                        : 'Edite por último: mudar uma decisão, a branch em checkout ou os arquivos sem commit monta o texto de novo.'
+                        : isPatch
+                          ? 'Edite por último: mudar uma decisão monta o texto de novo.'
+                          : 'Edite por último: mudar uma decisão, a branch em checkout ou os arquivos sem commit monta o texto de novo.'
                 }
             >
                 {(control) => (
@@ -543,7 +585,7 @@ function Editor({
             </BaseField>
 
             <div className="flex flex-wrap items-center justify-end gap-3">
-                {hasSession && (
+                {canDeliver && (
                     <div className="mr-auto w-64">
                         <BaseSelect
                             aria-label="Modelo que aplica o lote"
@@ -557,7 +599,7 @@ function Editor({
                         />
                     </div>
                 )}
-                {(hasCopied || !hasSession) && (
+                {(hasCopied || !canDeliver) && (
                     <BaseButton
                         disabled={isBusy || !canSend || isEmpty}
                         title="Fecha a rodada sem enviar pelo painel"
@@ -567,14 +609,14 @@ function Editor({
                     </BaseButton>
                 )}
                 <BaseButton
-                    variant={hasSession ? 'secondary' : 'primary'}
+                    variant={canDeliver ? 'secondary' : 'primary'}
                     icon={<Copy />}
                     disabled={isEmpty}
                     onClick={() => void copy()}
                 >
                     Copiar
                 </BaseButton>
-                {hasSession && (
+                {canDeliver && (
                     <BaseButton
                         variant="primary"
                         icon={<Send />}
@@ -714,18 +756,18 @@ function Summary({ steps }: { steps: Step[] }) {
 interface WorkplaceProps {
     review: Review;
     agent: string;
-    destination: Destination;
+    destination: Destination | null;
     isOpen: boolean;
 }
 
-/** The session and the folder the batch goes to. */
+/** The session and the folder the batch goes to, or only the session when the reviewer takes it there. */
 function Workplace({ review, agent, destination, isOpen }: WorkplaceProps) {
-    const uncommitted = destination.uncommitted_files.length;
+    const uncommitted = destination?.uncommitted_files.length ?? 0;
 
     return (
         <section aria-labelledby="workplace" className="flex flex-col gap-4">
             <h2 id="workplace" className="text-lg font-semibold text-fg">
-                Onde o agente trabalha
+                {destination ? 'Onde o agente trabalha' : 'Quem fez a mudança'}
             </h2>
             <dl className="flex flex-col gap-3 rounded-card bg-fill px-5 py-4">
                 <div className="flex flex-col gap-0.5">
@@ -739,16 +781,18 @@ function Workplace({ review, agent, destination, isOpen }: WorkplaceProps) {
                             : 'Nenhuma sessão vinculada'}
                     </dd>
                 </div>
-                <div className="flex flex-col gap-0.5">
-                    <dt className="flex items-center gap-2 text-sm text-fg-muted">
-                        <FolderGit2 className="size-3.5" aria-hidden="true" />
-                        Pasta
-                    </dt>
-                    <dd className="font-mono text-code break-all text-fg">{destination.folder ?? 'Nenhuma'}</dd>
-                </div>
+                {destination && (
+                    <div className="flex flex-col gap-0.5">
+                        <dt className="flex items-center gap-2 text-sm text-fg-muted">
+                            <FolderGit2 className="size-3.5" aria-hidden="true" />
+                            Pasta
+                        </dt>
+                        <dd className="font-mono text-code break-all text-fg">{destination.folder ?? 'Nenhuma'}</dd>
+                    </div>
+                )}
             </dl>
 
-            {!destination.folder && (
+            {destination && !destination.folder && (
                 <div role="alert" className="flex gap-3 rounded-card bg-warning-soft px-5 py-4">
                     <CircleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
                     <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
@@ -766,7 +810,7 @@ function Workplace({ review, agent, destination, isOpen }: WorkplaceProps) {
                 </div>
             )}
 
-            {isOpen && uncommitted > 0 && (
+            {isOpen && destination && uncommitted > 0 && (
                 <Notice
                     title={
                         uncommitted === 1

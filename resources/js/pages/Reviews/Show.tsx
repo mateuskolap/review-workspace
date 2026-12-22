@@ -3,6 +3,7 @@ import {
     BookOpen,
     CalendarClock,
     ChevronRight,
+    FileDiff,
     FolderGit2,
     GitCommitHorizontal,
     Trash2,
@@ -17,7 +18,9 @@ import FileDisclosure from '@/components/FileDisclosure';
 import FilePath from '@/components/FilePath';
 import { GroupedList, GroupedListItem, rowClasses } from '@/components/GroupedList';
 import Pill, { type PillTone } from '@/components/Pill';
+import NextPatchDialog from '@/components/NextPatchDialog';
 import PageHeader from '@/components/PageHeader';
+import PatchOnlyPill from '@/components/PatchOnlyPill';
 import ReviewRequests from '@/components/ReviewRequests';
 import ReviewIntent from '@/components/ReviewIntent';
 import ReviewScript from '@/components/ReviewScript';
@@ -25,6 +28,7 @@ import RoundMenu from '@/components/RoundMenu';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { formatDateTime } from '@/format';
 import { useReviewEvents } from '@/hooks/useReviewEvents';
+import { isPatchOnly, reviewTitle } from '@/reviews';
 import { plural } from '@/steps';
 import type {
     Adherence,
@@ -82,6 +86,7 @@ export default function Show({
     has_news,
 }: Props) {
     const [isOpening, setOpening] = useState(false);
+    const [isNextPatchOpen, setNextPatchOpen] = useState(false);
     const [isDeleteOpen, setDeleteOpen] = useState(false);
     const [areConventionsOpen, setConventionsOpen] = useState(false);
 
@@ -123,7 +128,11 @@ export default function Show({
         label: started ? (pending ? 'Continuar a revisão' : 'Rever o roteiro') : 'Começar a revisão',
     };
 
-    const title = `${review.source.head} → ${review.source.base}`;
+    const title = reviewTitle(review);
+    const isPatch = isPatchOnly(review);
+    // Nobody knows when a patch has a new version, so its next round waits for the reviewer to bring it...
+    const awaitsPatch =
+        isPatch && rounds.at(-1)?.id === round.id && (round.status === 'batch_sent' || round.status === 'closed');
     const additions = files.reduce((sum, file) => sum + file.additions, 0);
     const deletions = files.reduce((sum, file) => sum + file.deletions, 0);
 
@@ -134,9 +143,11 @@ export default function Show({
             : `${uncommitted} arquivos com alterações não commitadas não fazem parte desta revisão.`;
 
     const commitsHint =
-        round.number === 1
-            ? `De ${round.base_ref}, onde ${review.source.head} saiu de ${review.source.base},\naté ${round.head_ref}, a ponta de ${review.source.head} ao abrir a revisão.`
-            : `De ${round.base_ref}, o último commit da rodada anterior,\naté ${round.head_ref}, a ponta de ${review.source.head} ao abrir esta rodada.`;
+        'head' in review.source
+            ? round.number === 1
+                ? `De ${round.base_ref}, onde ${review.source.head} saiu de ${review.source.base},\naté ${round.head_ref}, a ponta de ${review.source.head} ao abrir a revisão.`
+                : `De ${round.base_ref}, o último commit da rodada anterior,\naté ${round.head_ref}, a ponta de ${review.source.head} ao abrir esta rodada.`
+            : undefined;
 
     return (
         <>
@@ -155,15 +166,21 @@ export default function Show({
                         <li className="flex items-center gap-2">
                             <RoundMenu reviewId={review.id} round={round} rounds={rounds} />
                         </li>
-                        <li className="flex items-center gap-2" title={commitsHint}>
-                            <GitCommitHorizontal className="text-fg-subtle" aria-hidden="true" />
-                            <span>
-                                Commits <span className="font-mono text-code text-fg">{short(round.base_ref)}</span>
-                                <span aria-hidden="true"> → </span>
-                                <span className="sr-only">até</span>
-                                <span className="font-mono text-code text-fg">{short(round.head_ref)}</span>
-                            </span>
-                        </li>
+                        {isPatch ? (
+                            <li className="flex items-center">
+                                <PatchOnlyPill />
+                            </li>
+                        ) : (
+                            <li className="flex items-center gap-2" title={commitsHint}>
+                                <GitCommitHorizontal className="text-fg-subtle" aria-hidden="true" />
+                                <span>
+                                    Commits <span className="font-mono text-code text-fg">{short(round.base_ref)}</span>
+                                    <span aria-hidden="true"> → </span>
+                                    <span className="sr-only">até</span>
+                                    <span className="font-mono text-code text-fg">{short(round.head_ref)}</span>
+                                </span>
+                            </li>
+                        )}
                         <li className="flex items-center gap-2">
                             <CalendarClock className="text-fg-subtle" aria-hidden="true" />
                             <span>
@@ -203,7 +220,7 @@ export default function Show({
                             </BaseButton>
                         )}
                         {(round.status === 'batch_sent' || round.status === 'closed') && (
-                            <BaseButton variant={has_news ? 'secondary' : 'primary'} href={batchUrl}>
+                            <BaseButton variant={has_news || awaitsPatch ? 'secondary' : 'primary'} href={batchUrl}>
                                 {round.status === 'batch_sent' ? 'Ver o lote' : 'Ver o fechamento'}
                             </BaseButton>
                         )}
@@ -217,6 +234,15 @@ export default function Show({
                                 Abrir a rodada {round.number + 1}
                             </BaseButton>
                         )}
+                        {awaitsPatch && (
+                            <BaseButton
+                                variant="primary"
+                                title="Trazer o patch corrigido e revisar só o que mudou"
+                                onClick={() => setNextPatchOpen(true)}
+                            >
+                                Abrir a rodada {round.number + 1}
+                            </BaseButton>
+                        )}
                         <Pill tone={review.status === 'open' ? 'accent' : 'neutral'} className="px-3 py-1 text-base">
                             {review.status === 'open' ? 'Aberta' : 'Concluída'}
                         </Pill>
@@ -224,7 +250,18 @@ export default function Show({
                 }
             />
 
-            <ConventionsDialog reviewId={review.id} open={areConventionsOpen} onOpenChange={setConventionsOpen} />
+            <ConventionsDialog
+                reviewId={review.id}
+                open={areConventionsOpen}
+                onOpenChange={setConventionsOpen}
+                branch={isPatch ? review.repository?.default_branch : null}
+            />
+            <NextPatchDialog
+                reviewId={review.id}
+                number={round.number + 1}
+                open={isNextPatchOpen}
+                onOpenChange={setNextPatchOpen}
+            />
             <DeleteReviewDialog open={isDeleteOpen} onOpenChange={setDeleteOpen} review={review} />
 
             <div className="@container mx-auto w-full max-w-[100rem] px-8 py-8">
@@ -320,6 +357,7 @@ export default function Show({
                                 status={round.status}
                                 steps={steps}
                                 dependencies={dependencies}
+                                isPatch={isPatch}
                             />
                         </section>
                     </div>
@@ -328,6 +366,20 @@ export default function Show({
                         aria-label="Sobre a mudança"
                         className="order-first flex min-w-0 flex-col gap-8 @4xl:order-none"
                     >
+                        {isPatch && (
+                            <div role="note" className="flex gap-3 rounded-card bg-fill px-5 py-4">
+                                <FileDiff className="mt-0.5 shrink-0 text-fg-subtle" aria-hidden="true" />
+                                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                    <p className="font-medium text-fg">Esta revisão só conhece o patch.</p>
+                                    <p className="text-fg-muted">
+                                        O roteiro e a IA usam só as linhas que ele mostra. Ficam de fora o arquivo
+                                        inteiro, quem usa os símbolos em outros lugares do projeto e as referências que
+                                        sobraram a um símbolo removido.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
                         {uncommitted > 0 && (
                             <div role="note" className="flex gap-3 rounded-card bg-warning-soft px-5 py-4">
                                 <TriangleAlert className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
