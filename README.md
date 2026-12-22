@@ -6,13 +6,26 @@ Tudo roda na sua máquina, para um usuário só. Nada é publicado em serviços 
 
 > Nome provisório. A primeira versão (v1) está implementada. A especificação completa, com o que vem depois, está em [`docs/spec.md`](docs/spec.md).
 
+## Baixar e usar
+
+Os [releases](https://github.com/mateuskolap/review-workspace/releases/latest) trazem o painel pronto, sem precisar de Rust nem de Node. Baixe o arquivo do seu sistema, extraia e rode o `review-workspace` da pasta extraída.
+
+| Sistema | Arquivo |
+| --- | --- |
+| Windows 10 e 11 (64 bits) | `windows-x86_64.zip` |
+| macOS com Apple Silicon | `macos-arm64.tar.gz` |
+| macOS com processador Intel | `macos-x86_64.tar.gz` |
+| Linux x86_64 (glibc 2.35 ou mais nova) | `linux-x86_64.tar.gz` |
+
+É preciso ter o Git e o Claude Code (2.1.337 ou mais novo, autenticado). O `LEIAME.md` do pacote diz onde ficam os dados e o que fazer se o sistema bloquear o programa, que não tem assinatura digital.
+
 ## Stack
 
 - [Laravel for Rust](https://laravel.com/rust/docs) (beta 0.x)
 - Inertia + React 19 + TypeScript + Tailwind (Vite Plus), com os componentes da biblioteca [Liquid Glass](https://liquidglass.onemorethink.dev/docs)
 - SQLite
 
-## Requisitos
+## Requisitos para desenvolver
 
 - Rust 1.99+
 - Node.js (LTS)
@@ -69,6 +82,11 @@ Dá para parar a qualquer momento: "Continuar a revisão" volta ao último passo
 | `npm run types:check` | Typecheck do frontend |
 | `npm run check` / `npm run check:fix` | Lint e formatação do frontend |
 | `npm run build` | Build dos assets |
+
+## Lançar uma versão
+
+1. Num PR, mude a `version` do `Cargo.toml` (e o `Cargo.lock`) e escreva as novidades em [`docs/release-notes.md`](docs/release-notes.md). O CI monta e experimenta os pacotes de cada sistema, que ficam nos artefatos da execução.
+2. Depois do merge, crie a tag `v<versão>` na `main` e envie-a. O workflow `Release` publica os pacotes.
 
 ## Para agentes de IA
 
