@@ -25,6 +25,7 @@ import ColumnHandle from '@/components/ColumnHandle';
 import DependsOn from '@/components/DependsOn';
 import DiffView from '@/components/DiffView';
 import KeyboardKey from '@/components/KeyboardKey';
+import ProgressBar from '@/components/ProgressBar';
 import Pill from '@/components/Pill';
 import { GlassButtonGroup, GlassButtonGroupText } from '@/components/liquid-glass';
 import BaseButtonGroupItem from '@/components/BaseButtonGroupItem';
@@ -116,7 +117,6 @@ export default function Show({
     const used = dependenciesOf(step, steps, dependencies);
 
     const decided = steps.filter((candidate) => candidate.decision !== 'pending').length;
-    const percent = steps.length ? Math.round((decided / steps.length) * 100) : 0;
     const tally = (['approved', 'change_requested', 'doubt', 'revert_requested'] as const).map((decision) => ({
         decision,
         count: steps.filter((candidate) => candidate.decision === decision).length,
@@ -531,19 +531,7 @@ export default function Show({
                                         {decided} de {steps.length} decididos
                                     </p>
                                 </div>
-                                <div
-                                    role="progressbar"
-                                    aria-label="Progresso da rodada"
-                                    aria-valuenow={percent}
-                                    aria-valuemin={0}
-                                    aria-valuemax={100}
-                                    className="h-1.5 overflow-hidden rounded-full bg-selected"
-                                >
-                                    <div
-                                        className="h-full rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none"
-                                        style={{ width: `${percent}%` }}
-                                    />
-                                </div>
+                                <ProgressBar label="Progresso da rodada" value={decided} total={steps.length} />
                                 <ul className="flex flex-wrap gap-x-4 gap-y-1 text-fg-muted">
                                     {tally.map(({ decision, count }) => {
                                         const style = decisions[decision];

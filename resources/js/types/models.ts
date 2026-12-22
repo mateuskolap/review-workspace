@@ -44,6 +44,14 @@ export interface ReviewRound {
     updated_at: string;
 }
 
+/** How far the reviewer is in a review's latest round. */
+export interface ReviewProgress {
+    status: RoundStatus;
+    /** The steps with any decision. */
+    decided: number;
+    steps: number;
+}
+
 export interface FileChange {
     path: string;
     old_path: string | null;

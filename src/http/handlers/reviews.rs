@@ -53,6 +53,8 @@ pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page
         .get()
         .await?;
 
+    let progress = actions::reviews::progress(&reviews).await?;
+
     let open = Review::query()
         .filter(Review::status.eq(ReviewStatus::Open))
         .count()
@@ -64,7 +66,7 @@ pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page
 
     Ok(inertia::render(
         "Reviews/Index",
-        props! { reviews, filter => filters.status, open, completed },
+        props! { reviews, progress, filter => filters.status, open, completed },
     ))
 }
 

@@ -361,7 +361,7 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 11 | Como o revisor escolhe a branch padrão do repositório? | Numa lista com as branches do repositório, locais e remotas (`origin/main`), lidas pelo gix. Só é aceita uma branch que existe no repositório. |
 | 12 | O caminho de um repositório cadastrado pode ser alterado? | Sim, na edição, com as mesmas validações do cadastro, para o caso de a pasta ter mudado de lugar. |
 | 13 | Arquivos não rastreados entram no aviso de alterações não commitadas? | Sim. O aviso lista os arquivos modificados, apagados e staged e também os novos não rastreados; os ignorados pelo `.gitignore` ficam de fora (seção 7). |
-| 14 | Como a lista de revisões se organiza "por repositório"? | Abas Abertas e Concluídas, com as revisões de cada aba agrupadas sob o nome do repositório, mais recentes primeiro. |
+| 14 | Como a lista de revisões se organiza "por repositório"? | Abas Abertas e Concluídas, com as revisões de cada aba agrupadas sob o nome do repositório, mais recentes primeiro. Cada revisão mostra uma barra com os passos decididos da rodada mais recente, ou que a análise está em andamento ou falhou. |
 | 15 | A nova revisão sugere a branch de origem? | Sim: a branch em checkout no repositório, quando é diferente da base. A base sugerida é a branch padrão do repositório. O revisor pode trocar as duas. |
 | 16 | Pode haver duas revisões abertas do mesmo par de branches? | Sim. Cada revisão tem o seu próprio snapshot, e o revisor decide. |
 | 17 | O que acontece com as revisões ao remover um repositório do painel? | Saem junto com ele (revisões e rodadas). O modal de confirmação avisa quantas revisões saem. Os arquivos no disco continuam intocados. |
