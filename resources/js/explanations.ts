@@ -1,4 +1,4 @@
-import { CircleAlert, LoaderCircle, Sparkles, type LucideIcon } from 'lucide-react';
+import { CircleAlert, Clock, LoaderCircle, Sparkles, type LucideIcon } from 'lucide-react';
 
 import type { ExplanationStatus } from '@/types/models';
 
@@ -11,6 +11,7 @@ export interface ExplanationStyle {
 
 /** How each state of a step's explanation shows in the script. */
 export const explanationStatuses: Record<ExplanationStatus, ExplanationStyle> = {
+    queued: { label: 'Explicação na fila', icon: Clock, className: 'text-fg-subtle' },
     generating: {
         label: 'Gerando a explicação',
         icon: LoaderCircle,

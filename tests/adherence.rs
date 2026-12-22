@@ -151,7 +151,7 @@ async fn the_ai_compares_the_steps_with_what_was_asked(app: Application) -> lara
     let git = GitRepository::new().await;
     let (review, round, steps) = open_review(&git).await?;
     let processes = process::fake().with(
-        "claude *",
+        "*claude *",
         answer(&json!({
             "summary": "Falta o total.",
             "not_done": [{ "text": "O total não foi feito.", "steps": [] }],
@@ -217,7 +217,7 @@ async fn code_that_does_not_fit_is_left_out_and_counted(app: Application) -> lar
     update!(step { diff }).await?;
 
     let processes = process::fake().with(
-        "claude *",
+        "*claude *",
         answer(&json!({ "summary": "Corresponde.", "not_done": [], "not_asked": [] })),
     );
 
@@ -251,7 +251,7 @@ async fn a_failed_analysis_keeps_the_reason(app: Application) -> laravel::Result
         "errors": ["Limite de uso atingido."],
     });
     let _processes = process::fake().with(
-        "claude *",
+        "*claude *",
         process::result().output(format!("{failure}\n")).exit_code(1),
     );
 

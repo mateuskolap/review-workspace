@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::git::diff::{self, FileDiff, FileStatus};
-use crate::models::{ChangeRequest, ReviewRound, StepLink};
+use crate::models::{ChangeRequest, ConventionFinding, ReviewRound, StepLink};
 
 /// One unit of a round's review script: usually a changed symbol, otherwise a block of changed lines.
 #[model]
@@ -39,8 +39,8 @@ pub struct Step {
     /// What the AI says about the step, once ready; pages read only the current step's...
     #[serde(skip)]
     pub explanation: Option<Explanation>,
-    /// Where the explanation the reviewer asked for is; none until they ask, and always none for the steps the AI
-    /// never explains (moved and generated).
+    /// Where the explanation is; none when nothing is making one, and always none for the steps the AI never explains
+    /// (moved and generated).
     pub explanation_status: Option<ExplanationStatus>,
     /// Why the last attempt to explain the step failed, for the reviewer.
     pub explanation_error: Option<String>,
@@ -53,6 +53,8 @@ pub struct Step {
     pub change_requests: HasMany<ChangeRequest>,
     #[has_many]
     pub links: HasMany<StepLink>,
+    #[has_many]
+    pub convention_findings: HasMany<ConventionFinding>,
 }
 
 impl Step {
@@ -159,6 +161,8 @@ pub enum Decision {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum ExplanationStatus {
+    /// Waiting for the steps before it in the script.
+    Queued,
     Generating,
     Ready,
     Failed,
@@ -182,6 +186,10 @@ pub struct Explanation {
     pub changes: Vec<ChangeNote>,
     /// What else the change affects: callers, behavior, data, tests.
     pub impacts: Vec<String>,
+    /// The paths of the repository's conventions that apply to the step; none when the step was not checked against
+    /// them, as in a repository without any.
+    #[serde(default)]
+    pub conventions: Option<Vec<String>>,
 }
 
 /// What a run of added or removed lines does, and why.

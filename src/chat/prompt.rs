@@ -1,11 +1,11 @@
 use std::fmt::Write;
 
 use crate::explanations::change_label;
-use crate::models::{Message, MessageRole, Repository, Review, ReviewRound, Source, Step};
+use crate::models::{ConventionFinding, Message, MessageRole, Repository, Review, ReviewRound, Source, Step};
 use crate::sessions::TALKING;
 
 /// The message that opens the conversation about a step: `description` is the same the explanation gets.
-pub fn about_step(step: &Step, head_ref: &str, description: &str) -> String {
+pub fn about_step(step: &Step, head_ref: &str, description: &str, findings: &[ConventionFinding]) -> String {
     let mut prompt = format!(
         "{TALKING} A revisão \
          segue um roteiro: um passo por símbolo alterado, em ordem de dependência. A conversa é sobre o passo \
@@ -29,6 +29,14 @@ pub fn about_step(step: &Step, head_ref: &str, description: &str) -> String {
 
         for impact in &explanation.impacts {
             let _ = writeln!(prompt, "- Impacto: {impact}");
+        }
+
+        for finding in findings {
+            let _ = writeln!(
+                prompt,
+                "- Convenção descumprida ({}): {} {}",
+                finding.skill_path, finding.rule, finding.message
+            );
         }
     }
 

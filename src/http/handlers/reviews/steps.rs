@@ -1,7 +1,7 @@
 use laravel::inertia::{self, Page, props};
 
 use crate::agents::{Agent, ClaudeCode};
-use crate::models::{ChangeRequest, Review, ReviewRound, RoundStatus, Step};
+use crate::models::{ChangeRequest, ConventionFinding, Review, ReviewRound, RoundStatus, Step};
 use crate::{actions, chat};
 
 pub mod decision;
@@ -24,6 +24,7 @@ pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
     let diff = step.diff.clone();
     let files = actions::steps::file_views(&step, &round, &review.repository).await?;
     let explanation = step.explanation.clone();
+    let convention_findings = step.convention_findings().order_by(ConventionFinding::id).get().await?;
     let step_messages = chat::messages(&review, Some(&step)).await?;
     let review_messages = chat::messages(&review, None).await?;
     let models = ClaudeCode::configured().models();
@@ -31,8 +32,8 @@ pub async fn show(mut review: Review, step: Step) -> laravel::Result<Page> {
     Ok(inertia::render(
         "Steps/Show",
         props! {
-            review, round, steps, dependencies, step, diff, files, explanation, models, change_request, callers, callees,
-            step_messages, review_messages
+            review, round, steps, dependencies, step, diff, files, explanation, convention_findings, models,
+            change_request, callers, callees, step_messages, review_messages
         },
     ))
 }

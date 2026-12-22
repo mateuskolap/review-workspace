@@ -6,10 +6,10 @@ use laravel::task;
 
 use crate::analysis::{self, StepDraft};
 use crate::git::CommitFiles;
-use crate::models::{LinkDirection, Repository, Review, ReviewRound, RoundStatus, Step, StepLink};
+use crate::models::{ExplanationStatus, LinkDirection, Repository, Review, ReviewRound, RoundStatus, Step, StepLink};
 
 /// Analyzes a round's diff and saves the steps of its review script, then opens the round for review.
-/// Running it again replaces the steps, so a retried job never leaves duplicates.
+/// The steps the AI explains wait for their turn, which the caller starts. Running it again replaces the steps, so a retried job never leaves duplicates.
 pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
     let review = Review::find_or_fail(round.review_id).await?;
     let repository = Repository::find_or_fail(review.repository_id).await?;
@@ -51,6 +51,7 @@ pub async fn analyze(round: ReviewRound) -> laravel::Result<()> {
                 tests_step_id: draft.tests.map(|tested| ids[tested]),
                 previous_file_path: draft.previous_file_path.as_deref(),
                 previous_symbol_name: draft.previous_symbol_name.as_deref(),
+                explanation_status: draft.kind.is_explained().then_some(ExplanationStatus::Queued),
             })
             .await?;
 

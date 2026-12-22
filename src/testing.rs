@@ -17,6 +17,8 @@ pub fn configure() -> ApplicationBuilder {
             ("CACHE_STORE", "memory"),
             // Tests never read the sessions of whoever runs them.
             ("CLAUDE_CONFIG_DIR", "/nonexistent"),
+            // Nor run the agent: opening a review explains it, which without a fake would be for real.
+            ("CLAUDE_BINARY", "/nonexistent/claude"),
             ("FEATURE_STORE", "memory"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),

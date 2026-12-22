@@ -217,7 +217,7 @@ async fn the_answer_is_kept_with_the_commands_the_ai_ran(app: Application) -> la
     let fixture = open_review().await?;
     let file = format!("{}/src/lib.rs", fixture.git.path());
     let _processes = process::fake().with(
-        "claude *",
+        "*claude *",
         stream(&[
             init(SESSION),
             text("Vou rodar "),
@@ -282,6 +282,7 @@ async fn the_first_question_carries_the_step_and_the_next_ones_resume_the_sessio
         summary: "Passa a devolver 2.".to_owned(),
         changes: Vec::new(),
         impacts: Vec::new(),
+        conventions: None,
     };
     let step = &mut fixture.step;
     update!(step {
@@ -290,7 +291,7 @@ async fn the_first_question_carries_the_step_and_the_next_ones_resume_the_sessio
     .await?;
 
     let processes = process::fake().with(
-        "claude *",
+        "*claude *",
         process::sequence([answer(SESSION, "Porque sim."), answer(SESSION, "Nada quebra.")]),
     );
 
@@ -326,7 +327,7 @@ async fn the_first_question_carries_the_step_and_the_next_ones_resume_the_sessio
 async fn a_conversation_goes_on_when_the_agent_lost_its_session(app: Application) -> laravel::Result<()> {
     let fixture = open_review().await?;
     let processes = process::fake().with(
-        "claude *",
+        "*claude *",
         process::sequence([
             process::result().output(answer(SESSION, "Porque sim.")),
             process::result().output(missing_session()).exit_code(1),
@@ -372,7 +373,7 @@ async fn the_review_chat_knows_the_whole_script_and_has_its_own_conversation(app
     })
     .await?;
     let processes = process::fake().with(
-        "claude *",
+        "*claude *",
         process::sequence([answer(SESSION, "Do passo."), answer(NEW_SESSION, "Da revisão.")]),
     );
 
@@ -408,7 +409,7 @@ async fn an_edit_the_ai_tries_is_denied_and_shows_as_failed(app: Application) ->
     let fixture = open_review().await?;
     let denial = "Error: No such tool available: Edit. Edit is not enabled in this context.";
     let processes = process::fake().with(
-        "claude *",
+        "*claude *",
         stream(&[
             init(SESSION),
             tool_call("t1", "Edit", json!({ "file_path": "src/lib.rs", "new_string": "3" })),
@@ -439,7 +440,7 @@ async fn an_edit_the_ai_tries_is_denied_and_shows_as_failed(app: Application) ->
 async fn a_failed_answer_keeps_what_was_written_and_the_reason(app: Application) -> laravel::Result<()> {
     let fixture = open_review().await?;
     let _processes = process::fake().with(
-        "claude *",
+        "*claude *",
         process::result()
             .output(stream(&[
                 init(SESSION),

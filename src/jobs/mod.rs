@@ -3,16 +3,25 @@ use laravel::queue::{Queueable, job};
 use crate::models::{Message, ReviewRound, Step};
 use crate::{actions, adherence, chat, explanations};
 
-/// Builds the review script of a round from its diff, in the background.
+/// Builds the review script of a round from its diff, in the background, and starts explaining it with `model`.
 #[derive(Queueable)]
 pub struct AnalyzeRound {
     pub round: ReviewRound,
+    pub model: String,
 }
 
 #[job]
 impl AnalyzeRound {
     async fn handle(self) -> laravel::Result<()> {
-        actions::rounds::analyze(self.round).await
+        let round_id = self.round.id;
+        actions::rounds::analyze(self.round).await?;
+
+        // The script is ready to review with or without the AI...
+        if let Err(error) = explanations::explain_script(round_id, &self.model, 0).await {
+            tracing::error!(round = round_id, %error, "the script could not start being explained");
+        }
+
+        Ok(())
     }
 
     async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
@@ -29,7 +38,8 @@ pub struct ExplainStep {
     pub model: String,
 }
 
-#[job]
+// The agent has a time limit of its own, and may wait for its turn before it starts...
+#[job(timeout = 1.hours())]
 impl ExplainStep {
     async fn handle(self) -> laravel::Result<()> {
         explanations::explain(self.step, &self.model).await
@@ -42,13 +52,38 @@ impl ExplainStep {
     }
 }
 
+/// Explains a step of a script whose turn has come, and goes on to the next one.
+#[derive(Queueable)]
+pub struct ExplainScript {
+    pub step: Step,
+    pub model: String,
+    /// How many steps right before this one failed.
+    pub failures: u32,
+}
+
+// As above, the time limit is the agent's own...
+#[job(timeout = 1.hours())]
+impl ExplainScript {
+    async fn handle(self) -> laravel::Result<()> {
+        explanations::explain_in_turn(self.step, &self.model, self.failures).await
+    }
+
+    async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
+        tracing::error!(step = self.step.id, %error, "the step could not be explained");
+
+        let round_id = self.step.round_id;
+        explanations::fail(self.step, "A explicação foi interrompida antes de terminar.").await?;
+        explanations::explain_script(round_id, &self.model, self.failures + 1).await
+    }
+}
+
 /// Answers a question of the reviewer in a chat, writing the answer into `message` as it comes.
 #[derive(Queueable)]
 pub struct AnswerMessage {
     pub message: Message,
 }
 
-// The agent has a time limit of its own, and may wait for its turn before it starts...
+// As above, the time limit is the agent's own...
 #[job(timeout = 1.hours())]
 impl AnswerMessage {
     async fn handle(self) -> laravel::Result<()> {

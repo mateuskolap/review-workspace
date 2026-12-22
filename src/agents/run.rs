@@ -52,7 +52,12 @@ pub async fn run<A: Agent>(
     })
     .await?;
 
-    let slot = Slots::configured().acquire().await?;
+    let slots = if task.in_background {
+        Slots::configured().in_background()
+    } else {
+        Slots::configured()
+    };
+    let slot = slots.acquire().await?;
 
     update!(agent_run {
         status: RunStatus::Running,

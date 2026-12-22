@@ -161,13 +161,13 @@ export interface Step {
     previous_symbol_name: string | null;
     decision: Decision;
     time_spent_seconds: number;
-    /** Null until the reviewer asks for an explanation, and always for the steps the AI never explains. */
+    /** Null when nothing is explaining the step, and always for the steps the AI never explains. */
     explanation_status: ExplanationStatus | null;
     /** Why the last attempt to explain the step failed. */
     explanation_error: string | null;
 }
 
-export type ExplanationStatus = 'generating' | 'ready' | 'failed';
+export type ExplanationStatus = 'queued' | 'generating' | 'ready' | 'failed';
 
 /** What a run of added or removed lines does, and why. */
 export interface ChangeNote {
@@ -187,6 +187,31 @@ export interface Explanation {
     /** One note per insertion and per deletion, in the order of the diff. */
     changes: ChangeNote[];
     impacts: string[];
+    /** The paths of the conventions that apply to the step; null when it was not checked against them. */
+    conventions: string[] | null;
+}
+
+/** A rule of the reviewed repository that a step breaks. */
+export interface ConventionFinding {
+    id: number;
+    step_id: number;
+    /** The document the rule is written in. */
+    skill_path: string;
+    rule: string;
+    message: string;
+    /** Null when the session doesn't tell, or the rule isn't from a skill. */
+    skill_loaded_by_agent: boolean | null;
+}
+
+/** A document of conventions of the reviewed repository. */
+export interface Convention {
+    path: string;
+    kind: 'instructions' | 'skill' | 'command';
+    name: string;
+    description: string | null;
+    /** In Markdown. */
+    content: string;
+    loaded_by_agent: boolean | null;
 }
 
 export type MessageStatus = 'generating' | 'ready' | 'failed';

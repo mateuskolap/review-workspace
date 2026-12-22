@@ -8,7 +8,7 @@ use serde_json::Value;
 
 #[laravel::test]
 async fn the_page_shows_the_installed_version_of_claude_code(app: Application) {
-    let processes = process::fake().with("claude --version", "2.1.353 (Claude Code)\n");
+    let processes = process::fake().with("*claude --version", "2.1.353 (Claude Code)\n");
 
     app.get("/diagnostics")
         .await
@@ -22,12 +22,12 @@ async fn the_page_shows_the_installed_version_of_claude_code(app: Application) {
         .equals("max_concurrent_runs", 2)
         .equals("test_run", Value::Null);
 
-    processes.assert_ran("claude --version");
+    processes.assert_ran("/nonexistent/claude --version");
 }
 
 #[laravel::test]
 async fn an_old_version_is_flagged_as_unsupported(app: Application) {
-    let _processes = process::fake().with("claude --version", "2.0.1 (Claude Code)\n");
+    let _processes = process::fake().with("*claude --version", "2.0.1 (Claude Code)\n");
 
     app.get("/diagnostics")
         .await
@@ -39,7 +39,7 @@ async fn an_old_version_is_flagged_as_unsupported(app: Application) {
 #[laravel::test]
 async fn a_missing_program_is_reported_as_not_installed(app: Application) {
     let _processes = process::fake().with(
-        "claude --version",
+        "*claude --version",
         process::result().failed_to_start(io::ErrorKind::NotFound),
     );
 
@@ -63,7 +63,7 @@ async fn the_test_run_asks_for_a_structured_answer_with_read_only_permissions(ap
     ]
     .map(|line| format!("{line}\n"))
     .concat();
-    let processes = process::fake().with("claude -p *", output);
+    let processes = process::fake().with("*claude -p *", output);
 
     app.post("/diagnostics/test-run")
         .await
@@ -94,11 +94,11 @@ async fn the_test_run_asks_for_a_structured_answer_with_read_only_permissions(ap
 async fn a_failed_test_run_shows_why_on_the_page(app: Application) {
     let _processes = process::fake()
         .with(
-            "claude -p *",
+            "*claude -p *",
             process::result().failed_to_start(io::ErrorKind::NotFound),
         )
         .with(
-            "claude --version",
+            "*claude --version",
             process::result().failed_to_start(io::ErrorKind::NotFound),
         );
 

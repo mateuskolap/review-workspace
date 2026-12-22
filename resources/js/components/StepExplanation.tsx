@@ -1,4 +1,4 @@
-import { CircleAlert, RotateCw, Sparkles } from 'lucide-react';
+import { CircleAlert, Clock, RotateCw, Sparkles } from 'lucide-react';
 
 import BaseButton from '@/components/BaseButton';
 import EmptyState from '@/components/EmptyState';
@@ -17,7 +17,7 @@ interface Props {
     onRequest: () => void;
 }
 
-/** The AI's explanation of the step, made only when the reviewer asks for it. */
+/** The AI's explanation of the step, which comes in its turn, or as soon as the reviewer asks for it. */
 export default function StepExplanation({ step, explanation, models, canRequest, requesting, onRequest }: Props) {
     if (step.kind === 'generated' || step.kind === 'moved') {
         return (
@@ -53,6 +53,21 @@ export default function StepExplanation({ step, explanation, models, canRequest,
                     {canRequest && (
                         <BaseButton variant="primary" icon={<Sparkles />} disabled={requesting} onClick={onRequest}>
                             Explicar
+                            <KeyboardKey>e</KeyboardKey>
+                        </BaseButton>
+                    )}
+                </EmptyState>
+            )}
+
+            {status === 'queued' && (
+                <EmptyState
+                    icon={Clock}
+                    title="Na fila"
+                    description="A IA explica os passos na ordem do roteiro. Se quiser este antes, peça agora."
+                >
+                    {canRequest && (
+                        <BaseButton variant="primary" icon={<Sparkles />} disabled={requesting} onClick={onRequest}>
+                            Explicar agora
                             <KeyboardKey>e</KeyboardKey>
                         </BaseButton>
                     )}

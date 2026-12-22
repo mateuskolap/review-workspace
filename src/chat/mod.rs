@@ -12,7 +12,8 @@ use crate::agents::{self, AgentFailed, ClaudeCode, Outcome, Permissions, Task};
 use crate::explanations;
 use crate::jobs::AnswerMessage;
 use crate::models::{
-    Conversation, Message, MessageRole, MessageStatus, Repository, Review, ReviewRound, RunPurpose, Step,
+    ConventionFinding, Conversation, Message, MessageRole, MessageStatus, Repository, Review, ReviewRound, RunPurpose,
+    Step,
 };
 use progress::Progress;
 
@@ -165,7 +166,14 @@ async fn opening(conversation: &Conversation, review: &Review, repository: &Repo
         let step = Step::find_or_fail(step_id).await?;
         let context = explanations::context_of(&step).await?;
 
-        return Ok(prompt::about_step(&step, &context.head_ref, &context.description));
+        let findings = step.convention_findings().order_by(ConventionFinding::id).get().await?;
+
+        return Ok(prompt::about_step(
+            &step,
+            &context.head_ref,
+            &context.description,
+            &findings,
+        ));
     }
 
     let round = review

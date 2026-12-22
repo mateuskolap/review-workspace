@@ -26,9 +26,15 @@ impl Slots {
         Self::new(laravel::config().section::<Agents>().max_concurrent_runs)
     }
 
+    /// The places work nobody is waiting for may take: all but one, kept for what the reviewer asks meanwhile.
+    pub fn in_background(self) -> Self {
+        Self::new(self.limit - 1)
+    }
+
     /// Takes a free place, or `None` when all of them are taken.
     pub async fn try_acquire(&self) -> laravel::Result<Option<Slot>> {
-        for index in 0..self.limit {
+        // The last one first, as work in the background can't take it...
+        for index in (0..self.limit).rev() {
             let lock = cache::lock(&format!("agent-run-slot-{index}"), 1.minute())?;
 
             if lock.acquire().await? {

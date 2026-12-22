@@ -58,6 +58,28 @@ async fn open_review(app: &Application, repository: &Repository) -> laravel::Res
 }
 
 #[laravel::test]
+async fn a_review_is_explained_with_the_picked_model(app: Application) -> laravel::Result<()> {
+    let (_git, repository) = repository_with_feature().await;
+    let queue = queue::fake();
+    let open_with = |model: &'static str| {
+        app.post("/reviews").from("/reviews").form([
+            ("repository_id", repository.id.to_string().as_str()),
+            ("base", "main"),
+            ("head", "feature"),
+            ("model", model),
+        ])
+    };
+
+    open_with("gpt-4").await.assert_redirect_back_with_errors(&["model"]);
+    queue.assert_nothing_pushed();
+
+    open_with("haiku").await;
+    queue.assert_pushed_where::<AnalyzeRound>(|job| job.model == "haiku");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn opening_a_review_queues_the_analysis_of_its_first_round(app: Application) -> laravel::Result<()> {
     let (_git, repository) = repository_with_feature().await;
     let queue = queue::fake();
@@ -66,7 +88,7 @@ async fn opening_a_review_queues_the_analysis_of_its_first_round(app: Applicatio
     let round = review.rounds().first_or_fail().await?;
 
     assert_eq!(round.status, RoundStatus::Analyzing);
-    queue.assert_pushed_where::<AnalyzeRound>(|job| job.round.id == round.id);
+    queue.assert_pushed_where::<AnalyzeRound>(|job| job.round.id == round.id && job.model == "sonnet");
 
     app.get(&route!(reviews::show, &review)?)
         .await
@@ -84,7 +106,12 @@ async fn the_analysis_saves_the_script_in_order_and_opens_the_round(app: Applica
     let review = open_review(&app, &repository).await?;
     let round = review.rounds().first_or_fail().await?;
 
-    app.job(AnalyzeRound { round: round.clone() }).await.assert_succeeded();
+    app.job(AnalyzeRound {
+        round: round.clone(),
+        model: "sonnet".to_owned(),
+    })
+    .await
+    .assert_succeeded();
 
     let steps = round.steps().order_by(Step::position).get().await?;
     let script: Vec<_> = steps
@@ -135,8 +162,18 @@ async fn analyzing_a_round_again_replaces_its_steps(app: Application) -> laravel
     let review = open_review(&app, &repository).await?;
     let round = review.rounds().first_or_fail().await?;
 
-    app.job(AnalyzeRound { round: round.clone() }).await.assert_succeeded();
-    app.job(AnalyzeRound { round: round.clone() }).await.assert_succeeded();
+    app.job(AnalyzeRound {
+        round: round.clone(),
+        model: "sonnet".to_owned(),
+    })
+    .await
+    .assert_succeeded();
+    app.job(AnalyzeRound {
+        round: round.clone(),
+        model: "sonnet".to_owned(),
+    })
+    .await
+    .assert_succeeded();
 
     assert_eq!(round.steps().count().await?, 3);
     queue.assert_pushed_times::<AnalyzeRound>(1);
@@ -166,7 +203,12 @@ async fn a_repository_that_cannot_be_read_fails_the_analysis(app: Application) -
 
     std::fs::remove_dir_all(git.root()).expect("the repository's folder");
 
-    app.job(AnalyzeRound { round: round.clone() }).await.assert_failed();
+    app.job(AnalyzeRound {
+        round: round.clone(),
+        model: "sonnet".to_owned(),
+    })
+    .await
+    .assert_failed();
     assert_eq!(round.steps().count().await?, 0);
 
     // What the queue does once the job has given up...
