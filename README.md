@@ -8,7 +8,19 @@ Tudo roda na sua máquina, para um usuário só. Nada é publicado em serviços 
 
 ## Baixar e usar
 
-Os [releases](https://github.com/mateuskolap/review-workspace/releases/latest) trazem o painel pronto, sem precisar de Rust nem de Node. Baixe o arquivo do seu sistema, extraia-o inteiro e abra o `review-workspace` da pasta extraída: o painel abre no navegador. O programa não funciona de dentro do arquivo compactado nem fora dessa pasta.
+Os [releases](https://github.com/mateuskolap/review-workspace/releases/latest) trazem o painel pronto, sem precisar de Rust nem de Node, como aplicativo desktop ou como um programa que o abre no navegador. Os dois usam os mesmos dados.
+
+**Aplicativo desktop.** Baixe o instalador do seu sistema e abra o review-workspace pelo menu de programas. Fechar a janela encerra o painel e a IA, mesmo que ela esteja trabalhando.
+
+| Sistema | Arquivo |
+| --- | --- |
+| Windows 10 e 11 (64 bits) | `windows-x86_64-instalador.exe` |
+| macOS com Apple Silicon | `macos-arm64.dmg` |
+| macOS com processador Intel | `macos-x86_64.dmg` |
+| Ubuntu 22.04, Debian 12 e mais novos | `linux-x86_64.deb` |
+| Fedora e outros com RPM | `linux-x86_64.rpm` |
+
+**No navegador.** Baixe o arquivo do seu sistema, extraia-o inteiro e abra o `review-workspace` da pasta extraída. O programa não funciona de dentro do arquivo compactado nem fora dessa pasta.
 
 | Sistema | Arquivo |
 | --- | --- |
@@ -82,6 +94,19 @@ Dá para parar a qualquer momento: "Continuar a revisão" volta ao último passo
 | `npm run types:check` | Typecheck do frontend |
 | `npm run check` / `npm run check:fix` | Lint e formatação do frontend |
 | `npm run build` | Build dos assets |
+
+### Aplicativo desktop
+
+O aplicativo é o crate de `desktop/`, uma janela em Tauri sobre o pacote do painel. Para compilá-lo no Linux, instale antes `libwebkit2gtk-4.1-dev` e `rpm`.
+
+```sh
+npm run build
+cargo build --release --bins --target x86_64-unknown-linux-gnu
+node scripts/package.mjs x86_64-unknown-linux-gnu linux-x86_64   # o pacote, em dist/
+node scripts/desktop.mjs x86_64-unknown-linux-gnu linux-x86_64   # os instaladores, em volta dele
+```
+
+Se o seu usuário tiver um UID com mais de 6 dígitos, como os de um domínio, rode o último comando com `fakeroot`: sem ele, o `.deb` sai inválido.
 
 ## Lançar uma versão
 

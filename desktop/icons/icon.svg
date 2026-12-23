@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+    <defs>
+        <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#9cc0f7" />
+            <stop offset="1" stop-color="#5f8fdb" />
+        </linearGradient>
+    </defs>
+    <rect x="80" y="80" width="864" height="864" rx="232" fill="url(#body)" />
+    <!-- Lucide's git-compare-arrows, the mark of the sidebar. ISC License. -->
+    <g transform="translate(248 248) scale(22)" fill="none" stroke="#141a26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="5" cy="6" r="3" />
+        <path d="M12 6h5a2 2 0 0 1 2 2v7" />
+        <path d="m15 9-3-3 3-3" />
+        <circle cx="19" cy="18" r="3" />
+        <path d="M12 18H7a2 2 0 0 1-2-2V9" />
+        <path d="m9 15 3 3-3 3" />
+    </g>
+</svg>

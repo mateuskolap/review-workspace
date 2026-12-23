@@ -3,8 +3,10 @@
 // Usage: node scripts/package.mjs <rust target> <package name>, e.g. x86_64-unknown-linux-gnu linux-x86_64
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { crates, modules, notices } from './licenses.mjs';
 
 const [target, platform] = process.argv.slice(2);
 
@@ -36,7 +38,7 @@ cpSync('public', join(folder, 'public'), { recursive: true });
 cpSync('resources/views', join(folder, 'resources', 'views'), { recursive: true });
 cpSync('LICENSE.md', join(folder, 'LICENSE.md'));
 writeFileSync(join(folder, 'LEIAME.md'), readme());
-writeFileSync(join(folder, 'LICENCAS-DE-TERCEIROS.txt'), notices());
+writeFileSync(join(folder, 'LICENCAS-DE-TERCEIROS.txt'), licenses());
 
 if (!isWindows) {
     chmodSync(join(folder, 'review-workspace'), 0o755);
@@ -105,41 +107,11 @@ O guia de uso está em https://github.com/mateuskolap/review-workspace#como-usar
 `;
 }
 
-/** The licenses of everything that ends up in the package, grouped by text. */
-function notices() {
-    const used = new Set(
-        run('cargo', ['tree', '--locked', '-e', 'normal', '--target', target, '--prefix', 'none', '--format', '{p}'])
-            .split('\n')
-            .map((line) => line.split(' ').slice(0, 2).join(' ')),
+function licenses() {
+    return notices(
+        `Licenças dos componentes de terceiros incluídos no review-workspace
+
+Liquid Glass (https://github.com/bilalgursen/liquid-glass), copiado em resources/js/components/liquid-glass: MIT`,
+        [...crates('Cargo.toml', target), ...modules()],
     );
-    const crates = crate.packages
-        .filter((candidate) => candidate.id !== app.id && used.has(`${candidate.name} v${candidate.version}`))
-        .map((candidate) => ({ ...candidate, folder: dirname(candidate.manifest_path) }));
-    const modules = Object.entries(JSON.parse(readFileSync('package-lock.json', 'utf8')).packages)
-        .filter(([path, entry]) => path && !entry.dev && !entry.optional && !entry.devOptional && existsSync(path))
-        .map(([path, entry]) => ({ ...entry, name: path.replace(/^.*node_modules\//, ''), folder: path }));
-    const groups = new Map();
-
-    for (const component of [...crates, ...modules].sort((a, b) => a.name.localeCompare(b.name))) {
-        const text = readdirSync(component.folder)
-            .filter((file) => /^(licen[sc]e|notice|copying)/i.test(file))
-            .map((file) => join(component.folder, file))
-            .filter((file) => statSync(file).isFile())
-            .map((file) => readFileSync(file, 'utf8').trim())
-            .join('\n\n');
-        const title = `${component.name} ${component.version} (${component.license ?? component.license_file ?? '?'})`;
-
-        groups.set(text, [...(groups.get(text) ?? []), title]);
-    }
-
-    const sections = [...groups].map(
-        ([text, titles]) =>
-            `${'='.repeat(80)}\n${titles.join('\n')}\n${'-'.repeat(80)}\n${text || 'O pacote não traz o texto da licença; vale a licença indicada acima.'}\n`,
-    );
-
-    return `Licenças dos componentes de terceiros incluídos no review-workspace
-
-Liquid Glass (https://github.com/bilalgursen/liquid-glass), copiado em resources/js/components/liquid-glass: MIT
-
-${sections.join('\n')}`;
 }
