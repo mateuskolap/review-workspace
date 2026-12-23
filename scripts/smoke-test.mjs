@@ -2,9 +2,9 @@
 //
 // Usage: node scripts/smoke-test.mjs <package folder>
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const isWindows = process.platform === 'win32';
@@ -16,6 +16,11 @@ const root = mkdtempSync(join(tmpdir(), 'painel é #1 '));
 const data = join(root, 'dados');
 const repository = join(root, 'projeto');
 const cookies = new Map();
+const program = `review-workspace${isWindows ? '.exe' : ''}`;
+// Stand-ins for the programs that open the browser and the error window write down what they were asked for. Windows
+// finds its own before any in PATH, so there the browser stays closed.
+const tools = join(root, 'programas');
+const opened = join(root, 'aberto.txt');
 
 const check = (condition, message) => {
     if (!condition) {
@@ -25,13 +30,15 @@ const check = (condition, message) => {
     console.log(`ok: ${message}`);
 };
 
-function start() {
-    const panel = spawn(join(folder, `review-workspace${isWindows ? '.exe' : ''}`), {
+function start({ from = folder, port: chosen = port } = {}) {
+    const panel = spawn(join(from, program), isWindows ? ['--no-browser'] : [], {
         // The settings of another project must not reach the panel.
         env: {
             ...process.env,
             REVIEW_WORKSPACE_DATA: data,
-            REVIEW_WORKSPACE_PORT: port,
+            REVIEW_WORKSPACE_PORT: chosen,
+            PATH: tools + delimiter + process.env.PATH,
+            DISPLAY: ':0',
             DATABASE_URL: 'sqlite:///another/project.sqlite',
             DB_CONNECTION: 'mysql',
         },
@@ -91,7 +98,14 @@ async function request(path, form) {
 
 const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd: repository });
+const requested = () => (existsSync(opened) ? readFileSync(opened, 'utf8').trim().split('\n') : []);
 const page = async (path) => (await request(path)).status;
+
+mkdirSync(tools);
+
+for (const tool of isWindows ? [] : ['xdg-open', 'open', 'zenity']) {
+    writeFileSync(join(tools, tool), `#!/bin/sh\necho "${tool}" "$@" >> "${opened}"\n`, { mode: 0o755 });
+}
 
 mkdirSync(repository);
 git('init', '--quiet', '--initial-branch', 'main');
@@ -110,6 +124,10 @@ let panel = start();
 try {
     await until(() => panel.log.includes(url), 'the panel starts', panel);
 
+    if (!isWindows) {
+        await until(() => requested().some((line) => line.endsWith(`open ${url}`)), 'the browser opens', panel);
+    }
+
     for (const path of ['/', '/repositories', '/reviews', '/diagnostics', '/up']) {
         check((await page(path)) === 200, `${path} opens`);
     }
@@ -117,8 +135,35 @@ try {
     const script = readdirSync(join(folder, 'public', 'build', 'assets')).find((file) => file.endsWith('.js'));
     check((await page(`/build/assets/${script}`)) === 200, 'the assets are served');
 
-    const second = start();
-    check((await second.ended) === 1 && second.log.includes('já está rodando'), 'a second panel is refused');
+    const second = start({ port: port + 1 });
+    check(
+        (await second.ended) === 0 && second.log.includes(`já está rodando em ${url}`),
+        'a second start leads to the running panel',
+    );
+
+    if (!isWindows) {
+        await until(
+            () => requested().filter((line) => line.endsWith(`open ${url}`)).length === 2,
+            'the second start opens the browser too',
+            second,
+        );
+    }
+
+    const alone = join(root, 'sozinho');
+    mkdirSync(alone);
+    copyFileSync(join(folder, program), join(alone, program));
+    const incomplete = start({ from: alone });
+    check(
+        (await incomplete.ended) === 1 && incomplete.log.includes('Extraia o pacote inteiro'),
+        'the program alone asks for the whole package',
+    );
+
+    if (process.platform === 'linux') {
+        check(
+            requested().some((line) => line.startsWith('zenity --error')),
+            'an error without a terminal opens a window',
+        );
+    }
 
     await request('/repositories', { path: repository, name: 'projeto', default_branch: 'main' });
     const review = await request('/reviews', { repository_id: 1, base: 'main', head: 'feature' });
