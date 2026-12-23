@@ -65,7 +65,7 @@ function readme() {
               requirement: 'Windows 10 ou 11 de 64 bits (x86_64)',
               start: '.\\review-workspace.exe',
               data: '%LOCALAPPDATA%\\review-workspace',
-              note: 'O programa não tem assinatura digital. Se o SmartScreen avisar, escolha "Mais informações" e "Executar assim mesmo".',
+              note: 'Extraia o .zip antes de abrir (botão direito, "Extrair tudo"): de dentro dele, o programa não funciona.\n\nO programa não tem assinatura digital. Se o SmartScreen avisar, escolha "Mais informações" e "Executar assim mesmo".',
           }
         : target.includes('apple')
           ? {
@@ -78,7 +78,7 @@ function readme() {
                 requirement: 'Linux x86_64 com glibc 2.35 ou mais nova (Ubuntu 22.04, Debian 12 e posteriores)',
                 start: './review-workspace',
                 data: '~/.local/share/review-workspace',
-                note: 'O botão que abre o seletor de pastas usa o zenity ou o kdialog. Sem eles, digite o caminho.',
+                note: 'Aberto com dois cliques, o painel roda sem terminal, até o fim da sessão do sistema. Para poder encerrá-lo com Ctrl+C, rode-o num terminal.\n\nO botão que abre o seletor de pastas usa o zenity ou o kdialog. Sem eles, digite o caminho.',
             };
 
     return `# review-workspace ${app.version}
@@ -95,7 +95,7 @@ Painel web local para revisão de código guiada por IA.
 
     ${system.start}
 
-O painel abre em http://127.0.0.1:8000, só para a sua máquina. Ctrl+C encerra. A opção --help mostra como trocar a porta e a pasta dos dados.
+O navegador abre o painel em http://127.0.0.1:8000, só para a sua máquina. Ctrl+C encerra. Se o painel já estiver rodando, abrir o programa de novo só leva a ele. A opção --no-browser não abre o navegador, e --help mostra como trocar a porta e a pasta dos dados.
 
 ${system.note}
 
