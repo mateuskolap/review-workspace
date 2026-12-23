@@ -211,6 +211,40 @@
 }
 
 /*
+ * The content moves over as the sidebar opens or closes. The page is laid out once, at the start of the way out and at
+ * the end of the way in, and only slides in between: laying the code out again on every frame made it stutter. The
+ * sidebar takes 252px, and the content beside a closed one starts 48px further in, to clear the button that opens it.
+ */
+@utility sidebar-slide {
+    [data-sidebar-moving='closing'] & {
+        animation: sidebar-closing 200ms ease-out;
+    }
+
+    [data-sidebar-moving='opening'] & {
+        z-index: 1;
+        animation: sidebar-opening 200ms ease-out;
+    }
+}
+
+@keyframes sidebar-closing {
+    from {
+        transform: translateX(204px);
+    }
+}
+
+@keyframes sidebar-opening {
+    from {
+        margin-left: -252px;
+        transform: translateX(48px);
+    }
+
+    to {
+        margin-left: -252px;
+        transform: translateX(252px);
+    }
+}
+
+/*
  * The body of a neutral control. The glass reads its fill and hairline from here (see glass.ts), so this is also how
  * a control looks before the glass draws, and without WebGL2. A group answers through its items, not as a whole.
  */
@@ -311,6 +345,62 @@
         scale: 0.97;
         transition-duration: 140ms;
         transition-timing-function: ease-out;
+    }
+}
+
+/*
+ * The pane of a dialog and the dim behind it (see BaseModal). It comes up a little past its size and settles, as the
+ * kit's does, and only fades and scales, which the browser animates without laying out or painting the page again.
+ */
+@utility modal-surface {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    height: fit-content;
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 23px 22px 14px;
+    border: 1px solid var(--control-border);
+    border-radius: 34px;
+    background-color: var(--raised);
+    box-shadow:
+        0 16px 36px oklch(0 0 0 / 0.08),
+        0 28px 70px oklch(0 0 0 / 0.2);
+    color: var(--fg);
+    outline: none;
+    transition:
+        opacity 160ms ease-out,
+        scale 420ms var(--ease-spring);
+
+    &[data-starting-style] {
+        opacity: 0;
+        scale: 0.94;
+    }
+
+    &[data-ending-style] {
+        opacity: 0;
+        scale: 0.97;
+        transition-duration: 140ms;
+        transition-timing-function: ease-out;
+    }
+}
+
+@utility modal-backdrop {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background-color: oklch(0 0 0 / 0.3);
+    transition: opacity 160ms ease-out;
+
+    &[data-starting-style],
+    &[data-ending-style] {
+        opacity: 0;
     }
 }
 

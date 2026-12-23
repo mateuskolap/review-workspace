@@ -15,7 +15,7 @@ export default function PageHeader({ title, description, meta, actions, wide = f
     return (
         // The main area makes room for the reopen button when the sidebar is closed; the header takes that room back
         // for its border and pads itself by the same amount, so its content stays where it was...
-        <header className="border-b border-border transition-[margin,padding] duration-200 ease-out sidebar-closed:-ml-12 sidebar-closed:pl-12">
+        <header className="border-b border-border sidebar-closed:-ml-12 sidebar-closed:pl-12">
             <div
                 className={cx(
                     'mx-auto flex w-full items-end justify-between gap-6 px-8 pt-8 pb-6',

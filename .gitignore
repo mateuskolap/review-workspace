@@ -12,6 +12,8 @@
 /.vscode
 /.zed
 /bootstrap/ssr
+/desktop/gen
+/desktop/target
 /dist
 /node_modules
 /public/build

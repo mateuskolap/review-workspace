@@ -211,10 +211,13 @@ async fn stream<A: Agent>(
 
             if streamed.finish.is_none() {
                 streamed.failure = Some(match errors.trim() {
-                    "" => format!(
-                        "O agente terminou sem uma resposta final (código de saída {}).",
-                        result.exit_code().map_or("nenhum".to_owned(), |code| code.to_string())
-                    ),
+                    "" => match result.exit_code() {
+                        Some(code) => {
+                            format!("O agente terminou sem uma resposta final (código de saída {code}).")
+                        }
+                        // Killed, as when the panel closes while it works...
+                        None => "O agente foi interrompido antes de terminar.".to_owned(),
+                    },
                     errors => errors.to_owned(),
                 });
             }

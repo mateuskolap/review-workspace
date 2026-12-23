@@ -23,13 +23,14 @@ It is a full-stack Laravel for Rust application with an Inertia + React 19 + Typ
 - `src/requests/` — What became of the requests in the later rounds: the AI's check of each one, and the reviewer's last word.
 - `src/parts/` — Dividing a large round into parts by its dependency graph, with the titles the AI gives them.
 - `src/launcher.rs` — The program the downloadable package starts: data folder, migrations, server, and queue worker together.
+- `desktop/` — The desktop app (Tauri): the panel in a window of its own, over the launcher. A separate crate, because it needs the system's webview libraries to build (`libwebkit2gtk-4.1-dev` on Linux). Its `fmt` and `clippy` run from its own folder.
 - `src/jobs/` — Queued jobs, such as the analysis of a round.
 - `database/migrations/` — Database migrations.
 - `resources/js/pages/` — Inertia React page components.
 - `resources/js/components/liquid-glass/` — The Liquid Glass kit, copied verbatim from its repository. Never edit it: customize through what it exports, with the intensity set in `resources/js/glass.ts`.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 - `docs/spec.md` — Product specification: scope, flows, data model, and the decision log. Update it whenever a decision changes.
-- `scripts/` — Builds the downloadable package of each system (`package.mjs`) and tries it (`smoke-test.mjs`), as the `Release` workflow does.
+- `scripts/` — Builds the downloadable package of each system (`package.mjs`) and tries it (`smoke-test.mjs`), then the installers of the desktop app around it (`desktop.mjs`, `smoke-desktop.mjs`), as the `Release` workflow does.
 - `docs/release-notes.md` — The notes of the next release, published with it.
 - `docs/roadmap.md` — Implementation roadmap: v1 split into sequential tasks (T00–T19), the protocol every task agent follows, and the status table. When asked to execute a task, follow its protocol and do only that task.
 

@@ -1,0 +1,24 @@
+[package]
+name = "review-workspace-desktop"
+# The version of the app is the panel's: scripts/desktop.mjs gives it to the installers.
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# A crate of its own, so the panel builds without the system's webview libraries.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+open = "5"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
