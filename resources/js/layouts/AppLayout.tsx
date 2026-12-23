@@ -63,10 +63,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
     return (
         <ReviewDialogContext value={openReviewDialog}>
-            <div className="flex h-dvh gap-3 p-3 transition-[gap] duration-200 ease-out sidebar-closed:gap-0">
+            <div className="flex h-dvh gap-3 overflow-clip p-3 sidebar-closed:gap-0">
                 <aside
                     id="sidebar"
-                    className="panel w-60 shrink-0 !bg-sidebar overflow-hidden transition-[width,visibility,border-width] duration-200 ease-out sidebar-closed:invisible sidebar-closed:w-0 sidebar-closed:border-0"
+                    className="panel w-60 shrink-0 !bg-sidebar overflow-hidden sidebar-closed:invisible sidebar-closed:w-0 sidebar-closed:border-0"
                 >
                     <div className="flex h-full w-60 flex-col">
                         <div className="flex items-center justify-between gap-2 pt-3 pr-3 pb-3 pl-4">
@@ -168,7 +168,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 {/* The content panel scrolls inside itself; scroll-region lets Inertia restore its position on back. */}
                 <main
                     scroll-region=""
-                    className="panel relative min-w-0 flex-1 overflow-y-auto transition-[padding] duration-200 ease-out sidebar-closed:pl-12"
+                    className="panel sidebar-slide relative min-w-0 flex-1 overflow-y-auto sidebar-closed:pl-12"
                 >
                     {children}
                 </main>

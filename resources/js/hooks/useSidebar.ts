@@ -40,6 +40,18 @@ function toggle(): void {
     }
 
     apply();
+    slide(next ? 'opening' : 'closing');
+}
+
+let sliding = 0;
+
+/** Slides the content to its new place, only when the reviewer asked for it (see sidebar-slide in app.css). */
+function slide(direction: 'opening' | 'closing'): void {
+    const { dataset } = document.documentElement;
+
+    clearTimeout(sliding);
+    dataset.sidebarMoving = direction;
+    sliding = window.setTimeout(() => delete dataset.sidebarMoving, 200);
 }
 
 function apply(): void {

@@ -1,16 +1,16 @@
+import { AlertDialogBackdrop, AlertDialogContent } from '@ui-sdk/react/alert-dialog';
+import { DialogBackdrop, DialogContent } from '@ui-sdk/react/dialog';
 import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 
 import { cx } from '@/classes';
 import {
     GlassDialog,
     GlassDialogClose,
-    GlassDialogContent,
     GlassDialogDescription,
     GlassDialogFooter,
     GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
 import Spinner from '@/components/Spinner';
-import { surfaceGlass } from '@/glass';
 
 interface Props {
     open: boolean;
@@ -34,10 +34,20 @@ interface Props {
     children?: ReactNode;
 }
 
-// The kit's own classes come first in the pane, so ours have to win outright.
-const widths = { md: '', lg: 'w-[min(40rem,calc(100%-2rem))]!', xl: 'w-[min(68rem,calc(100%-2rem))]!' };
+const widths = {
+    alert: 'w-[min(20rem,calc(100%-2rem))]',
+    md: 'w-[min(28rem,calc(100%-2rem))]',
+    lg: 'w-[min(40rem,calc(100%-2rem))]',
+    xl: 'w-[min(68rem,calc(100%-2rem))]',
+};
 
-/** The panel's dialog: a calm pane of glass over the dimmed page, which scrolls its content, never itself. */
+/**
+ * The panel's dialog: a calm pane over the dimmed page, which scrolls its content, never itself.
+ *
+ * It is the kit's dialog but for the pane, which is plain CSS. The kit draws every glass on one canvas, as large as the
+ * largest of them, and WebKit copies all of it for each glass of each frame: a pane that size made every button of the
+ * page five times as slow to draw, and the dialog itself stutter as it opened.
+ */
 export default function BaseModal({
     open,
     onOpenChange,
@@ -51,11 +61,16 @@ export default function BaseModal({
     onKeyDown,
     children,
 }: Props) {
+    const Backdrop = alert ? AlertDialogBackdrop : DialogBackdrop;
+    const Content = alert ? AlertDialogContent : DialogContent;
+
     return (
         <GlassDialog alert={alert} open={open} onOpenChange={(next: boolean) => onOpenChange(next)}>
-            <GlassDialogContent
-                {...surfaceGlass}
-                className={cx('rounded-[34px]! text-base! text-fg!', widths[width])}
+            {/* The glass of the page pictures what is behind it as it is, not the dialog over it. */}
+            <Backdrop data-glass-skip="" className="modal-backdrop" />
+            <Content
+                data-glass-skip=""
+                className={cx('modal-surface', widths[alert ? 'alert' : width])}
                 onKeyDown={onKeyDown}
             >
                 <GlassDialogTitle className={cx('text-lg!', bare && 'sr-only')}>{title}</GlassDialogTitle>
@@ -74,7 +89,7 @@ export default function BaseModal({
                         <div>{children}</div>
                     ))}
                 {footer && <GlassDialogFooter>{footer}</GlassDialogFooter>}
-            </GlassDialogContent>
+            </Content>
         </GlassDialog>
     );
 }

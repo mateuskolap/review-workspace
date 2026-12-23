@@ -528,8 +528,8 @@ export default function Show({
 
             {/* Positioned and clipped on purpose: the screen-reader-only texts are absolutely positioned, and without a
                 positioned ancestor each one stretches the page to where it sits in its scrolling column... */}
-            <div className="relative flex h-full min-w-0 flex-col overflow-hidden transition-[margin] duration-200 ease-out sidebar-closed:-ml-12">
-                <header className="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 transition-[padding] duration-200 ease-out sidebar-closed:pl-16">
+            <div className="relative flex h-full min-w-0 flex-col overflow-hidden sidebar-closed:-ml-12">
+                <header className="flex h-14 shrink-0 items-center gap-4 border-b border-border px-4 sidebar-closed:pl-16">
                     <Link
                         href={`/reviews/${review.id}`}
                         className="flex shrink-0 items-center gap-1.5 rounded-md text-fg-muted hover:text-fg"

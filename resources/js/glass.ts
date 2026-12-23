@@ -18,9 +18,11 @@ export const controlGlass: GlassOptics = {
     shadow: 0.35,
     shadowSoftness: 0.6,
     shadowOffset: 0.5,
+    // It would lean the faint light of every glass on the page towards the pointer, drawing them all as it moves.
+    cursorLight: false,
 };
 
-/** Dialogs and toasts: nearly solid, so the page behind never competes with the text on them. */
+/** Toasts: nearly solid, so the page behind never competes with the text on them. */
 export const surfaceGlass = {
     tint: 0.95,
     blur: 16,
