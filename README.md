@@ -8,7 +8,7 @@ Tudo roda na sua máquina, para um usuário só. Nada é publicado em serviços 
 
 ## Baixar e usar
 
-Os [releases](https://github.com/mateuskolap/review-workspace/releases/latest) trazem o painel pronto, sem precisar de Rust nem de Node. Baixe o arquivo do seu sistema, extraia e rode o `review-workspace` da pasta extraída.
+Os [releases](https://github.com/mateuskolap/review-workspace/releases/latest) trazem o painel pronto, sem precisar de Rust nem de Node. Baixe o arquivo do seu sistema, extraia-o inteiro e abra o `review-workspace` da pasta extraída: o painel abre no navegador. O programa não funciona de dentro do arquivo compactado nem fora dessa pasta.
 
 | Sistema | Arquivo |
 | --- | --- |

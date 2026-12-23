@@ -1,5 +1,7 @@
 //! Starts the downloaded panel: prepares its data folder, updates the database, and runs the server and the queue worker
 //! together until Ctrl+C. It sits next to the folders of the package, and the panel itself is in `bin/`.
+//!
+//! It may be started by a double click, without a terminal, so it opens the browser and shows its errors in a window.
 
 use std::env;
 use std::fs::{self, File, TryLockError};
@@ -14,7 +16,7 @@ use tokio::time::sleep;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// How long the server may take to open its port before the launcher stops waiting to announce it.
+/// How long the server may take to open its port before the launcher stops waiting for it.
 const START_ATTEMPTS: u32 = 300;
 
 type Result<T> = std::result::Result<T, String>;
@@ -25,7 +27,7 @@ async fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("{message}");
-            keep_window_open();
+            show(&message).await;
             ExitCode::FAILURE
         }
     }
@@ -37,7 +39,8 @@ async fn start() -> Result<()> {
     let data = data_folder()?;
 
     match env::args().nth(1).as_deref() {
-        None => run(port, &data).await,
+        None => run(port, &data, true).await,
+        Some("--no-browser") => run(port, &data, false).await,
         Some("-h" | "--help") => {
             print_help(port, &data);
             Ok(())
@@ -52,9 +55,12 @@ async fn start() -> Result<()> {
 
 fn print_help(port: u16, data: &Path) {
     println!(
-        "Uso: review-workspace
+        "Uso: review-workspace [--no-browser]
 
-Abre o painel em http://127.0.0.1:{port}. Ctrl+C encerra.
+Inicia o painel em http://127.0.0.1:{port} e o abre no navegador. Ctrl+C encerra.
+
+Opções:
+  --no-browser            Não abre o navegador
 
 Variáveis de ambiente:
   REVIEW_WORKSPACE_PORT   Porta do painel (padrão: 8000)
@@ -65,11 +71,15 @@ Variáveis de ambiente:
     );
 }
 
-async fn run(port: u16, data: &Path) -> Result<()> {
+async fn run(port: u16, data: &Path, browser: bool) -> Result<()> {
     let mut stop = StopRequests::listen().map_err(|error| format!("Não foi possível ouvir o Ctrl+C: {error}"))?;
     let panel = Panel::installed(port, data)?;
-    let _lock = lock(data)?;
+    let Some(_lock) = lock(data)? else {
+        return show_running(port, data, browser).await;
+    };
 
+    fs::write(port_file(data), port.to_string())
+        .map_err(|error| format!("Não foi possível usar a pasta {}: {error}", data.display()))?;
     panel.write_settings().await?;
     panel.migrate().await?;
 
@@ -80,7 +90,7 @@ async fn run(port: u16, data: &Path) -> Result<()> {
         status = server.wait() => Some(status),
         status = worker.wait() => Some(status),
         () = stop.next() => None,
-        () = announce(port, data) => unreachable!("the announcement never ends"),
+        () = announce(port, data, browser) => unreachable!("the announcement never ends"),
     };
 
     let stopping = async {
@@ -121,20 +131,66 @@ async fn run(port: u16, data: &Path) -> Result<()> {
 }
 
 /// Says where the panel is once it answers, and then waits forever.
-async fn announce(port: u16, data: &Path) {
+async fn announce(port: u16, data: &Path, browser: bool) {
+    if answers(port).await {
+        // Another program may be on the port, and then the server is about to stop...
+        sleep(Duration::from_millis(500)).await;
+        println!("review-workspace {VERSION} em {} (Ctrl+C encerra)", url(port));
+        println!("Dados em {}", data.display());
+
+        if browser {
+            open_browser(&url(port));
+        }
+    }
+
+    std::future::pending().await
+}
+
+/// Takes the reviewer to the panel that is already using the data folder, which may be on another port.
+async fn show_running(port: u16, data: &Path, browser: bool) -> Result<()> {
+    let port = fs::read_to_string(port_file(data))
+        .ok()
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(port);
+
+    if !answers(port).await {
+        return Err(format!(
+            "O painel já está rodando com os dados em {}, mas não responde em {}. Ele pode estar encerrando: tente de \
+             novo em instantes.",
+            data.display(),
+            url(port)
+        ));
+    }
+
+    println!("O painel já está rodando em {}", url(port));
+
+    if browser {
+        open_browser(&url(port));
+    }
+
+    Ok(())
+}
+
+/// Waits for the server to open its port.
+async fn answers(port: u16) -> bool {
     for _ in 0..START_ATTEMPTS {
         if TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
-            // Another program may be on the port, and then the server is about to stop...
-            sleep(Duration::from_millis(500)).await;
-            println!("review-workspace {VERSION} em http://127.0.0.1:{port} (Ctrl+C encerra)");
-            println!("Dados em {}", data.display());
-            break;
+            return true;
         }
 
         sleep(Duration::from_millis(100)).await;
     }
 
-    std::future::pending().await
+    false
+}
+
+fn url(port: u16) -> String {
+    format!("http://127.0.0.1:{port}")
+}
+
+/// Where the running panel leaves its port. The lock file can't hold it: Windows keeps others from reading that one.
+fn port_file(data: &Path) -> PathBuf {
+    data.join(".port")
 }
 
 fn describe(status: io::Result<ExitStatus>) -> String {
@@ -166,7 +222,8 @@ impl<'a> Panel<'a> {
 
         if !program.is_file() {
             return Err(format!(
-                "Falta o arquivo {}. Extraia o pacote inteiro e mantenha os arquivos juntos.",
+                "Falta o arquivo {}.\n\nO programa não funciona sozinho nem de dentro do arquivo compactado. Extraia o \
+                 pacote inteiro e abra o review-workspace da pasta extraída, sem tirá-lo de lá.",
                 program.display()
             ));
         }
@@ -321,8 +378,8 @@ fn data_folder() -> Result<PathBuf> {
     std::path::absolute(&data).map_err(|error| format!("Pasta inválida {}: {error}", data.display()))
 }
 
-/// Creates the data folder and keeps a second panel from using it.
-fn lock(data: &Path) -> Result<File> {
+/// Creates the data folder and keeps a second panel from using it. `None` when a panel already does.
+fn lock(data: &Path) -> Result<Option<File>> {
     let prepare = || {
         let is_new = !data.exists();
         fs::create_dir_all(data.join("storage").join("app"))?;
@@ -340,8 +397,8 @@ fn lock(data: &Path) -> Result<File> {
     let file = prepare().map_err(|error| format!("Não foi possível usar a pasta {}: {error}", data.display()))?;
 
     match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(format!("O painel já está rodando com os dados em {}.", data.display())),
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
         Err(TryLockError::Error(error)) => Err(format!("Não foi possível usar a pasta {}: {error}", data.display())),
     }
 }
@@ -423,10 +480,60 @@ async fn kill(server: &mut Child, worker: &mut Child) {
     let _ = tokio::join!(server.kill(), worker.kill());
 }
 
-/// A double click on Windows opens a window that would close before the message could be read.
-fn keep_window_open() {
+/// Opens the panel in the reviewer's browser. Its address is in the terminal too, so a failure is not an error.
+fn open_browser(url: &str) {
+    let arguments: &[&str] = if cfg!(windows) {
+        &["rundll32", "url.dll,FileProtocolHandler", url]
+    } else if cfg!(target_os = "macos") {
+        &["open", url]
+    } else if has_screen() {
+        &["xdg-open", url]
+    } else {
+        // `xdg-open` would start a text browser over the launcher's own output...
+        return;
+    };
+
+    let mut command = Command::new(arguments[0]);
+    // Ctrl+C in the terminal must not close a browser that started here...
+    #[cfg(unix)]
+    command.process_group(0);
+
+    let _ = command
+        .args(&arguments[1..])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+}
+
+/// Whether a Linux session has where to open a window.
+fn has_screen() -> bool {
+    ["WAYLAND_DISPLAY", "DISPLAY"]
+        .iter()
+        .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
+/// Keeps an error on the screen after a double click. Windows opens a terminal that would close before it could be
+/// read, macOS leaves its terminal open, and Linux opens none.
+async fn show(message: &str) {
+    let in_terminal = io::stdin().is_terminal() || io::stdout().is_terminal() || io::stderr().is_terminal();
+
     if cfg!(windows) && io::stdin().is_terminal() {
         eprintln!("Pressione Enter para fechar.");
         let _ = io::stdin().read_line(&mut String::new());
+    } else if cfg!(target_os = "linux") && !in_terminal && has_screen() {
+        let title = "--title=review-workspace";
+        let text = format!("--text={message}");
+        let dialogs: [&[&str]; 2] = [
+            &["zenity", "--error", "--no-markup", title, &text],
+            &["kdialog", title, "--error", message],
+        ];
+
+        for dialog in dialogs {
+            // The next one is for when this one is not installed...
+            if Command::new(dialog[0]).args(&dialog[1..]).status().await.is_ok() {
+                break;
+            }
+        }
     }
 }

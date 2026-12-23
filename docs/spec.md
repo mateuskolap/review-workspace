@@ -41,7 +41,7 @@ A IA usada é a **IA local do usuário** (Claude Code, depois Codex e Gemini CLI
 - **Tempo real:** Server-Sent Events (event streams de resposta do framework) para o texto da IA chegar aos poucos na tela e para o status das explicações e da análise. Como esse trabalho roda no worker da fila, outro processo, o stream de uma revisão lê o banco a cada segundo e envia o que mudou (decisão 54). Enquanto a IA responde num chat, ele lê quatro vezes por segundo, para o texto aparecer aos poucos (decisão 60). O fluxo é só do servidor para o navegador; o que o revisor envia (mensagens, decisões) vai por requisições HTTP comuns. Dispensa rodar um servidor de WebSockets à parte.
 - **Processos:** módulo `process` do framework (`start()`, `chunks()`, `stop()`) para executar o Claude Code e os testes.
 - **Trabalho em segundo plano:** filas e workflows do framework.
-- **Sistemas:** Windows, macOS e Linux, com um pacote pronto para cada um em cada release (decisões 99 e 100).
+- **Sistemas:** Windows, macOS e Linux, com um pacote pronto para cada um em cada release (decisões 99, 100 e 102).
 - **Análise de código:** `gix` (git) e `tree-sitter` com as gramáticas de Rust, PHP, TypeScript e Vue.
 
 ### Skills reaproveitadas do Notei
@@ -493,3 +493,4 @@ Quando uma rodada passa do limite, o resumo final inclui uma observação: a mud
 | 99 | Em que sistemas o painel roda? | Windows (x86_64), macOS (Apple Silicon e Intel) e Linux (x86_64). Cada release traz um pacote por sistema, montado e experimentado no GitHub Actions, sem depender de Rust nem de Node. Os pacotes não têm assinatura digital. O seletor de pastas (decisão 38) usa o diálogo do próprio sistema: PowerShell no Windows, `osascript` no macOS, `zenity` ou `kdialog` no Linux (seção 5). |
 | 100 | Como o pacote baixado funciona? | Um programa iniciador cria a pasta de dados do usuário, atualiza o banco e roda o servidor e o worker da fila juntos, até o `Ctrl+C`. Os dados ficam fora da pasta do pacote, então atualizar é só trocar o pacote (seção 5). |
 | 101 | O agente vê as configurações do painel? | Não. As variáveis do `.env` do painel saem do ambiente do agente, menos as do próprio Claude Code. Sem isso, os testes que ele roda no repositório revisado usariam o `DATABASE_URL` do painel (seção 10). |
+| 102 | O que acontece ao abrir o programa com dois cliques? | O iniciador abre o painel no navegador assim que o servidor responde, a menos que receba `--no-browser` ou que o Linux esteja sem interface gráfica. Se já houver um painel com a mesma pasta de dados, ele abre esse painel, na porta em que estiver, em vez de falhar. Um erro ao iniciar fica na tela: no Windows, a janela espera o Enter; no Linux, que não abre terminal, aparece um diálogo do `zenity` ou do `kdialog` (seção 5). |
