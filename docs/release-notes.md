@@ -1,31 +1,32 @@
-O painel agora **abre sozinho no navegador** e mostra os erros de quem o inicia com dois cliques.
+O review-workspace agora é um **aplicativo desktop**, com janela e ícone próprios, e a interface ficou bem mais fluida.
+
+## Aplicativo desktop
 
 | Sistema | Arquivo |
 | --- | --- |
-| Windows 10 e 11 (64 bits) | `windows-x86_64.zip` |
-| macOS com Apple Silicon | `macos-arm64.tar.gz` |
-| macOS com processador Intel | `macos-x86_64.tar.gz` |
-| Linux x86_64 (glibc 2.35 ou mais nova) | `linux-x86_64.tar.gz` |
+| Windows 10 e 11 (64 bits) | `windows-x86_64-instalador.exe` |
+| macOS com Apple Silicon | `macos-arm64.dmg` |
+| macOS com processador Intel | `macos-x86_64.dmg` |
+| Ubuntu 22.04, Debian 12 e mais novos | `linux-x86_64.deb` |
+| Fedora e outros com RPM | `linux-x86_64.rpm` |
 
-## Como rodar
+Instale e abra pelo menu de programas. **Fechar a janela encerra a IA na hora**, mesmo no meio de um lote: o que ela já editou fica na pasta do repositório, e o painel marca o trabalho como interrompido.
 
-**Extraia o arquivo inteiro antes de abrir** e rode o `review-workspace` da pasta extraída. De dentro do arquivo compactado, ou fora dessa pasta, ele não funciona. No Windows, use o botão direito no `.zip` e "Extrair tudo".
-
-O navegador abre o painel em http://127.0.0.1:8000, só para a sua máquina, e `Ctrl+C` encerra. No Linux, para ter o `Ctrl+C`, rode o programa num terminal: com dois cliques, ele roda sem janela até o fim da sessão. É preciso ter o Git e o Claude Code 2.1.337 ou mais novo, instalado e autenticado.
+É preciso ter o Git e o Claude Code 2.1.337 ou mais novo, instalado e autenticado.
 
 Os programas não têm assinatura digital, e o sistema pode bloqueá-los na primeira vez:
 
 - **Windows:** no aviso do SmartScreen, escolha "Mais informações" e "Executar assim mesmo".
-- **macOS:** na pasta extraída, rode `xattr -dr com.apple.quarantine .`
+- **macOS:** arraste o aplicativo para Aplicativos e rode `xattr -dr com.apple.quarantine /Applications/review-workspace.app`
+
+## No navegador
+
+Quem prefere o navegador, ou usa outra distribuição do Linux, continua com o `.zip` (Windows) ou o `.tar.gz` (macOS e Linux). Extraia o arquivo inteiro e abra o `review-workspace` da pasta extraída.
 
 ## O que mudou
 
-- O navegador abre quando o painel fica pronto. `--no-browser` desliga isso.
-- Abrir o programa com o painel já rodando leva ao painel, em vez de dar erro.
-- No Linux, um erro ao iniciar com dois cliques aparece numa janela. Antes, nada aparecia.
-- A mensagem de quem abre o programa sem extrair o pacote diz o que fazer.
-- Quem usa uma versão anterior pode trocar a pasta do programa: os dados continuam.
-
-## Limitação conhecida
-
-Com cerca de seis abas do painel abertas ao mesmo tempo, o navegador pode parar de carregar páginas novas. Fechar algumas resolve.
+- Os modais, os menus e a barra lateral não travam mais ao abrir, principalmente em navegadores WebKit.
+- O segundo `Ctrl+C` no terminal agora encerra também a IA. Antes, ela podia continuar rodando sozinha.
+- Uma tarefa da IA interrompida diz que foi interrompida.
+- O ícone agora é o do review-workspace.
+- Os dados das versões anteriores continuam valendo, nos dois formatos. O tema e as fontes ficam salvos em cada navegador, então o aplicativo começa com os padrões.
