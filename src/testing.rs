@@ -19,6 +19,10 @@ pub fn configure() -> ApplicationBuilder {
             ("CLAUDE_CONFIG_DIR", "/nonexistent"),
             // Nor run the agent: opening a review explains it, which without a fake would be for real.
             ("CLAUDE_BINARY", "/nonexistent/claude"),
+            // In a file, a test could get the database of one that just ended before its connection let go of it, and
+            // fail with "database is locked".
+            ("DATABASE_URL", "sqlite::memory:"),
+            ("DB_CONNECTION", "sqlite"),
             ("FEATURE_STORE", "memory"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
