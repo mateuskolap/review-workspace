@@ -12,7 +12,6 @@
         "longDescription": "Transforma a mudança feita por um agente de IA em um roteiro de revisão passo a passo, em ordem de dependência, explicado pela IA local.",
         "homepage": "https://github.com/mateuskolap/review-workspace",
         "license": "MIT",
-        "licenseFile": "../LICENSE.md",
         "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
         "linux": {
             "deb": {
