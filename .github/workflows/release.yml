@@ -48,6 +48,13 @@ jobs:
             - uses: Swatinem/rust-cache@v2
               with:
                   key: ${{ matrix.platform }}
+                  workspaces: |
+                      .
+                      desktop
+
+            - name: Install the webview libraries
+              if: runner.os == 'Linux'
+              run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev rpm xvfb
 
             - name: Build the frontend
               run: |
@@ -71,12 +78,38 @@ jobs:
                   if [[ "$RUNNER_OS" == Windows ]]; then 7z x -y ../dist/*.zip > /dev/null; else tar -xzf ../dist/*.tar.gz; fi
                   node ../scripts/smoke-test.mjs review-workspace-*
 
+            - name: Build the installers
+              run: node scripts/desktop.mjs ${{ matrix.target }} ${{ matrix.platform }}
+
+            - name: Try the installed app
+              shell: bash
+              run: |
+                  case "$RUNNER_OS" in
+                      Linux)
+                          sudo apt-get install -y ./dist/*.deb
+                          xvfb-run -a dbus-run-session -- node scripts/smoke-desktop.mjs /usr/bin/review-workspace-desktop
+                          ;;
+                      Windows)
+                          powershell -Command "Start-Process -Wait -FilePath (Get-Item dist/*-instalador.exe) -ArgumentList '/S'"
+                          node scripts/smoke-desktop.mjs "$LOCALAPPDATA/review-workspace/review-workspace-desktop.exe"
+                          ;;
+                      macOS)
+                          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/app" dist/*.dmg
+                          cp -R "$RUNNER_TEMP/app/review-workspace.app" "$RUNNER_TEMP/"
+                          node scripts/smoke-desktop.mjs "$RUNNER_TEMP/review-workspace.app/Contents/MacOS/review-workspace-desktop"
+                          ;;
+                  esac
+
             - uses: actions/upload-artifact@v4
               with:
                   name: ${{ matrix.platform }}
                   path: |
                       dist/*.tar.gz
                       dist/*.zip
+                      dist/*.exe
+                      dist/*.deb
+                      dist/*.rpm
+                      dist/*.dmg
                       dist/*.sha256
                   if-no-files-found: error
 
