@@ -81,8 +81,9 @@ setInterval(() => {}, 1000);
 );
 writeFileSync(
     agent,
+    // By its own folder: Windows does not read a batch file as UTF-8, and would lose the accent of the full path.
     isWindows
-        ? `@"${process.execPath}" "${script}" %*\r\n`
+        ? `@"${process.execPath}" "%~dp0agente.mjs" %*\r\n`
         : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`,
     { mode: 0o755 },
 );
