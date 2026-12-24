@@ -210,10 +210,16 @@ export default function Batch({
                                 {title}
                             </Link>
                         </li>
-                        <li className="flex items-center gap-2" title={review.repository?.path}>
-                            <FolderGit2 className="text-fg-subtle" aria-hidden="true" />
-                            <span className="sr-only">Repositório:</span>
-                            {review.repository?.name}
+                        <li>
+                            <Link
+                                href={`/repositories/${review.repository_id}`}
+                                className="flex items-center gap-2 rounded-md hover:text-fg"
+                                title="Ver as revisões do repositório"
+                            >
+                                <FolderGit2 className="text-fg-subtle" aria-hidden="true" />
+                                <span className="sr-only">Repositório:</span>
+                                {review.repository?.name}
+                            </Link>
                         </li>
                         <li className="flex items-center gap-2">
                             <RoundMenu reviewId={review.id} round={round} rounds={rounds} />

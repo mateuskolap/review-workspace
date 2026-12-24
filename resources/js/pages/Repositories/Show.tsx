@@ -4,15 +4,17 @@ import { useEffect, useRef, useState } from 'react';
 
 import BaseButton from '@/components/BaseButton';
 import BaseInput from '@/components/BaseInput';
+import DeleteReviewDialog from '@/components/DeleteReviewDialog';
 import EmptyState from '@/components/EmptyState';
 import { GroupedList } from '@/components/GroupedList';
 import PageHeader from '@/components/PageHeader';
 import ReviewHistory from '@/components/ReviewHistory';
 import Spinner from '@/components/Spinner';
+import { useReloadWhile } from '@/hooks/useReloadWhile';
 import { useReviewDialog } from '@/hooks/useReviewDialog';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import { plural } from '@/steps';
-import type { HistoryEntry, Repository } from '@/types/models';
+import type { HistoryEntry, Repository, Review } from '@/types/models';
 
 interface Props {
     repository: Repository;
@@ -24,13 +26,25 @@ interface Props {
 /** How long the typing has to stop before the search goes out, in milliseconds. */
 const SEARCH_DELAY = 250;
 
-/** The repository's history: every review made in it, with a search through its requests and chats. */
+const sections = [
+    { status: 'open' as const, title: 'Abertas' },
+    { status: 'completed' as const, title: 'Concluídas' },
+];
+
+/** The repository's reviews, each with its history, and a search through their requests and chats. */
 export default function Show({ repository, entries, query }: Props) {
     const openReviewDialog = useReviewDialog();
     const [text, setText] = useState(query ?? '');
     const [isSearching, setSearching] = useState(false);
     const field = useRef<HTMLDivElement>(null);
+    const [deleting, setDeleting] = useState<Review | null>(null);
+    const [isDeleteOpen, setDeleteOpen] = useState(false);
     const typed = text.trim();
+
+    useReloadWhile(
+        entries.some((entry) => entry.rounds.at(-1)?.status === 'analyzing'),
+        ['entries'],
+    );
 
     useEffect(() => {
         if (typed === (query ?? '')) {
@@ -53,8 +67,13 @@ export default function Show({ repository, entries, query }: Props) {
 
     useShortcuts([
         { key: 'n', description: 'Nova revisão', handler: () => openReviewDialog(repository.id) },
-        { key: '/', description: 'Buscar no histórico', handler: () => field.current?.querySelector('input')?.focus() },
+        { key: '/', description: 'Buscar nas revisões', handler: () => field.current?.querySelector('input')?.focus() },
     ]);
+
+    function confirmDeletion(review: Review): void {
+        setDeleting(review);
+        setDeleteOpen(true);
+    }
 
     const createButton = (
         <BaseButton variant="primary" icon={<Plus />} onClick={() => openReviewDialog(repository.id)}>
@@ -65,11 +84,11 @@ export default function Show({ repository, entries, query }: Props) {
 
     return (
         <>
-            <Head title={`Histórico de ${repository.name}`} />
+            <Head title={repository.name} />
 
             <PageHeader
                 title={repository.name}
-                description="O histórico do repositório: as revisões, com as rodadas, as decisões, os pedidos e as conversas."
+                description="As revisões do repositório. Cada uma guarda as rodadas, as decisões, os pedidos e as conversas."
                 meta={
                     <ul className="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-fg-muted">
                         <li className="flex min-w-0 items-center gap-2">
@@ -93,7 +112,7 @@ export default function Show({ repository, entries, query }: Props) {
                         <div className="flex flex-col gap-2">
                             <div ref={field} role="search">
                                 <BaseInput
-                                    aria-label="Buscar no histórico"
+                                    aria-label="Buscar nas revisões"
                                     placeholder="Buscar em pedidos, conversas e nomes das revisões"
                                     value={text}
                                     onChange={setText}
@@ -115,11 +134,36 @@ export default function Show({ repository, entries, query }: Props) {
                         </div>
 
                         {entries.length > 0 ? (
-                            <GroupedList>
-                                {entries.map((entry) => (
-                                    <ReviewHistory key={entry.review.id} entry={entry} />
-                                ))}
-                            </GroupedList>
+                            sections.map(({ status, title }) => {
+                                const reviews = entries.filter((entry) => entry.review.status === status);
+
+                                return (
+                                    reviews.length > 0 && (
+                                        <section
+                                            key={status}
+                                            className="flex flex-col gap-3"
+                                            aria-labelledby={`${status}-reviews`}
+                                        >
+                                            <h2
+                                                id={`${status}-reviews`}
+                                                className="flex items-baseline gap-2 px-[22px] font-medium text-fg"
+                                            >
+                                                {title}
+                                                <span className="text-fg-muted tabular-nums">{reviews.length}</span>
+                                            </h2>
+                                            <GroupedList>
+                                                {reviews.map((entry) => (
+                                                    <ReviewHistory
+                                                        key={entry.review.id}
+                                                        entry={entry}
+                                                        onDelete={confirmDeletion}
+                                                    />
+                                                ))}
+                                            </GroupedList>
+                                        </section>
+                                    )
+                                );
+                            })
                         ) : (
                             <EmptyState
                                 icon={SearchX}
@@ -132,11 +176,13 @@ export default function Show({ repository, entries, query }: Props) {
                     <EmptyState
                         icon={ListChecks}
                         title="Nenhuma revisão neste repositório"
-                        description="As revisões que você abrir aqui ficam no histórico, com as decisões, os pedidos e as conversas."
+                        description="Abra uma revisão para percorrer, passo a passo, o que uma branch ou um patch muda."
                     >
                         {createButton}
                     </EmptyState>
                 )}
+
+                <DeleteReviewDialog open={isDeleteOpen} onOpenChange={setDeleteOpen} review={deleting} />
             </div>
         </>
     );

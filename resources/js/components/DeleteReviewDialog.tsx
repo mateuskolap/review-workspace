@@ -12,7 +12,7 @@ interface Props {
     review: Review | null;
 }
 
-/** Asks before deleting a review for good; the server then goes to the list the review was in. */
+/** Asks before deleting a review for good; the server then goes to its repository's page. */
 export default function DeleteReviewDialog({ open, onOpenChange, review }: Props) {
     /** Resolves once the server answers, so the dialog's button stays pending until then. */
     function remove(): Promise<void> {

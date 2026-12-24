@@ -34,18 +34,14 @@ pub struct HistorySearch {
     pub q: Option<String>,
 }
 
+/// The home page: every repository, as each review is reached through its own.
 pub async fn index() -> laravel::Result<Page> {
-    let repositories = Repository::query()
-        .with_count(Repository::reviews)
-        .order_by(Repository::name)
-        .order_by(Repository::id)
-        .get()
-        .await?;
+    let repositories = actions::repositories::overviews().await?;
 
     Ok(inertia::render("Repositories/Index", props! { repositories }))
 }
 
-/// What was done in the repository so far: its reviews, or only the ones where the text searched for shows up.
+/// The reviews of the repository, with what was done in each: all of them, or only the ones where the text searched for shows up.
 pub async fn show(repository: Repository, Query(search): Query<HistorySearch>) -> laravel::Result<Page> {
     let query = search
         .q

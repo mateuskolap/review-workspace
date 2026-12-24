@@ -1,18 +1,27 @@
 import { Link } from '@inertiajs/react';
-import { ChevronRight, FileDiff, GitBranch, MessageSquareText } from 'lucide-react';
+import { ChevronRight, FileDiff, GitBranch, MessageSquareText, Trash2 } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 
 import { cx } from '@/classes';
-import BaseButton from '@/components/BaseButton';
+import BaseButtonGroup, { BaseButtonGroupItem } from '@/components/BaseButtonGroup';
 import { GroupedListItem, pressable, rowClasses, stretchedLink } from '@/components/GroupedList';
 import IconTile from '@/components/IconTile';
 import Pill from '@/components/Pill';
+import RoundProgress from '@/components/RoundProgress';
 import { decisions } from '@/decisions';
 import { formatDateTime } from '@/format';
 import { requestStatuses } from '@/requests';
 import { isPatchOnly, reviewTitle, roundStatuses } from '@/reviews';
 import { plural } from '@/steps';
-import type { Decision, HistoryChat, HistoryEntry, HistoryMatch, HistoryRound, StepPlace } from '@/types/models';
+import type {
+    Decision,
+    HistoryChat,
+    HistoryEntry,
+    HistoryMatch,
+    HistoryRound,
+    Review,
+    StepPlace,
+} from '@/types/models';
 
 /** How many matches of a review show before the reviewer asks for the rest. */
 const FEW_MATCHES = 5;
@@ -25,13 +34,20 @@ const kinds: Record<HistoryMatch['kind'], string> = {
 
 const decisionOrder: Decision[] = ['approved', 'change_requested', 'revert_requested', 'doubt', 'pending'];
 
-/** A review in the history: a line that sums it up, what the search found in it, and all of it a click away. */
-export default function ReviewHistory({ entry }: { entry: HistoryEntry }) {
+interface Props {
+    entry: HistoryEntry;
+    onDelete: (review: Review) => void;
+}
+
+/** A review of the repository: a line that leads to it, what the search found in it, and its history a click away. */
+export default function ReviewHistory({ entry, onDelete }: Props) {
     const { review, rounds, chat, matches } = entry;
     const [isOpen, setOpen] = useState(false);
     const contentId = useId();
 
+    const title = reviewTitle(review);
     const isPatch = isPatchOnly(review);
+    const latest = rounds.at(-1);
     const requests = rounds.reduce((sum, round) => sum + round.requests.length, 0);
     const chats = rounds.reduce((sum, round) => sum + round.chats.length, chat ? 1 : 0);
     const summary = [
@@ -51,38 +67,48 @@ export default function ReviewHistory({ entry }: { entry: HistoryEntry }) {
             <div className={cx(rowClasses, pressable, 'relative')}>
                 <IconTile icon={isPatch ? FileDiff : GitBranch} />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <h2 className="flex min-w-0">
-                        <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            aria-controls={contentId}
-                            title={reviewTitle(review)}
-                            className={cx(
-                                'cursor-pointer truncate text-left text-fg',
-                                !isPatch && 'font-mono text-code',
-                                stretchedLink,
-                            )}
-                            onClick={() => setOpen(!isOpen)}
+                    <h3 className="flex min-w-0">
+                        <Link
+                            href={`/reviews/${review.id}`}
+                            title={title}
+                            className={cx('truncate text-fg', !isPatch && 'font-mono text-code', stretchedLink)}
                         >
-                            {reviewTitle(review)}
-                        </button>
-                    </h2>
+                            {title}
+                        </Link>
+                        {isPatch && <span className="sr-only">, modo só patch</span>}
+                    </h3>
                     <p className="truncate text-sm text-fg-muted">{summary.join(' · ')}</p>
                 </div>
-                <Pill tone={review.status === 'open' ? 'accent' : 'neutral'}>
-                    {review.status === 'open' ? 'Aberta' : 'Concluída'}
-                </Pill>
+                {review.status === 'open' && latest && (
+                    <span className="flex w-36 shrink-0 items-center justify-end gap-3 sm:w-52">
+                        <RoundProgress round={latest} />
+                    </span>
+                )}
                 <time
                     dateTime={review.created_at}
-                    className="hidden shrink-0 text-fg-muted tabular-nums sm:block"
+                    className="hidden shrink-0 text-fg-muted tabular-nums md:block"
                     title="Quando a revisão foi criada"
                 >
                     {formatDateTime(review.created_at)}
                 </time>
-                <ChevronRight
-                    className={cx('shrink-0 text-fg-muted transition-transform', isOpen && 'rotate-90')}
-                    aria-hidden="true"
-                />
+                <BaseButtonGroup size="sm" className="relative z-10 text-fg-muted" aria-label={`Ações de ${title}`}>
+                    <BaseButtonGroupItem
+                        aria-label={`Histórico de ${title}`}
+                        aria-expanded={isOpen}
+                        aria-controls={contentId}
+                        title="Rodadas, decisões, pedidos e conversas"
+                        onClick={() => setOpen(!isOpen)}
+                    >
+                        <ChevronRight className={cx('transition-transform', isOpen && 'rotate-90')} />
+                    </BaseButtonGroupItem>
+                    <BaseButtonGroupItem
+                        aria-label={`Excluir a revisão ${title}`}
+                        title="Excluir"
+                        onClick={() => onDelete(review)}
+                    >
+                        <Trash2 />
+                    </BaseButtonGroupItem>
+                </BaseButtonGroup>
             </div>
 
             {matches.length > 0 && <Matches matches={matches} urlOf={urlOf} />}
@@ -98,9 +124,6 @@ export default function ReviewHistory({ entry }: { entry: HistoryEntry }) {
                                 <Conversation chat={chat} href={chatUrl} />
                             </Block>
                         )}
-                        <BaseButton size="sm" href={`/reviews/${review.id}`}>
-                            Abrir a revisão
-                        </BaseButton>
                     </div>
                 )}
             </div>
@@ -161,7 +184,7 @@ function Round({ reviewId, round, urlOf }: { reviewId: number; round: HistoryRou
     return (
         <section className="flex w-full flex-col gap-3" aria-labelledby={`round-${round.id}`}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h3 id={`round-${round.id}`} className="font-semibold text-fg">
+                <h4 id={`round-${round.id}`} className="font-semibold text-fg">
                     <Link
                         href={`/reviews/${reviewId}?round=${round.number}`}
                         className="rounded-sm hover:underline"
@@ -169,7 +192,7 @@ function Round({ reviewId, round, urlOf }: { reviewId: number; round: HistoryRou
                     >
                         Rodada {round.number}
                     </Link>
-                </h3>
+                </h4>
                 <span className={cx('text-sm', round.status === 'failed' ? 'text-danger' : 'text-fg-muted')}>
                     {roundStatuses[round.status]}
                 </span>
@@ -246,7 +269,7 @@ function Round({ reviewId, round, urlOf }: { reviewId: number; round: HistoryRou
 function Block({ title, children }: { title: string; children: ReactNode }) {
     return (
         <div className="flex w-full flex-col gap-2">
-            <h4 className="text-sm font-medium text-fg-muted">{title}</h4>
+            <h5 className="text-sm font-medium text-fg-muted">{title}</h5>
             {children}
         </div>
     );

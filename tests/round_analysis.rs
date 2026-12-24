@@ -46,7 +46,7 @@ async fn repository_with_feature() -> (GitRepository, Repository) {
 
 async fn open_review(app: &Application, repository: &Repository) -> laravel::Result<Review> {
     app.post("/reviews")
-        .from("/reviews")
+        .from("/")
         .form([
             ("repository_id", repository.id.to_string().as_str()),
             ("base", "main"),
@@ -62,7 +62,7 @@ async fn a_review_is_opened_with_the_picked_model(app: Application) -> laravel::
     let (_git, repository) = repository_with_feature().await;
     let queue = queue::fake();
     let open_with = |model: &'static str| {
-        app.post("/reviews").from("/reviews").form([
+        app.post("/reviews").from("/").form([
             ("repository_id", repository.id.to_string().as_str()),
             ("base", "main"),
             ("head", "feature"),

@@ -5,7 +5,8 @@ use self::steps::explanation::OfferedModel;
 use crate::agents::{Agent, ClaudeCode};
 use crate::explanations;
 use crate::git::diff;
-use crate::models::{Repository, Review, ReviewStatus, RoundStatus, SourceType, Step};
+use crate::http::handlers::repositories;
+use crate::models::{Repository, Review, RoundStatus, SourceType, Step};
 use crate::{actions, batch as deliveries, parts, requests};
 
 pub mod adherence;
@@ -21,12 +22,6 @@ pub mod part_titles;
 pub mod rounds;
 pub mod split;
 pub mod steps;
-
-#[laravel::query]
-pub struct ReviewFilters {
-    #[default]
-    pub status: ReviewStatus,
-}
 
 /// Which of the review's rounds a page shows; the latest when none.
 #[laravel::query]
@@ -69,33 +64,6 @@ pub struct NewReview {
     /// The model that explains the steps; the agent's default when none.
     #[validate(OfferedModel.message("Escolha um modelo da lista."))]
     pub model: Option<String>,
-}
-
-pub async fn index(Query(filters): Query<ReviewFilters>) -> laravel::Result<Page> {
-    let reviews = Review::query()
-        .filter(Review::status.eq(filters.status))
-        .with(Review::repository)
-        .with_count(Review::rounds)
-        .order_by(Review::created_at.desc())
-        .order_by(Review::id.desc())
-        .get()
-        .await?;
-
-    let progress = actions::reviews::progress(&reviews).await?;
-
-    let open = Review::query()
-        .filter(Review::status.eq(ReviewStatus::Open))
-        .count()
-        .await?;
-    let completed = Review::query()
-        .filter(Review::status.eq(ReviewStatus::Completed))
-        .count()
-        .await?;
-
-    Ok(inertia::render(
-        "Reviews/Index",
-        props! { reviews, progress, filter => filters.status, open, completed },
-    ))
 }
 
 pub async fn store(Valid(form): Valid<NewReview>) -> laravel::Result<Redirect> {
@@ -153,13 +121,10 @@ pub async fn show(mut review: Review, Query(picked): Query<PickedRound>) -> lara
 }
 
 /// Deletes the review and everything made in it, for good; the repository and the agent's session are never touched.
-/// Goes to the list the review was in.
+/// Goes to the repository's page, where its reviews are listed.
 pub async fn destroy(review: Review) -> laravel::Result<Redirect> {
-    let status = review.status;
+    let repository_id = review.repository_id;
     actions::reviews::delete(review).await?;
 
-    Ok(match status {
-        ReviewStatus::Open => redirect!(index),
-        ReviewStatus::Completed => redirect!(index).with_query([("status", "completed")]),
-    })
+    Ok(redirect!(repositories::show, repository_id))
 }

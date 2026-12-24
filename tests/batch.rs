@@ -3,7 +3,8 @@ mod support;
 use std::path::Path;
 
 use app::agents::ActivityKind;
-use app::http::handlers::reviews::{self, batch};
+use app::http::handlers::repositories;
+use app::http::handlers::reviews::batch;
 use app::jobs::Deliver;
 use app::models::{
     ChangeRequest, ChangeType, Decision, Delivery, DeliveryKind, DeliveryStatus, Repository, RequestKind,
@@ -587,7 +588,7 @@ async fn a_review_is_not_deleted_while_the_agent_applies_its_batch(app: Applicat
     let url = format!("/reviews/{}", fixture.review.id);
 
     app.delete(&url)
-        .from("/reviews")
+        .from("/")
         .await
         .assert_redirect_back_with_errors(&["review"]);
 
@@ -595,7 +596,9 @@ async fn a_review_is_not_deleted_while_the_agent_applies_its_batch(app: Applicat
         status: DeliveryStatus::Done
     })
     .await?;
-    app.delete(&url).await.assert_redirect_to_route(reviews::index, ());
+    app.delete(&url)
+        .await
+        .assert_redirect_to_route(repositories::show, fixture.review.repository_id);
 
     assert_eq!(Delivery::query().count().await?, 0);
 

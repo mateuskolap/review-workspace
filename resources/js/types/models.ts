@@ -6,7 +6,28 @@ export interface Repository {
     settings: RepositorySettings;
     created_at: string;
     updated_at: string;
-    reviews_count?: number;
+}
+
+/** A repository on the home page, with what its reviews add up to, counting only the latest round of each. */
+export interface RepositoryOverview extends Repository {
+    /** The branch checked out in its folder; null when there is none. */
+    current_branch: string | null;
+    /** False when its folder can't be read, such as one that moved. */
+    readable: boolean;
+    open: number;
+    completed: number;
+    /** The steps with any decision, in the rounds in review. */
+    decided: number;
+    steps: number;
+    /** How long the steps left to decide should take. */
+    seconds_left: number;
+    analyzing: number;
+    /** In review, with every step decided. */
+    to_close: number;
+    batch_sent: number;
+    failed: number;
+    /** When something last happened in a review; null without reviews. */
+    last_activity_at: string | null;
 }
 
 /** How large a round may be before the panel offers to divide it. */
@@ -44,7 +65,6 @@ export interface Review {
     created_at: string;
     updated_at: string;
     repository?: Repository;
-    rounds_count?: number;
 }
 
 /** What the person asked the agent for, imported from its session. */
@@ -136,14 +156,6 @@ export interface AdherenceNote {
     text: string;
     /** The ids of the steps it is about. */
     steps: number[];
-}
-
-/** How far the reviewer is in a review's latest round. */
-export interface ReviewProgress {
-    status: RoundStatus;
-    /** The steps with any decision. */
-    decided: number;
-    steps: number;
 }
 
 export interface FileChange {

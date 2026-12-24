@@ -128,7 +128,7 @@ try {
         await until(() => requested().some((line) => line.endsWith(`open ${url}`)), 'the browser opens', panel);
     }
 
-    for (const path of ['/', '/repositories', '/reviews', '/diagnostics', '/up']) {
+    for (const path of ['/', '/diagnostics', '/up']) {
         check((await page(path)) === 200, `${path} opens`);
     }
 

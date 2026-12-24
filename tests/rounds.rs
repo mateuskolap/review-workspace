@@ -501,12 +501,11 @@ async fn a_completed_review_opens_again_with_new_commits(app: Application) -> la
         .assert_redirect_to(fixture.url("/batch?round=2"));
 
     assert_eq!(fixture.round(2).await?.status, RoundStatus::Closed);
-    app.get("/reviews?status=completed")
+    app.get("/")
         .await
         .assert_inertia()
-        .has_count("reviews", 1)
-        .equals("completed", 1)
-        .equals("open", 0);
+        .equals("repositories.0.completed", 1)
+        .equals("repositories.0.open", 0);
     fixture.post(&app, "/closure").await.assert_status(409);
 
     fixture

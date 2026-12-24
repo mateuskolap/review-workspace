@@ -1,18 +1,15 @@
-use std::collections::HashMap;
 use std::path::Path;
 
-use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::task;
 use laravel::validation::invalid;
-use serde::Serialize;
 
 use crate::git::patch::Patch;
 use crate::git::{Change, Snapshot, SnapshotError};
 use crate::jobs::AnalyzeRound;
 use crate::models::{
-    AdherenceStatus, Conversation, Decision, Delivery, DeliveryStatus, Message, MessageStatus, Repository, Review,
-    ReviewRound, ReviewedAgent, RoundStatus, Source, SourceType,
+    AdherenceStatus, Conversation, Delivery, DeliveryStatus, Message, MessageStatus, Repository, Review, ReviewRound,
+    ReviewedAgent, RoundStatus, Source, SourceType,
 };
 use crate::sessions::{self, Import};
 
@@ -244,38 +241,4 @@ async fn is_in_progress(review: &Review) -> laravel::Result<bool> {
         .has_where(Conversation::messages, Message::status.eq(MessageStatus::Generating))
         .exists()
         .await
-}
-
-/// How far the reviewer is in a review's latest round.
-#[derive(db::FromRow, Serialize)]
-pub struct Progress {
-    #[serde(skip)]
-    review_id: u64,
-    status: RoundStatus,
-    /// The steps with any decision, which is every step that is not pending.
-    decided: u64,
-    steps: u64,
-}
-
-/// The progress of each review, by its id, counted in the database because a round's diffs can be large.
-pub async fn progress(reviews: &[Review]) -> laravel::Result<HashMap<u64, Progress>> {
-    let ids: Vec<u64> = reviews.iter().map(|review| review.id).collect();
-    let pending = Decision::Pending;
-
-    let rounds = db::table("review_rounds as r")
-        .left_join("steps as s", col("s.round_id").eq(col("r.id")))
-        .filter(col("r.review_id").is_in(&ids))
-        .select((
-            "r.review_id",
-            "r.status",
-            db::raw!("count(case when s.decision <> {pending} then 1 end)").alias("decided"),
-            col("s.id").count().alias("steps"),
-        ))
-        .group_by(["r.id", "r.review_id", "r.status", "r.number"])
-        .order_by("r.number")
-        .get::<Progress>()
-        .await?;
-
-    // In order of number, so the latest round of each review is the one that stays...
-    Ok(rounds.into_iter().map(|round| (round.review_id, round)).collect())
 }
