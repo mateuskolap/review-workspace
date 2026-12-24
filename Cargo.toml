@@ -18,7 +18,7 @@ path = "src/launcher.rs"
 [dependencies]
 dunce = "1"
 gix = { version = "0.91", default-features = false, features = ["sha1", "revision"] }
-laravel-rust = { version = "0.4", features = ["database-sqlite"] }
+laravel-rust = { version = "0.5", features = ["database-sqlite"] }
 mimalloc = "0.1"
 petgraph = "0.8"
 serde = { version = "1", features = ["derive"] }
