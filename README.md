@@ -63,7 +63,7 @@ A página **Diagnóstico** mostra se o Claude Code foi encontrado e faz uma exec
 ## Como usar
 
 1. **Cadastre um repositório** em Repositórios, pela pasta dele no disco.
-2. **Abra uma revisão** (`n` na lista de revisões), de uma branch contra outra ou de um arquivo `.patch`. Só entra o que está commitado. Confirme a sessão do Claude Code que fez a mudança: dela vêm os pedidos e o plano, e é para ela que as correções voltam.
+2. **Abra uma revisão** (`n` na página inicial ou na do repositório), de uma branch contra outra ou de um arquivo `.patch`. Só entra o que está commitado. Confirme a sessão do Claude Code que fez a mudança: dela vêm os pedidos e o plano, e é para ela que as correções voltam.
 3. **Percorra o roteiro.** Cada passo é um símbolo alterado, e o que é usado vem antes de quem usa. Se a mudança for grande, o painel propõe dividi-la em partes.
 4. **Decida cada passo:** aprovar, pedir alteração, marcar dúvida ou pedir reversão. Se precisar, peça a explicação do passo, que também aponta as convenções do repositório que ele descumpre, ou converse com a IA sobre o passo ou a revisão inteira. Durante a revisão, ela lê e roda comandos, mas não tem as ferramentas de edição.
 5. **Feche a rodada.** Os pedidos viram um lote, que você pode editar antes de enviar à sessão do agente. Ele corrige e commita na pasta em que a branch está em checkout. Numa revisão de `.patch`, ou sem sessão, copie o lote e leve-o ao agente.
