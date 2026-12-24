@@ -39,11 +39,11 @@ function Palette({ close }: { close: () => void }) {
     const listId = useId();
 
     const entries: Entry[] = [
-        ...destinations.map(({ label, icon, href }) => ({
-            label,
-            icon,
-            isCurrent: isCurrent(href, page.url),
-            run: () => router.visit(href),
+        ...destinations.map((destination) => ({
+            label: destination.label,
+            icon: destination.icon,
+            isCurrent: isCurrent(destination, page.url),
+            run: () => router.visit(destination.href),
         })),
         { label: 'Nova revisão', icon: Plus, isCurrent: false, run: () => openReviewDialog() },
     ];

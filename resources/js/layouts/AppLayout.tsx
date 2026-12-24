@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { GitCompareArrows, Keyboard, Palette, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
-import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useCallback, useRef, useState } from 'react';
 
 import AppearanceDialog from '@/components/AppearanceDialog';
 import BaseButton from '@/components/BaseButton';
@@ -16,7 +16,7 @@ import { useTheme } from '@/hooks/useAppearance';
 import { ReviewDialogContext } from '@/hooks/useReviewDialog';
 import { useShortcutKeys, useShortcuts } from '@/hooks/useShortcuts';
 import { useSidebar } from '@/hooks/useSidebar';
-import { destinations, isCurrent } from '@/navigation';
+import { destinations, isCurrent, isWithin } from '@/navigation';
 
 const paletteKey = { key: 'k', mod: true };
 const sidebarKey = { key: 'b', mod: true };
@@ -59,7 +59,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         setReviewOpen(true);
     }, []);
 
-    const current = destinations.find((item) => isCurrent(item.href, page.url))?.href ?? null;
+    const current = destinations.find((item) => isWithin(item, page.url));
+
+    /** The tabs only answer to another choice, and the one picked is also the way back from the pages under it. */
+    function returnToCurrent(event: MouseEvent<HTMLElement>): void {
+        const isPicked = (event.target as Element).closest('[aria-checked="true"]') !== null;
+
+        if (isPicked && current && !isCurrent(current, page.url)) {
+            router.visit(current.href);
+        }
+    }
 
     return (
         <ReviewDialogContext value={openReviewDialog}>
@@ -107,13 +116,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         </div>
 
                         {/* The page in view wears the same lens as the tabs, and the lens travels to the next one. */}
-                        <nav aria-label="Navegação principal" className="px-3">
+                        <nav aria-label="Navegação principal" className="px-3" onClickCapture={returnToCurrent}>
                             <GlassTabs
                                 // The lens reads its colours as it starts, so a new theme starts another...
                                 key={theme}
                                 aria-label="Páginas do painel"
                                 orientation="vertical"
-                                value={current}
+                                value={current?.href ?? null}
                                 onValueChange={(href) => router.visit(href)}
                                 className="w-full !bg-transparent !p-0"
                                 highlightClassName="bg-selected"
@@ -121,7 +130,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                                     value: item.href,
                                     label: (
                                         <span
-                                            className={`flex w-48 items-center gap-2.5 font-medium ${item.href === current ? 'text-fg' : 'text-fg-muted hover:text-fg'}`}
+                                            className={`flex w-48 items-center gap-2.5 font-medium ${item === current ? 'text-fg' : 'text-fg-muted hover:text-fg'}`}
                                         >
                                             <item.icon className="size-4" aria-hidden="true" />
                                             {item.label}

@@ -48,7 +48,7 @@ async fn patch(files: &[(&str, &str)]) -> String {
 
 async fn open(app: &Application, repository: &Repository, patch: &str) -> TestResponse {
     app.post("/reviews")
-        .from("/reviews")
+        .from("/")
         .form([
             ("repository_id", repository.id.to_string().as_str()),
             ("source_type", "patch"),
@@ -178,7 +178,7 @@ async fn a_patch_needs_a_name_and_a_change_to_a_file(app: Application) -> larave
         .assert_redirect_back_with_errors(&["patch"]);
 
     app.post("/reviews")
-        .from("/reviews")
+        .from("/")
         .form([
             ("repository_id", repository.id.to_string().as_str()),
             ("source_type", "patch"),

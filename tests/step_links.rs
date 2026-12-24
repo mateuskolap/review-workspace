@@ -52,7 +52,7 @@ async fn repository_with_feature() -> (GitRepository, Repository) {
 
 async fn open_review(app: &Application, repository: &Repository) -> laravel::Result<Review> {
     app.post("/reviews")
-        .from("/reviews")
+        .from("/")
         .form([
             ("repository_id", repository.id.to_string().as_str()),
             ("base", "main"),

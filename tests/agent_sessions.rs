@@ -155,7 +155,7 @@ fn ids(candidates: &Value) -> Vec<&str> {
 
 async fn open_review(app: &Application, repository: &Repository, session_id: &str) -> laravel::testing::TestResponse {
     app.post("/reviews")
-        .from("/reviews")
+        .from("/")
         .form([
             ("repository_id", repository.id.to_string().as_str()),
             ("base", "main"),

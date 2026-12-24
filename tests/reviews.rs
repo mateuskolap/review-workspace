@@ -1,9 +1,9 @@
 mod support;
 
-use app::http::handlers::reviews;
+use app::http::handlers::{repositories, reviews};
 use app::models::{
-    AdherenceStatus, AgentRun, ChangeRequest, Conversation, Decision, ExplanationStatus, Message, MessageStatus,
-    Repository, Review, ReviewRound, ReviewStatus, RoundStatus, Source, SourceType, Step,
+    AdherenceStatus, AgentRun, ChangeRequest, Conversation, ExplanationStatus, Message, MessageStatus, Repository,
+    Review, ReviewRound, ReviewStatus, RoundStatus, Source, SourceType, Step,
 };
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
@@ -42,7 +42,7 @@ async fn register(git: &GitRepository) -> Repository {
 
 async fn open_review(app: &Application, repository: &Repository, base: &str, head: &str) -> TestResponse {
     app.post("/reviews")
-        .from("/reviews")
+        .from("/")
         .form([
             ("repository_id", repository.id.to_string().as_str()),
             ("base", base),
@@ -299,7 +299,7 @@ async fn a_review_needs_a_registered_repository(app: Application) {
         ("999999", "Este repositório não está cadastrado."),
     ] {
         app.post("/reviews")
-            .from("/reviews")
+            .from("/")
             .form([("repository_id", repository_id), ("base", "main"), ("head", "feature")])
             .await
             .assert_redirect_back_with_errors(&["repository_id"])
@@ -351,84 +351,6 @@ async fn the_review_page_shows_the_round_and_its_files(app: Application) -> lara
 }
 
 #[laravel::test]
-async fn the_reviews_page_lists_reviews_by_status(app: Application) -> laravel::Result<()> {
-    let older = Review::factory().create().await?;
-    let newer = Review::factory().create().await?;
-    let completed = Review::factory()
-        .state(|review, _| review.status(ReviewStatus::Completed))
-        .create()
-        .await?;
-
-    app.get("/reviews")
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .component("Reviews/Index")
-        .equals("filter", "open")
-        .equals("open", 2)
-        .equals("completed", 1)
-        .has_count("reviews", 2)
-        .equals("reviews.0.id", newer.id)
-        .equals("reviews.1.id", older.id)
-        .has("reviews.0.repository.name")
-        .equals("reviews.0.rounds_count", 0);
-
-    app.get("/reviews?status=completed")
-        .await
-        .assert_inertia()
-        .equals("filter", "completed")
-        .has_count("reviews", 1)
-        .equals("reviews.0.id", completed.id);
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn the_reviews_page_shows_the_progress_of_the_latest_round(app: Application) -> laravel::Result<()> {
-    let review = Review::factory().create().await?;
-    let first = ReviewRound::factory()
-        .for_(ReviewRound::review, &review)
-        .create()
-        .await?;
-    let latest = ReviewRound::factory()
-        .for_(ReviewRound::review, &review)
-        .state(|round, _| round.number(2u32))
-        .create()
-        .await?;
-
-    Step::factory()
-        .for_(Step::round, &first)
-        .state(|step, _| step.decision(Decision::Approved))
-        .create()
-        .await?;
-
-    for (position, decision) in [(1u32, Decision::Approved), (2, Decision::Doubt), (3, Decision::Pending)] {
-        Step::factory()
-            .for_(Step::round, &latest)
-            .state(move |step, _| step.position(position).decision(decision))
-            .create()
-            .await?;
-    }
-
-    let analyzing = ReviewRound::factory()
-        .state(|round, _| round.status(RoundStatus::Analyzing))
-        .create()
-        .await?;
-
-    app.get("/reviews")
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .equals(&format!("progress.{}.status", review.id), "in_review")
-        .equals(&format!("progress.{}.decided", review.id), 2)
-        .equals(&format!("progress.{}.steps", review.id), 3)
-        .equals(&format!("progress.{}.status", analyzing.review_id), "analyzing")
-        .equals(&format!("progress.{}.steps", analyzing.review_id), 0);
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn deleting_a_review_deletes_everything_made_in_it(app: Application) -> laravel::Result<()> {
     let round = ReviewRound::factory().create().await?;
     let review = Review::find_or_fail(round.review_id).await?;
@@ -451,7 +373,7 @@ async fn deleting_a_review_deletes_everything_made_in_it(app: Application) -> la
 
     app.delete(format!("/reviews/{}", review.id))
         .await
-        .assert_redirect_to_route(reviews::index, ());
+        .assert_redirect_to_route(repositories::show, &repository);
 
     app.assert_model_missing(&review).await;
     app.assert_model_missing(&round).await;
@@ -462,22 +384,6 @@ async fn deleting_a_review_deletes_everything_made_in_it(app: Application) -> la
     app.assert_model_missing(&run).await;
     app.assert_model_exists(&repository).await;
     app.assert_model_exists(&other).await;
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn deleting_a_completed_review_goes_back_to_the_completed_ones(app: Application) -> laravel::Result<()> {
-    let review = Review::factory()
-        .state(|review, _| review.status(ReviewStatus::Completed))
-        .create()
-        .await?;
-
-    app.delete(format!("/reviews/{}", review.id))
-        .await
-        .assert_redirect_to("/reviews?status=completed");
-
-    app.assert_model_missing(&review).await;
 
     Ok(())
 }
@@ -507,7 +413,7 @@ async fn a_review_is_not_deleted_while_something_works_on_it(app: Application) -
 
     for review_id in [analyzing.review_id, conversation.review_id] {
         app.delete(format!("/reviews/{review_id}"))
-            .from("/reviews")
+            .from("/")
             .await
             .assert_redirect_back_with_errors(&["review"]);
 
@@ -521,9 +427,11 @@ async fn a_review_is_not_deleted_while_something_works_on_it(app: Application) -
 
     // What the AI does on its own as a review opens takes long, so that doesn't hold the review...
     for review_id in [conversation.review_id, comparing.review_id, explaining.review_id] {
+        let review = Review::find_or_fail(review_id).await?;
+
         app.delete(format!("/reviews/{review_id}"))
             .await
-            .assert_redirect_to_route(reviews::index, ());
+            .assert_redirect_to_route(repositories::show, review.repository_id);
     }
 
     Ok(())

@@ -1,4 +1,4 @@
-O review-workspace agora é um **aplicativo desktop**, com janela e ícone próprios, e a interface ficou bem mais fluida.
+O painel agora **abre nos seus repositórios**, com o andamento das revisões de cada um, e as revisões ficam dentro do repositório a que pertencem.
 
 ## Aplicativo desktop
 
@@ -25,8 +25,9 @@ Quem prefere o navegador, ou usa outra distribuição do Linux, continua com o `
 
 ## O que mudou
 
-- Os modais, os menus e a barra lateral não travam mais ao abrir, principalmente em navegadores WebKit.
-- O segundo `Ctrl+C` no terminal agora encerra também a IA. Antes, ela podia continuar rodando sozinha.
-- Uma tarefa da IA interrompida diz que foi interrompida.
-- O ícone agora é o do review-workspace.
-- Os dados das versões anteriores continuam valendo, nos dois formatos. O tema e as fontes ficam salvos em cada navegador, então o aplicativo começa com os padrões.
+- A página inicial mostra, em cada repositório, a branch em uso, a última atividade, as revisões abertas e concluídas, os passos decididos e o tempo que falta. Os de atividade mais recente vêm primeiro.
+- Ela também diz o que há nas revisões abertas (em análise, prontas para fechar, com lote enviado ou com falha) e avisa quando a pasta de um repositório não pode ser lida.
+- A página do repositório lista as revisões abertas, com o progresso, e as concluídas. Clicar numa revisão a abre, e o histórico dela fica no botão ao lado.
+- O item "Revisões" saiu da barra lateral. O nome do repositório, no topo de uma revisão, leva às outras revisões dele.
+- As duas páginas se atualizam sozinhas quando uma análise termina.
+- Os dados das versões anteriores continuam valendo. Basta instalar por cima ou, no pacote do navegador, trocar a pasta do programa.

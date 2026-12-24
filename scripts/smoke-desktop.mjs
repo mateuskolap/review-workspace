@@ -125,7 +125,7 @@ let app = start();
 
 try {
     await until(answers, 'the app starts the panel');
-    await request('/repositories');
+    await request('/');
     await request('/repositories', { path: repository, name: 'projeto', default_branch: 'main' });
     await request('/reviews', { repository_id: 1, base: 'main', head: 'feature' });
     await until(async () => (await request('/reviews/1/steps/1')) === 200, 'a review is opened');
